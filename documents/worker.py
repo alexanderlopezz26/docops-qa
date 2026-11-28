@@ -1,0 +1,153 @@
+import csv
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from collections import defaultdict
+from pathlib import Path
+from time import monotonic
+
+from .domain import MAX_PAGES, MAX_POINTS, MAX_TEXT
+from .limits import limit_worker
+
+OCR_SECONDS = 8
+OCR_TOTAL_SECONDS = 24
+RASTER_SCALE = 3
+
+
+class ProcessingError(Exception):
+    pass
+
+
+def ocr_lines(page, page_number, folder, deadline):
+    command = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")
+    if not command:
+        raise ProcessingError("ocr_unavailable")
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise ProcessingError("ocr_timeout")
+    from PIL import ImageOps
+
+    raster = folder / "page.png"
+    bitmap = page.render(scale=RASTER_SCALE, grayscale=True)
+    try:
+        ImageOps.autocontrast(bitmap.to_pil(), cutoff=1).save(raster)
+    finally:
+        bitmap.close()
+    output = folder / "ocr.tsv"
+    try:
+        with output.open("wb") as stream:
+            subprocess.run(
+                [command, str(raster), "stdout", "-l", "eng", "--psm", "6", "tsv"],
+                stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.DEVNULL,
+                check=True, timeout=max(0.1, min(OCR_SECONDS, deadline - monotonic())),
+            )
+    except subprocess.TimeoutExpired:
+        raise ProcessingError("ocr_timeout") from None
+    except OSError:
+        raise ProcessingError("ocr_unavailable") from None
+    except subprocess.CalledProcessError:
+        raise ProcessingError("ocr_failed") from None
+    if output.stat().st_size > 256 * 1024:
+        raise ProcessingError("text_limit")
+    entries = defaultdict(list)
+    with output.open(encoding="utf-8", errors="replace", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+            if row["level"] == "5" and row["text"].strip():
+                key = tuple(row[column] for column in ("block_num", "par_num", "line_num"))
+                entries[key].append((row["text"], float(row["conf"])))
+    return [
+        {"text": " ".join(word for word, _ in words), "page": page_number, "method": "ocr",
+         "confidence": round(min(score for _, score in words), 1)}
+        for words in entries.values()
+    ]
+
+
+def examine(folder, mode, page_number):
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as raw
+
+    try:
+        pdf = pdfium.PdfDocument(folder / "source.pdf")
+    except pdfium.PdfiumError as error:
+        code = "encrypted_pdf" if error.err_code == raw.FPDF_ERR_PASSWORD else "invalid_pdf"
+        return {"error": code}
+    try:
+        if raw.FPDF_GetSecurityHandlerRevision(pdf) >= 0:
+            return {"error": "encrypted_pdf"}
+        return read_pages(pdf, folder, mode, page_number)
+    finally:
+        pdf.close()
+
+
+def read_pages(pdf, folder, mode, selected):
+    count = len(pdf)
+    if not 1 <= count <= MAX_PAGES:
+        return {"error": "page_limit"}
+    if mode == "preview" and not 1 <= selected <= count:
+        return {"error": "invalid_page"}
+    text_size = 0
+    lines = []
+    methods = set()
+    ocr_error = ""
+    deadline = monotonic() + OCR_TOTAL_SECONDS
+    pages = [selected] if mode == "preview" else range(1, count + 1)
+    for number in pages:
+        page = pdf[number - 1]
+        try:
+            width, height = page.get_size()
+            if not (0 < width <= MAX_POINTS and 0 < height <= MAX_POINTS):
+                return {"error": "dimension_limit"}
+            if mode == "preview":
+                bitmap = page.render(scale=1.25)
+                try:
+                    bitmap.to_pil().save(folder / "preview.png")
+                finally:
+                    bitmap.close()
+                return {"page_count": count}
+            text_page = page.get_textpage()
+            try:
+                if text_page.count_chars() > MAX_TEXT - text_size:
+                    return {"error": "text_limit"}
+                text = text_page.get_text_bounded()
+            finally:
+                text_page.close()
+            text_size += len(text)
+            page_lines = [{"text": line, "page": number, "method": "native"}
+                          for line in text.splitlines()]
+            if mode == "extract" and len(re.findall(r"\w", text)) < 35 and not ocr_error:
+                try:
+                    page_lines = ocr_lines(page, number, folder, deadline) or page_lines
+                    methods.add("ocr")
+                except ProcessingError as error:
+                    ocr_error = str(error)
+            lines.extend(page_lines)
+            methods.update(line["method"] for line in page_lines)
+        finally:
+            page.close()
+    if sum(len(line["text"]) for line in lines) > MAX_TEXT:
+        return {"error": "text_limit"}
+    return {"lines": lines, "page_count": count, "method": "+".join(sorted(methods)) or "native",
+            "ocr_error": ocr_error}
+
+
+def main():
+    folder = Path(sys.argv[1])
+    try:
+        limit_worker()
+    except OSError:
+        result = {"error": "worker_limits_unavailable"}
+    else:
+        try:
+            result = examine(folder, sys.argv[2], int(sys.argv[3]))
+        except MemoryError:
+            result = {"error": "memory_limit"}
+        except Exception:
+            result = {"error": "worker_failed"}
+    (folder / "result.json").write_text(json.dumps(result), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

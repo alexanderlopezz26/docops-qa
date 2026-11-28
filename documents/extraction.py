@@ -1,0 +1,64 @@
+import json
+import os
+import signal
+import subprocess
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic
+
+from .domain import PDF_LIMIT, parse
+
+WORKER_SECONDS = 35
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def run_worker(content, mode, *, page=1):
+    if len(content) > PDF_LIMIT:
+        return {"error": "file_too_large"}, None
+    allowed = {"path", "systemroot", "windir", "temp", "tmp", "tmpdir",
+               "docops_tesseract", "tessdata_prefix", "ld_library_path"}
+    env = {key: value for key, value in os.environ.items() if key.lower() in allowed}
+    env["OMP_THREAD_LIMIT"] = "1"
+    with TemporaryDirectory(prefix="docops-") as directory:
+        folder = Path(directory)
+        (folder / "source.pdf").write_bytes(content)
+        with subprocess.Popen(
+            [sys.executable, "-m", "documents.worker", directory, mode, str(page)],
+            cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            start_new_session=os.name != "nt",
+        ) as child:
+            try:
+                child.wait(timeout=WORKER_SECONDS)
+            except subprocess.TimeoutExpired:
+                if os.name == "nt":
+                    child.kill()
+                else:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                child.wait()
+                return {"error": "worker_timeout"}, None
+        metadata = folder / "result.json"
+        if child.returncode or not metadata.is_file():
+            return {"error": "worker_failed"}, None
+        result = json.loads(metadata.read_text(encoding="utf-8"))
+        image = folder / "preview.png"
+        return result, image.read_bytes() if mode == "preview" and image.is_file() else None
+
+
+def extract(content, *, ocr=True, confidence_floor=None):
+    started = monotonic()
+    try:
+        result, _ = run_worker(content, "extract" if ocr else "native")
+    except (OSError, ValueError):
+        result = {"error": "worker_failed"}
+    if "error" not in result:
+        arguments = {} if confidence_floor is None else {"confidence_floor": confidence_floor}
+        values, evidence, issues = parse(result.pop("lines"), **arguments)
+        if result.get("ocr_error"):
+            issues.append({"field": "", "code": result["ocr_error"]})
+        result.update(values=values, evidence=evidence, issues=issues)
+    result["duration_ms"] = round((monotonic() - started) * 1000)
+    return result

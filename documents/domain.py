@@ -1,0 +1,106 @@
+import re
+from datetime import datetime
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+
+FIELDS = {
+    "order_number": ("PO Number", "Order Reference", "Purchase Order ID"),
+    "supplier": ("Supplier", "Vendor Name", "Seller"),
+    "issue_date": ("Issue Date", "Dated", "Order Date"),
+    "currency": ("Currency", "ISO Currency", "Payment Currency"),
+    "subtotal": ("Subtotal", "Net Amount", "Before Tax"),
+    "tax": ("Tax", "Tax Amount", "Sales Tax"),
+    "total": ("Total", "Amount Due", "Grand Total"),
+}
+LABELS = {field: aliases[0] for field, aliases in FIELDS.items()}
+AMOUNTS = ("subtotal", "tax", "total")
+CENT = Decimal("0.01")
+PDF_LIMIT = 8 * 1024 * 1024
+MAX_PAGES = 8
+MAX_POINTS = 1600
+MAX_TEXT = 30_000
+OCR_THRESHOLD = 70
+EXTRACTOR_VERSION = "1"
+
+
+def normalize(field, raw):
+    value = " ".join(raw.split())
+    if field == "order_number" and re.fullmatch(r"PO-[0-9]{5}", value.upper()):
+        return value.upper()
+    if field == "supplier" and 2 <= len(value) <= 100 and all(c.isprintable() for c in value):
+        return value
+    if field == "currency" and value.upper() in {"USD", "MXN", "EUR"}:
+        return value.upper()
+    if field == "issue_date":
+        for pattern, fmt in (
+            (r"[0-9]{4}-[0-9]{2}-[0-9]{2}", "%Y-%m-%d"),
+            (r"[0-9]{2}/[0-9]{2}/[0-9]{4}", "%d/%m/%Y"),
+            (r"[0-9]{4}/[0-9]{2}/[0-9]{2}", "%Y/%m/%d"),
+        ):
+            if re.fullmatch(pattern, value):
+                try:
+                    return datetime.strptime(value, fmt).date().isoformat()
+                except ValueError:
+                    break
+    if field in AMOUNTS and re.fullmatch(
+        r"(?:[0-9]{1,9}(?:\.[0-9]{1,4})?|[0-9]{1,3}(?:,[0-9]{3}){1,2}(?:\.[0-9]{1,4})?|[0-9]{1,9},[0-9]{2}|[0-9]{1,3}(?:\.[0-9]{3}){1,2},[0-9]{2})",
+        value,
+    ):
+        if "," in value and len(value.rsplit(",", 1)[1]) == 2:
+            value = value.replace(".", "").replace(",", ".")
+        else:
+            value = value.replace(",", "")
+        try:
+            return str(Decimal(value).quantize(CENT, rounding=ROUND_HALF_UP))
+        except InvalidOperation:
+            return None
+    return None
+
+
+def issue(field, code):
+    return {"field": field, "code": code}
+
+
+def validate(values):
+    issues = [issue(field, "missing") for field in FIELDS if not values.get(field)]
+    if all(values.get(field) for field in AMOUNTS):
+        subtotal, tax, total = (Decimal(values[field]) for field in AMOUNTS)
+        if abs(subtotal + tax - total) > CENT:
+            issues.append(issue("total", "inconsistent_total"))
+    return issues
+
+
+def parse(lines, confidence_floor=OCR_THRESHOLD):
+    evidence = {field: [] for field in FIELDS}
+    for line in lines:
+        label, separator, raw = line["text"].partition(":")
+        if not separator or not raw.strip():
+            continue
+        for field, aliases in FIELDS.items():
+            if label.strip().casefold() in {alias.casefold() for alias in aliases}:
+                evidence[field].append({
+                    "raw": raw.strip(),
+                    "value": normalize(field, raw),
+                    "page": line["page"],
+                    "method": line["method"],
+                    "confidence": line.get("confidence"),
+                })
+                break
+
+    values = {}
+    issues = []
+    for field, matches in evidence.items():
+        candidates = {match["value"] for match in matches}
+        if len(candidates) > 1:
+            issues.append(issue(field, "ambiguous"))
+        elif candidates == {None}:
+            issues.append(issue(field, "invalid"))
+        elif candidates:
+            values[field] = next(iter(candidates))
+            if all(
+                match["confidence"] is not None and match["confidence"] < confidence_floor
+                for match in matches
+            ):
+                issues.append(issue(field, "low_ocr_confidence"))
+    reported = {entry["field"] for entry in issues if entry["code"] in {"ambiguous", "invalid"}}
+    issues.extend(entry for entry in validate(values) if entry["field"] not in reported)
+    return values, evidence, issues
