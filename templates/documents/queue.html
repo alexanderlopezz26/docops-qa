@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Purchase orders · DocOps QA{% endblock %}
+{% block content %}
+  <div class="heading"><h1>Purchase orders</h1><p class="muted">Upload a synthetic PDF, review the extracted fields, and approve it for export.</p></div>
+  <section class="card">
+    <h2>Upload a purchase order</h2>
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" enctype="multipart/form-data" class="upload">
+      {% csrf_token %}
+      <div><label for="pdf">PDF file</label><input type="file" name="pdf" id="pdf" accept=".pdf,application/pdf" required aria-describedby="upload-limit"><small id="upload-limit">Up to 8 MiB and 8 pages.</small></div>
+      <button>Upload and extract</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Your documents</h2>
+    {% if documents.object_list %}
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">File</th><th scope="col">Status</th><th scope="col">Uploaded (UTC)</th></tr></thead>
+        <tbody>{% for doc in documents %}<tr>
+          <td><a href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a></td>
+          <td><span class="status {{ doc.status }}">{{ doc.get_status_display }}</span></td>
+          <td>{{ doc.created_at|date:"Y-m-d H:i" }}</td>
+        </tr>{% endfor %}</tbody>
+      </table></div>
+      {% if documents.has_other_pages %}
+      <nav class="pagination" aria-label="Document pages">
+        {% if documents.has_previous %}<a href="?page={{ documents.previous_page_number }}">Previous</a>{% endif %}
+        <span>Page {{ documents.number }} of {{ documents.paginator.num_pages }}</span>
+        {% if documents.has_next %}<a href="?page={{ documents.next_page_number }}">Next</a>{% endif %}
+      </nav>
+      {% endif %}
+    {% else %}<p class="muted">Uploaded PDFs will appear here.</p>{% endif %}
+  </section>
+{% endblock %}

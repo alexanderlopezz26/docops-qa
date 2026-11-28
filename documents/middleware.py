@@ -1,0 +1,23 @@
+import logging
+
+from django.http import HttpResponse
+
+from .domain import PDF_LIMIT
+
+logger = logging.getLogger(__name__)
+
+
+class UploadLimit:
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.method == "POST":
+            try:
+                length = int(request.META.get("CONTENT_LENGTH") or "0")
+            except ValueError:
+                return HttpResponse("Invalid Content-Length.", status=400)
+            if length < 0 or length > PDF_LIMIT + 64 * 1024:
+                logger.warning("Rejected request exceeding DocOps body limit")
+                return HttpResponse("Request exceeds the upload limit.", status=413)
+        return self.get_response(request)

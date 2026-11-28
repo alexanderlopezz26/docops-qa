@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ document.source_name }} · DocOps QA{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'queue' %}">← Purchase orders</a>
+  <div class="heading">
+    <h1>{{ document.source_name }}</h1>
+    <span class="status {{ document.status }}">{{ document.get_status_display }}</span>
+    {% if run %}<span class="muted metadata">{{ run.method|default:"Extraction" }} · {{ run.duration_ms }} ms</span>{% endif %}
+  </div>
+  {% if duplicate %}<p class="notice" role="status">This PDF matches a previous upload. Its existing record is shown below.</p>{% endif %}
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  <div class="review-grid">
+    <section class="card source">
+      <div class="card-title"><h2>Source PDF</h2><a href="{% url 'source' document.pk %}">Download</a></div>
+      {% if document.page_count %}
+        {% for page in pages %}
+          <figure>
+            <img loading="lazy" src="{% url 'preview' document.pk page %}" alt="Raster preview of PDF page {{ page }}">
+            <figcaption>Page {{ page }} of {{ document.page_count }}</figcaption>
+          </figure>
+        {% endfor %}
+      {% else %}<p class="muted">A page preview is unavailable.</p>{% endif %}
+    </section>
+    <section class="card">
+      <h2>Review fields</h2>
+      {% if issues %}
+        <ul class="notice issues">{% for issue in issues %}<li><strong>{{ issue.label }}</strong> · {{ issue.message }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if document.status == "uploaded" or retryable %}
+        <form method="post" class="action">
+          {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
+          {% if document.status == "uploaded" %}<button name="action" value="process">Process PDF</button>
+          {% else %}<button name="action" value="retry" class="secondary">Retry extraction</button>{% endif %}
+        </form>
+      {% endif %}
+      {% if editable %}<p class="muted">Select the fields you checked or corrected and add a review note.</p>
+      <form method="post" aria-label="Save corrections">
+        {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">{% endif %}
+        {% for field in fields %}
+        <div class="field">
+          <div class="field-title">
+            {% if editable %}<label for="field-{{ field.key }}">{{ field.label }}</label>
+            <label class="confirm"><input type="checkbox" name="confirm_{{ field.key }}"> Include {{ field.label }}</label>
+            {% else %}<strong>{{ field.label }}</strong>{% endif %}
+          </div>
+          {% if editable %}<input id="field-{{ field.key }}" name="{{ field.key }}" value="{{ field.value }}" maxlength="200">
+          {% else %}<p class="value">{{ field.value|default:"—" }}</p>{% endif %}
+          {% for source in field.sources %}
+            <small class="evidence">“{{ source.raw }}” · page {{ source.page }} · {{ source.method }}{% if source.confidence != None %} · confidence {{ source.confidence }}{% endif %}</small>
+          {% empty %}<small class="muted">No extracted value</small>{% endfor %}
+        </div>
+        {% endfor %}
+        {% if editable %}
+        <label for="reason">Review note</label>
+        <textarea name="reason" id="reason" rows="2" minlength="3" maxlength="400" required></textarea>
+        <button name="action" value="correct" class="secondary">Save corrections</button>
+      </form>{% endif %}
+      {% if ready %}
+      <form method="post" class="action" aria-label="Approve order">
+        {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
+        <button name="action" value="approve">Approve for export</button>
+      </form>
+      {% endif %}
+      {% if approved %}
+      <div class="action downloads">
+        <a class="button" href="{% url 'export' document.pk %}?format=csv">Download CSV</a>
+        <a class="button secondary" href="{% url 'export' document.pk %}?format=json">Download JSON</a>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+  <section class="card">
+    <h2>Audit history</h2>
+    <ol class="audit">{% for item in audit %}
+      <li><strong>{{ item.label }}</strong> · {{ item.actor }} · <time datetime="{{ item.at|date:'c' }}">{{ item.at|date:"Y-m-d H:i:s" }} UTC</time>
+        {% if item.details.reason %}<p>{{ item.details.reason }}</p>{% endif %}
+        {% if item.details.changes %}<ul>{% for field, change in item.details.changes.items %}
+          <li>{{ field }} · {{ change.from|default_if_none:"—" }} → {{ change.to }}</li>
+        {% endfor %}</ul>{% endif %}
+        {% if item.details.run_id %}<p class="muted">Extraction run {{ item.details.run_id }} · {{ item.details.status }}{% if item.details.retry %} · retry{% endif %}</p>{% endif %}
+      </li>
+    {% endfor %}</ol>
+  </section>
+{% endblock %}
