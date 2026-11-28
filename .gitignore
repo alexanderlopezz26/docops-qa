@@ -1,0 +1,15 @@
+/.venv/
+/.runtime/
+/data/generated/
+/private/
+/.env
+/.env.*
+!/.env.example
+*.sqlite3
+*.pdf
+*.log
+__pycache__/
+.pytest_cache/
+.coverage
+/build/
+*.egg-info/
