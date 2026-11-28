@@ -1,7 +1,109 @@
 # DocOps QA
 
-A local document processing and human review workflow for synthetic purchase orders.
+DocOps QA is a local purchase-order workflow for synthetic PDFs. An operator uploads a document, inspects field evidence, resolves questionable values, and explicitly approves a snapshot for CSV or JSON export. The audit shows who changed each value, when they changed it, and why.
 
-The MVP reads native PDF text and uses local OCR for scans. Operators can inspect field evidence, correct values, approve the record and download approved data.
+## Run locally on Windows
 
-See [Project plan](PROJECT_PLAN.md), [Architecture](ARCHITECTURE.md) and [Project status](TASKS.md).
+Use CPython **3.15.2** (x64), PowerShell 7, PostgreSQL 18 binaries, and Tesseract 5.5.5 with the English model. The application binds to localhost. The database helper initializes a new PostgreSQL cluster inside `.runtime`, with a separate database, login, and generated credentials.
+
+For the tested portable OCR setup, download the [MSYS2 x86-64 release archive](https://github.com/msys2/msys2-installer/releases/tag/2026-11-20), verify its published SHA-256, and extract `msys64` into `.runtime`. From the repository root, install the signed engine and model packages.
+
+```powershell
+$env:MSYSTEM = "UCRT64"
+& .\.runtime\msys64\usr\bin\bash.exe -lc 'pacman -Sy --needed mingw-w64-ucrt-x86_64-tesseract-ocr mingw-w64-ucrt-x86_64-tesseract-data-eng'
+```
+
+The verified package versions were `tesseract-ocr 5.5.5-1` and `tesseract-data-eng 4.1.0-3`. MSYS2 publishes the [engine](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-ocr) and [model](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-data-eng) metadata. If Tesseract is already installed, set `DOCOPS_TESSERACT` to its absolute executable path in the following block.
+
+```powershell
+py -3.15 -m venv .venv
+$python = ".\.venv\Scripts\python.exe"
+& $python -m pip install --only-binary=:all: -r requirements.txt
+& $python -m pip check
+
+.\scripts\start_local_db.ps1
+. .\.runtime\local-env.ps1
+$env:DOCOPS_TESSERACT = (Resolve-Path ".runtime/msys64/ucrt64/bin/tesseract.exe").Path
+& $env:DOCOPS_TESSERACT --list-langs
+
+& $python manage.py migrate
+& $python manage.py create_operator demo
+& $python -m scripts.generate_documents
+& $python manage.py runserver 127.0.0.1:8000 --noreload
+```
+
+Sign in to [the local queue](http://127.0.0.1:8000/) with the password you entered.
+
+The database helper defaults to PostgreSQL binaries in `C:\Program Files\PostgreSQL\18\bin` and port `56438`. On first use, pass `-PostgresBin` or `-Port` to override them. For a dedicated database you already provisioned, set the shell variables listed in [.env.example](.env.example). To stop the helper's database cluster, run `pg_ctl.exe stop -D .runtime/postgres -m fast` using your PostgreSQL binary path.
+
+## Two-minute demo
+
+1. Upload `data/generated/po-00028.pdf`. Check the raster preview and inspect the method, page number and Tesseract line confidence beside each field.
+2. Upload `data/generated/po-00064.pdf`. The printed total is 797.07 EUR, while 682.82 + 109.25 equals 792.07 EUR. Observe **Needs review** and the missing export controls.
+3. Change **Total** to `792.07`, check **Include Total**, enter a short reason, and click **Save corrections**. Click **Approve for export**, then download both formats and compare the values with the manifest.
+4. Open **Audit history** to see the extracted and corrected values, actor and timestamps. Upload `po-00064-copy.pdf` to demonstrate byte-for-byte deduplication. Upload `po-00082.pdf` to demonstrate a recorded processing failure.
+
+## API
+
+The versioned API uses the same Django session, CSRF token and document ownership as the UI. Include `X-CSRFToken` for authenticated writes. Use multipart field `pdf` for upload and JSON for correction, approval and retry. Current document state includes a `revision`; send it with each correction or approval to guard against concurrent edits.
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET, POST | `/api/v1/documents/` | List owned documents or process an upload |
+| GET | `/api/v1/documents/{id}/` | Read status, extraction and audit history |
+| GET | `/api/v1/documents/{id}/fields/` | Read values, issues and field evidence |
+| POST | `/api/v1/documents/{id}/process/` | Resume an upload or retry a recorded processing problem |
+| GET | `/api/v1/reviews/` | List orders awaiting review or approval |
+| POST | `/api/v1/reviews/{id}/corrections/` | Save `revision`, `corrections` and `reason` |
+| POST | `/api/v1/reviews/{id}/approve/` | Approve the snapshot at `revision` |
+| GET | `/api/v1/documents/{id}/export/?format=json` | Download approved JSON or select `format=csv` |
+
+## Evaluation
+
+```powershell
+& $python -m scripts.generate_documents
+& $python -m scripts.evaluate_extraction --partition calibration --calibrate --output data/generated/calibration.json
+& $python -m scripts.evaluate_extraction --partition test --output data/generated/evaluation.json
+```
+
+Seed `730031` generates 120 files, including 108 unique document families and 12 byte-identical copies across three templates. The final partition contains 24 unique orders and one excluded duplicate. All metrics below use automatic extraction before any human intervention. A field exactly matches if its canonical value equals the manifest value. A document exactly matches only if all seven fields match. An omitted value, unsupported format, or processing failure counts as a miss for each affected field.
+
+Calibration compared Tesseract line-confidence cutoffs of 0, 55, 70 and 85. All deferred every case that needed review on the calibration set. Cutoffs 0 and 55 sent 9/24 records to the review queue, versus 10/24 for 70 and 85. The application uses 55, the highest cutoff tied on those criteria. The final test ran after fixing it.
+
+| Final held-out result | Native text | Native text + OCR |
+| --- | ---: | ---: |
+| Exact fields, clean supported orders | 48/84 (57.1%) | 84/84 (100%) |
+| Exact fields, all orders | 84/168 (50.0%) | 130/168 (77.4%) |
+| Exact orders, all orders | 6/24 (25.0%) | 12/24 (50.0%) |
+| Deferral precision | 18/18 | 12/12 |
+| Deferral recall | 18/18 | 12/12 |
+| Known defect deferrals | 10/10 | 10/10 |
+| Review queue rate | 16/24 (66.7%) | 10/24 (41.7%) |
+| Processing failures | 2/24 | 2/24 |
+| Critical extraction errors that reached ready state | 0/24 | 0/24 |
+| Extraction latency p50 / p95 | 390 / 533 ms | 530 / 1,187 ms |
+
+A deferral is a review or processing failure. Cases need deferral when the manifest marks a known defect or the automatic result differs from ground truth. Clean supported orders cover six native, four scanned and two mixed orders. Degraded scans matched 10/14 fields with OCR and 0/14 with native text alone. Both corrupt PDFs failed to open by design. The generated JSON includes per-field and scenario breakdowns. Latency includes worker startup, parsing, and applicable OCR. It excludes upload, database operations, and human review. Measured on Windows x64 build 26300 with an AMD Ryzen 5 4600H and about 16 GB RAM.
+
+One separate browser demo order matched 7/7 fields after correction, versus 6/7 before. That measures the demonstrated correction only. The synthetic final set is small and tightly controlled. Generalization to arbitrary layouts, real invoices, additional languages, and a production workload remains unmeasured.
+
+## Tests and design
+
+```powershell
+& $python manage.py check
+& $python manage.py makemigrations --check --dry-run
+$env:DOCOPS_TEST_POSTGRES = "1"
+& $python -m pytest -q
+```
+
+The PostgreSQL suite creates a separate test database and exercises concurrent duplicate uploads and approvals. Without `DOCOPS_TEST_POSTGRES`, pytest uses in-memory SQLite and skips the PostgreSQL row-lock test. The real OCR tests require the English model.
+
+The Django monolith uses PostgreSQL transactions to keep uploads, edits and approved snapshots consistent. PDFium handles text and raster rendering in a bounded subprocess. Tesseract runs only on pages with insufficient native text. The parser records page-level evidence and checks each amount with `Decimal`. Scope and implementation trade-offs are in [Architecture](ARCHITECTURE.md). See [Project plan](PROJECT_PLAN.md) and [Project status](TASKS.md) for phase history.
+
+Django and pytest-django use BSD-3-Clause, pytest uses MIT, psycopg uses LGPL-3.0-only, Pillow uses MIT-CMU, and ReportLab uses BSD terms. The pypdfium2 distribution includes BSD-3-Clause, Apache-2.0 and bundled third-party notices. Tesseract and the English model use Apache-2.0. The dataset contains fictional names and values and is generated using PDF standard fonts. The repository includes source and dependency pins.
+
+## Portfolio highlights
+
+- Built a local Django and PostgreSQL document workflow with authenticated upload, evidence-backed correction, approval and audited export.
+- Implemented bounded PDF processing, native text extraction and local OCR, with transaction-safe deduplication and approval.
+- Benchmarked three synthetic PDF templates across 120 files. On 24 held-out orders, OCR increased exact fields from 84/168 to 130/168.

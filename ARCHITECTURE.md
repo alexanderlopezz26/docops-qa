@@ -1,9 +1,52 @@
 # Architecture
 
-## Proposed decisions
+```mermaid
+flowchart LR
+    A[Authenticated upload] --> B[Validate and deduplicate]
+    B --> C[(PostgreSQL)]
+    C --> D[Bounded PDFium worker]
+    D --> E[Native text or local OCR]
+    E --> F[Canonical values and evidence]
+    F --> G[Review or ready for approval]
+    G --> H[Explicit approval]
+    H --> I[Approved JSON or CSV]
+    F --> C
+    H --> C
+```
 
-- Django templates and session authentication serve the operator, with JSON endpoints reusing the same workflow.
-- PostgreSQL owns document state, source evidence, audit events and approved snapshots.
-- PDFium handles native text and bitmap rendering in an isolated worker process. Tesseract OCR handles pages whose text is insufficient. Store uploads outside static files.
-- Scope records to their uploader. Require an explicit approval before exposing an export.
-- Evaluate synthetic document families in fixed development, calibration and test partitions.
+## Responsibility and state
+
+Django templates and the JSON API share the workflow in `documents/services.py`. The uploader owns the record, and every read, edit, preview and export is scoped to that operator. That makes the MVP a personal work queue. A shared organizational review queue would need a role and document-sharing model.
+
+| Record | Responsibility |
+| --- | --- |
+| Document | Owner, display name, SHA-256, current state, revision, current values and issues |
+| SourcePDF | Private bytes stored separately from frequently queried metadata |
+| RejectedUpload | Actor and reason for authenticated uploads rejected before storage |
+| ExtractionRun | Method, version, duration, normalized values, field evidence and errors |
+| AuditEvent | Actor, timestamp and upload, retry, correction or approval details |
+| ApprovedRecord | Immutable snapshot in the application workflow, with approver and timestamp |
+
+The source and its upload event commit together. An exact-byte repeat scoped to the owner reuses the existing record and adds an audit event. The owner/checksum constraint also protects concurrent submissions. Processing starts from `uploaded`, takes a document row lock, and commits the run and state together. If the process or database aborts before commit, the stored `uploaded` document can be resumed. This synchronous design limits operational complexity and holds one row lock during bounded extraction.
+
+`ready` means the operator can approve. `needs_review` carries structured reasons. `failed` records a processing error. An explicit retry creates an additional run and requires the current revision. A document with a processing or OCR failure can be retried while its latest values still come from extraction. Corrections, approval and retry reject stale revisions. Approval rechecks the business rules and creates a snapshot and audit event atomically. CSV and JSON read that snapshot.
+
+## Field decisions
+
+The three supported label sets are shared with the synthetic generator. Evidence preserves each candidate's raw value, page, method and OCR line confidence where available. Conflicting normalized candidates cause review. Identical normalized candidates can corroborate one another. OCR confidence is the minimum word score in a line and carries no calibrated probability interpretation.
+
+Dates accept `YYYY-MM-DD`, `DD/MM/YYYY` and `YYYY/MM/DD` and normalize to ISO. Order IDs normalize to upper-case `PO-00000` format. Currency normalizes to USD, MXN or EUR. Supplier names retain case and collapse whitespace. Money accepts decimal points, decimal commas with two fractional digits, and common grouped formats. Values are nonnegative, normalized to two decimals using `ROUND_HALF_UP`, and serialized as strings. The monetary rule allows a difference of up to 0.01 between subtotal plus tax and total. Operators acknowledge a questionable field by including it in a correction with a reason. Late approval always uses the current effective values.
+
+## Defensive parsing
+
+Django caps the request length and file count before PDF processing. The upload service checks extension, media type, file size and signature, and logs authenticated rejections without retaining their bytes. A request over the outer body limit receives 413 and an operational warning before the multipart body is decoded.
+
+PDFium runs in a short-lived child process with a scoped temporary directory, a reduced environment, and a 512 MiB memory bound. Windows uses a Job Object that includes OCR child processes. The parent enforces a 35-second deadline. The worker allows up to 8 pages, 1,600 points per dimension and 30,000 characters across a document. OCR is triggered below 35 alphanumeric characters on a page. Rendering uses a fixed scale, OCR has an 8-second per-call deadline and a 24-second shared OCR budget, and TSV output is capped before parsing. If processing limits cannot be established, the request records a failure.
+
+The PDF renderer produces PNG previews on authenticated routes. The application never invokes PDF JavaScript, launches embedded content or serves the original as an inline PDF. Source downloads use a UUID filename and an attachment response. The browser receives a restrictive CSP, Django's CSRF checks cover writes, and CSV quoting and formula-prefix handling protect common spreadsheet imports. Worker isolation constrains resources. It runs under the same operating-system identity, so this MVP is limited to local synthetic data.
+
+## Interview notes
+
+- **ES** Justifico el monolito porque la auditoría y el estado aprobado requieren consistencia transaccional. Acepté la latencia de un proceso síncrono para evitar una cola adicional en un MVP local.
+- **EN** The review signal has two jobs. Business rules catch contradictions and missing fields. The OCR score flags uncertain text, while a human still controls every approved export.
+- **ES** Separé el error de extracción del error que las reglas dejan pasar. El segundo mide el riesgo de presentar un registro incorrecto como listo para aprobar, aunque todas las exportaciones requieran aprobación.

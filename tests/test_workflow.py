@@ -132,6 +132,7 @@ def test_auth_ownership_and_csrf(client, operator, django_user_model):
     assert anonymous.post(reverse("queue"), {}).status_code == 403
     page = anonymous.get(reverse("detail", args=[pk]))
     assert page.status_code == 200 and b"Review fields" in page.content
+    assert "object-src 'none'" in page.headers["Content-Security-Policy"]
     token = anonymous.cookies["csrftoken"].value
     assert anonymous.post(reverse("api-approve", args=[pk]), {"revision": 1},
                           content_type="application/json", HTTP_X_CSRFTOKEN=token).status_code == 200

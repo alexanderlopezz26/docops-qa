@@ -1,5 +1,6 @@
 import io
 import os
+import random
 import shutil
 import subprocess
 from collections import Counter
@@ -7,9 +8,9 @@ from collections import Counter
 import pytest
 from reportlab.pdfgen.canvas import Canvas
 
+from documents import extraction
 from documents.extraction import extract, run_worker
 from scripts.generate_documents import expected, generate, make_pdf
-import random
 
 
 @pytest.mark.parametrize("template", range(3))
@@ -41,6 +42,11 @@ def test_rejects_corruption_encryption_and_page_limits():
     pdf.showPage()
     pdf.save()
     assert extract(stream.getvalue())["error"] == "dimension_limit"
+
+
+def test_worker_timeout_returns_a_stable_code(monkeypatch):
+    monkeypatch.setattr(extraction, "WORKER_SECONDS", 0)
+    assert extract(b"%PDF-1.7\nbounded test")["error"] == "worker_timeout"
 
 
 def test_raster_preview():

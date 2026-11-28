@@ -1,5 +1,6 @@
 param(
-    [string]$PostgresBin = 'C:/Program Files/PostgreSQL/18/bin'
+    [string]$PostgresBin = 'C:/Program Files/PostgreSQL/18/bin',
+    [ValidateRange(1024, 65535)][int]$Port = 56438
 )
 $ErrorActionPreference = 'Stop'
 $runtime = Join-Path $PSScriptRoot '../.runtime'
@@ -7,7 +8,10 @@ $runtime = (New-Item -ItemType Directory -Force $runtime).FullName
 $data = Join-Path $runtime 'postgres'
 $config = Join-Path $runtime 'local-env.ps1'
 $adminConfig = Join-Path $runtime 'postgres-admin.txt'
-$port = 56438
+if (Test-Path $config) {
+    . $config
+    $Port = [int]$env:DOCOPS_DB_PORT
+}
 
 function Invoke-Postgres([string]$Program, [string[]]$Arguments) {
     & (Join-Path $PostgresBin "$Program.exe") @Arguments
@@ -24,7 +28,7 @@ if (-not (Test-Path (Join-Path $data 'PG_VERSION'))) {
 & (Join-Path $PostgresBin 'pg_ctl.exe') status -D $data *> $null
 if ($LASTEXITCODE -ne 0) {
     Invoke-Postgres 'pg_ctl' @('start', '-w', '-D', $data, '-l', (Join-Path $runtime 'postgres.log'),
-        '-o', "-h 127.0.0.1 -p $port")
+        '-o', "-h 127.0.0.1 -p $Port")
 }
 if (-not (Test-Path $config)) {
     $dbPassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
@@ -32,7 +36,7 @@ if (-not (Test-Path $config)) {
     $previousPassword = $env:PGPASSWORD
     try {
         $env:PGPASSWORD = [IO.File]::ReadAllText($adminConfig)
-        $server = @('-h', '127.0.0.1', '-p', "$port", '-U', 'docops_local_admin', '-d', 'postgres',
+        $server = @('-h', '127.0.0.1', '-p', "$Port", '-U', 'docops_local_admin', '-d', 'postgres',
             '-X', '-q', '-v', 'ON_ERROR_STOP=1')
         # Read SQL on stdin so the generated password stays out of process arguments.
         @"
@@ -47,7 +51,7 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'docops_qa') \gexec
         $env:PGPASSWORD = $previousPassword
     }
     $settings = @"
-`$env:DOCOPS_DB_PORT = '$port'
+`$env:DOCOPS_DB_PORT = '$Port'
 `$env:DOCOPS_DB_NAME = 'docops_qa'
 `$env:DOCOPS_DB_USER = 'docops_qa'
 `$env:DOCOPS_DB_PASSWORD = '$dbPassword'
