@@ -73,6 +73,8 @@ The versioned API uses the same Django session, CSRF token and access rules as t
 
 ## Evaluation
 
+The extraction figures below were measured for v0.1.0. The v0.2.0 verification measured workflow behavior, permissions and migration compatibility.
+
 ```powershell
 & $python -m scripts.generate_documents
 & $python -m scripts.evaluate_extraction --partition calibration --calibrate --output data/generated/calibration.json
