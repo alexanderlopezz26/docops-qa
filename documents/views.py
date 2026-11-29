@@ -186,6 +186,7 @@ def assigned_reviews(request):
 def detail(request, pk):
     document = visible(request, pk)
     error = None
+    draft = {}
     if request.method == "POST":
         revision = request.POST.get("revision", "")
         revision = int(revision) if revision.isascii() and revision.isdigit() and len(revision) < 10 else None
@@ -211,10 +212,14 @@ def detail(request, pk):
         except services.WorkflowError as failure:
             error = failure
             document = visible(request, pk)
+            if (action == "correct" and revision == document.revision
+                    and failure.code in {"invalid_fields", "invalid_field_value", "review_reason_required"}):
+                draft = request.POST
         else:
             return redirect("detail", pk=pk)
     run = document.runs.first()
-    fields = [{"key": field, "label": label, "value": document.values.get(field, ""),
+    fields = [{"key": field, "label": label, "value": draft.get(field, document.values.get(field, "")),
+               "selected": bool(draft.get(f"confirm_{field}")),
                "sources": run.evidence.get(field, []) if run else []}
               for field, label in LABELS.items()]
     issues = [dict(entry, label=LABELS.get(entry["field"], "Document"),
@@ -229,6 +234,7 @@ def detail(request, pk):
     latest_return = next((item for item in reversed(audit) if item["action"] == "review_returned"), None)
     return render(request, "documents/detail.html", {
         "document": document, "fields": fields, "issues": issues, "run": run,
+        "draft_reason": draft.get("reason", ""),
         "audit": audit, "owner": owner, "pending": pending, "returned": returned,
         "return_reason": latest_return["details"]["reason"] if returned and latest_return else "",
         "editable": owner and not pending and document.status in {Status.READY, Status.REVIEW},

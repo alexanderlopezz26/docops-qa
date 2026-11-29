@@ -148,6 +148,33 @@ def test_unrelated_edit_preserves_ambiguous_field(client, operator):
 
 
 @pytest.mark.django_db
+def test_review_links_evidence_and_keeps_draft_after_validation_error(client, operator):
+    values, content = order("mixed")
+    pk = upload(client, content).json()["id"]
+    url = reverse("detail", args=[pk])
+    page = client.get(url)
+    assert b'id="source-page-1"' in page.content and b'href="#source-page-1"' in page.content
+    assert b'id="source-page-2"' in page.content
+    draft = {
+        "action": "correct", "revision": "1", "supplier": "Verified Demo Supply",
+        "total": "invalid amount", "confirm_total": "on", "confirm_supplier": "on",
+        "reason": "Checked both fields",
+    }
+    rejected = client.post(url, draft)
+    assert rejected.status_code == 400
+    assert b'value="invalid amount"' in rejected.content
+    assert b'name="confirm_supplier" checked' in rejected.content
+    assert b'Checked both fields</textarea>' in rejected.content
+    assert Document.objects.get(pk=pk).revision == 1
+    draft["total"] = values["total"]
+    assert client.post(url, draft).status_code == 302
+    stale = client.post(url, dict(draft, supplier="Stale draft", total="bad"))
+    assert stale.status_code == 409
+    assert b'Stale draft' not in stale.content
+    assert b'Verified Demo Supply' in stale.content
+
+
+@pytest.mark.django_db
 def test_failed_ocr_can_be_retried_without_losing_audit(client, operator, monkeypatch):
     expected_values, content = order("scan")
     monkeypatch.setenv("DOCOPS_TESSERACT", "/missing/docops-tesseract")

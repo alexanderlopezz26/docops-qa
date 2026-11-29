@@ -17,6 +17,9 @@
     nav ul { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: 0; list-style: none; }
     a { color: #1448ad; text-underline-offset: .2em; }
     a:focus-visible, summary:focus-visible { outline: 3px solid #2969e2; outline-offset: 3px; }
+    .flow { width: min(100%, 38rem); display: block; margin: 1rem auto; }
+    .flow rect { fill: white; stroke: #315b93; rx: 9px; }
+    .flow text { fill: #19283b; font-size: 14px; text-anchor: middle; }
     details { border: 1px solid #dbe3ed; border-radius: .6rem; background: white; margin-block: .7rem; padding: .8rem 1.1rem; }
     details:target { border-color: #2969e2; }
     summary { cursor: pointer; color: #15243b; }
@@ -32,9 +35,24 @@
   <header><div class="wrap">
     <h1>DocOps QA architecture tour</h1>
     <p>Follow a synthetic purchase order from upload to approved export.</p>
-    <small>Product revision v0.3.0 · Git base <code>a499ab8b1b522913e1bbd8a1719795f7f109fd6c</code></small>
+    <small>Product revision v0.4.0 · Git base <code>3e765bcfd3ff7eedad74467d15dde64e9a4c5e77</code></small>
   </div></header>
   <main class="wrap">
+    <svg class="flow" viewBox="0 0 530 218" role="img" aria-labelledby="flow-title flow-desc">
+      <title id="flow-title">Purchase order processing flow</title>
+      <desc id="flow-desc">Upload leads to extraction and review. Approval leads to export. The workflow writes and reads PostgreSQL.</desc>
+      <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0l8 4-8 4Z" fill="#315b93"/></marker></defs>
+      <g stroke="#315b93" stroke-width="2" fill="none" marker-end="url(#arrow)">
+        <path d="M116 42h16"/><path d="M242 42h16"/><path d="M368 42h16"/>
+        <path d="M188 65v54h47v20"/><path d="M312 65v54h-47v20"/><path d="M438 65v97H337"/>
+      </g>
+      <rect x="8" y="20" width="108" height="44"/><text x="62" y="47">Upload</text>
+      <rect x="134" y="20" width="108" height="44"/><text x="188" y="47">Extract</text>
+      <rect x="260" y="20" width="108" height="44"/><text x="314" y="47">Review</text>
+      <rect x="386" y="20" width="108" height="44"/><text x="440" y="47">Export</text>
+      <rect x="170" y="140" width="165" height="44"/><text x="252" y="167">PostgreSQL</text>
+      <text x="252" y="208">Source, evidence, audit, and approvals</text>
+    </svg>
     <nav aria-label="Stages">
       <ul>
         <li><a href="#upload">Upload</a></li>
@@ -59,6 +77,7 @@
     <details id="review">
       <summary><h2>3. Review evidence and record a decision</h2></summary>
       <p>The owner can filter the queue by effective status. The detail page puts raster previews beside extracted values and evidence. Corrections require a note and the current revision. Once assigned for independent review, an order needs the active assignee's approval. A return records a reason and lets the owner revise and resubmit it.</p>
+      <p>Evidence links navigate to an existing preview in the same page. If validation fails, the form keeps the draft while its revision is current. A conflict reloads the saved record.</p>
       <p>Read <a href="../templates/documents/detail.html">the detail template</a>, <code>visible</code> in <a href="../documents/views.py">views.py</a>, and <code>correct</code>, <code>assign_review</code>, and <code>return_review</code> in <a href="../documents/services.py">services.py</a>.</p>
     </details>
     <details id="export">
@@ -83,7 +102,7 @@
       <p>Session authentication, CSRF and role checks protect documents and writes. Uploads are bounded before parsing. PDFium and Tesseract run in a resource-limited subprocess under the local application account. Originals download as attachments. Previews contain raster image data. A temporary worker failure on the preview endpoint returns a plain 503.</p>
       <p>See <a href="../documents/middleware.py">middleware.py</a>, <a href="../documents/limits.py">limits.py</a> and <a href="../config/settings.py">settings.py</a>. The product runs with local PostgreSQL and Tesseract. The CSV is the handoff boundary for downstream tools.</p>
     </details>
-    <p>The map follows static source relationships. The <a href="../README.md">README</a> has the runnable demo and <a href="../DEVELOPANYTHING_EVALUATION.md">the evaluation</a> identifies which paths were exercised.</p>
+    <p>The map follows static source relationships. Start with the demo in the <a href="../README.md">README</a>, follow a review into the view and service, then run the workflow tests. The <a href="../DEVELOPANYTHING_EVALUATION_FINAL.md">evaluation</a> identifies which paths were exercised.</p>
   </main>
 </body>
 </html>

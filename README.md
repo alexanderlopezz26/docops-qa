@@ -40,6 +40,8 @@ The database helper defaults to PostgreSQL binaries in `C:\Program Files\Postgre
 
 Search **Your documents** by order number, supplier, or filename. The status menu shows counts across your matching documents before pagination. Choose **Needs review** to find fields that require attention, **Returned for correction** for reviewer feedback, or **Processing failed** to investigate extraction errors. **Awaiting extraction** includes uploads saved before processing could finish. Open one and choose **Process PDF** to resume it. A recorded processing error offers **Retry extraction** when the order is eligible. Reload the detail page to retry a temporarily unavailable page preview.
 
+In the review form, follow a **Page** link beneath a field to jump to its source preview. Use the **Review fields** link in the page caption to return. If a correction fails field or note validation, the current draft stays in the form so you can fix and resubmit it. A revision conflict displays the latest saved values for a fresh review.
+
 ## Demo with two accounts
 
 Use the same settings as the application shell. Existing installs can run `manage.py migrate` before enabling reviewers.

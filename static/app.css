@@ -50,6 +50,8 @@ td:first-child { overflow-wrap: anywhere; }
 .metadata { margin-left: .4rem; }
 .review-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.15rem; align-items: start; }
 figure { margin: 1rem 0 0; }
+figure:target { outline: 3px solid #2969e2; outline-offset: 4px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 figure img { display: block; width: 100%; border: 1px solid #dbe3ed; border-radius: 6px; }
 figcaption { margin-top: .4rem; color: #52647b; font-size: .9rem; }
 .field { padding-block: .55rem; border-bottom: 1px solid #e1e7ee; margin-bottom: .55rem; }
