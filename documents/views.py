@@ -6,7 +6,7 @@ from uuid import UUID
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
@@ -20,6 +20,16 @@ from .reviewers import is_reviewer
 
 Status = Document.Status
 ReviewState = Document.ReviewState
+OWNER_QUEUE_STATES = {
+    "all": ("All statuses", Q()),
+    ReviewState.RETURNED: (ReviewState.RETURNED.label, Q(review_state=ReviewState.RETURNED)),
+    Status.REVIEW: (Status.REVIEW.label, Q(status=Status.REVIEW, review_state=ReviewState.PERSONAL)),
+    Status.FAILED: (Status.FAILED.label, Q(status=Status.FAILED)),
+    Status.UPLOADED: ("Awaiting extraction", Q(status=Status.UPLOADED)),
+    Status.READY: (Status.READY.label, Q(status=Status.READY, review_state=ReviewState.PERSONAL)),
+    ReviewState.PENDING: (ReviewState.PENDING.label, Q(review_state=ReviewState.PENDING)),
+    Status.APPROVED: (Status.APPROVED.label, Q(status=Status.APPROVED)),
+}
 EXPORT_PAGE_SIZE = 20
 EXPORT_ERRORS = {
     "invalid_export_selection": "Select 1 to 20 distinct orders from this page.",
@@ -137,8 +147,26 @@ def queue(request):
             return target
         except services.WorkflowError as failure:
             error = failure
+    documents = Document.objects.filter(owner=request.user).select_related("reviewer").defer("issues")
+    query = request.GET.get("q", "").strip()
+    if query:
+        documents = documents.filter(
+            Q(source_name__icontains=query) | Q(values__order_number__icontains=query)
+            | Q(values__supplier__icontains=query)
+        )
+    status = request.GET.get("status", "all")
+    if status not in OWNER_QUEUE_STATES:
+        status = "all"
+    counts = documents.aggregate(**{
+        key: Count("pk", filter=condition) for key, (_, condition) in OWNER_QUEUE_STATES.items()
+    })
+    documents = documents.filter(OWNER_QUEUE_STATES[status][1])
     return render(request, "documents/queue.html", {
-        "documents": documents_page(request),
+        "documents": Paginator(documents, 25).get_page(request.GET.get("page")),
+        "query": query,
+        "queue_status": status,
+        "queue_counts": counts,
+        "queue_options": [(key, label, counts[key]) for key, (label, _) in OWNER_QUEUE_STATES.items()],
         "error": ERROR_TEXT.get(error.code, error.code) if error else "",
     }, status=error.status if error else 200)
 
@@ -222,7 +250,12 @@ def preview(request, pk, page):
     document = visible(request, pk)
     if not 1 <= page <= document.page_count:
         raise Http404
-    result, image = run_worker(bytes(document.source.content), "preview", page=page)
+    content = bytes(document.source.content)
+    try:
+        result, image = run_worker(content, "preview", page=page)
+    except (OSError, ValueError):
+        return HttpResponse("Preview temporarily unavailable. Reload to retry.", status=503,
+                            content_type="text/plain; charset=utf-8")
     if image is None:
         return HttpResponse(ISSUE_TEXT.get(result.get("error"), "Preview unavailable"), status=422)
     return HttpResponse(image, content_type="image/png")
@@ -289,9 +322,16 @@ def export_orders(request):
         except services.WorkflowError as error:
             failure = error
     results = approved_records(request.user).select_related("document").order_by("-at", "document_id")
+    query = request.GET.get("q", "").strip()
+    if query:
+        results = results.filter(
+            Q(values__order_number__icontains=query) | Q(values__supplier__icontains=query)
+            | Q(document__source_name__icontains=query)
+        )
     page = Paginator(results, EXPORT_PAGE_SIZE).get_page(request.GET.get("page"))
     return render(request, "documents/export_orders.html", {
         "documents": page,
+        "query": query,
         "selected": set(selection),
         "error": EXPORT_ERRORS[failure.code] if failure else "",
     }, status=failure.status if failure else 200)

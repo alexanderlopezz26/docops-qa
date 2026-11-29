@@ -4,6 +4,14 @@
   <a class="back" href="{% url 'queue' %}">← Purchase orders</a>
   <div class="heading"><h1>Export approved orders</h1></div>
   <section class="card" aria-label="Approved orders">
+    <form method="get" role="search">
+      <label for="order-search">Search by order number, supplier or filename</label>
+      <input type="search" id="order-search" name="q" value="{{ query }}">
+      <div class="downloads action">
+        <button>Search</button>
+        {% if query %}<a href="{% url 'export-orders' %}">Clear search</a>{% endif %}
+      </div>
+    </form>
     {% if error %}<p class="notice error" role="alert" id="export-error">{{ error }}</p>{% endif %}
     {% if documents.object_list %}
       <p id="export-help">Select orders on this page to download one CSV.</p>
@@ -28,6 +36,7 @@
         <div class="action"><button>Download selected CSV</button></div>
       </form>
       {% include "documents/pagination.html" %}
+    {% elif query %}<p class="muted">No approved orders match your search.</p>
     {% else %}<p class="muted">Approved orders will appear here.</p>{% endif %}
   </section>
 {% endblock %}

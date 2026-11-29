@@ -136,3 +136,32 @@ def test_selection_identifies_supplier_when_order_number_and_filename_match(clie
     response = client.post(url, {"document_ids": [second]})
     assert response.status_code == 200
     assert list(csv.DictReader(io.StringIO(response.content.decode()))) == [second_values]
+
+
+def test_search_approved_snapshots_across_pages(client, django_user_model):
+    owner = django_user_model.objects.create_user(username="operator")
+    other = django_user_model.objects.create_user(username="other")
+    client.force_login(owner)
+    for number in range(24):
+        document = Document.objects.create(owner=other if number == 23 else owner, checksum=str(number),
+                                           source_name=f"batch-{number}.pdf", status=Document.Status.APPROVED)
+        values = expected(number, random.Random(number))
+        values["supplier"] = "Cobalt & Maple" if number != 22 else "Fir Supply"
+        ApprovedRecord.objects.create(document=document, actor=document.owner, values=values)
+    url = reverse("export-orders")
+    page = client.get(url, {"q": "cobalt & maple"})
+    assert page.context["documents"].paginator.count == 22
+    assert b"q=cobalt+%26+maple&amp;page=2" in page.content
+    page_two = client.get(url, {"q": "cobalt & maple", "page": 2})
+    assert len(page_two.context["documents"]) == 2
+    for query in ("po-00000", "BATCH-0.PDF"):
+        result = client.get(url, {"q": query})
+        assert [record.document.source_name for record in result.context["documents"]] == ["batch-0.pdf"]
+    filtered_url = f"{url}?q=BATCH-0.PDF"
+    rejected = client.post(filtered_url)
+    assert rejected.status_code == 400
+    assert rejected.context["documents"].paginator.count == 1
+    match = rejected.context["documents"][0]
+    download = client.post(filtered_url, {"document_ids": [str(match.document_id)]})
+    assert list(csv.DictReader(io.StringIO(download.content.decode()))) == [match.values]
+    assert b"No approved orders match" in client.get(url, {"q": "batch-23.pdf"}).content

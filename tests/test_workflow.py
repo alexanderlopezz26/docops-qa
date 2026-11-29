@@ -162,6 +162,51 @@ def test_failed_ocr_can_be_retried_without_losing_audit(client, operator, monkey
 
 
 @pytest.mark.django_db(transaction=True)
+def test_recovers_committed_upload_after_interrupted_processing(client, operator, monkeypatch):
+    values, content = order()
+
+    def interrupted(_):
+        raise RuntimeError("Synthetic interruption")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(services, "extract", interrupted)
+        with pytest.raises(RuntimeError, match="Synthetic interruption"):
+            upload(client, content)
+    document = Document.objects.get(owner=operator)
+    assert document.status == Document.Status.UPLOADED
+    assert document.revision == 0
+    assert not document.runs.exists()
+    assert bytes(document.source.content) == content
+    url = reverse("detail", args=[document.pk])
+    assert b"Process PDF" in client.get(url).content
+    for _ in range(2):
+        assert client.post(url, {"action": "process"}).status_code == 302
+    document.refresh_from_db()
+    assert document.values == values
+    assert document.status == Document.Status.READY
+    assert document.revision == 1
+    assert list(document.events.values_list("action", flat=True)) == ["uploaded", "extracted"]
+
+
+@pytest.mark.django_db
+def test_preview_reports_worker_io_failure_without_disclosing_details(client, operator, monkeypatch):
+    pk = upload(client, order()[1]).json()["id"]
+    url = reverse("preview", args=[pk, 1])
+
+    def unavailable(*args, **kwargs):
+        raise OSError("Synthetic private work path")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("documents.views.run_worker", unavailable)
+        failure = client.get(url)
+    assert failure.status_code == 503
+    assert b"Preview temporarily unavailable" in failure.content
+    assert b"Synthetic private work path" not in failure.content
+    assert "no-store" in failure.headers["Cache-Control"]
+    assert client.get(url).headers["Content-Type"] == "image/png"
+
+
+@pytest.mark.django_db(transaction=True)
 def test_postgres_serializes_duplicate_processing_and_approval(django_user_model):
     from concurrent.futures import ThreadPoolExecutor
 

@@ -36,6 +36,10 @@ Sign in to [the local queue](http://127.0.0.1:8000/) with the password you enter
 
 The database helper defaults to PostgreSQL binaries in `C:\Program Files\PostgreSQL\18\bin` and port `56438`. On first use, pass `-PostgresBin` or `-Port` to override them. For a dedicated database you already provisioned, set the shell variables listed in [.env.example](.env.example). To stop the helper's database cluster, run `pg_ctl.exe stop -D .runtime/postgres -m fast` using your PostgreSQL binary path.
 
+## Triage the document queue
+
+Search **Your documents** by order number, supplier, or filename. The status menu shows counts across your matching documents before pagination. Choose **Needs review** to find fields that require attention, **Returned for correction** for reviewer feedback, or **Processing failed** to investigate extraction errors. **Awaiting extraction** includes uploads saved before processing could finish. Open one and choose **Process PDF** to resume it. A recorded processing error offers **Retry extraction** when the order is eligible. Reload the detail page to retry a temporarily unavailable page preview.
+
 ## Demo with two accounts
 
 Use the same settings as the application shell. Existing installs can run `manage.py migrate` before enabling reviewers.
@@ -57,6 +61,8 @@ To demonstrate OCR, upload `po-00028.pdf` and inspect the page and confidence sh
 ## Export approved orders in one CSV
 
 Approve two synthetic orders. In **Purchase orders**, open **Export approved orders**, select both and choose **Download selected CSV**. Use the order number, supplier and filename to identify each selection. The file has one header and one row per selected approved snapshot, in reverse approval order. You can select up to 20 orders per page. Downloading again returns the same data and leaves the approvals available.
+
+To find an older approval, enter part of its order number, supplier or filename and choose **Search**. The filter covers all your approved orders and stays active as you move between result pages. Select and download the rows you need on the current page before changing the search or page. Use **Clear search** to return to all approvals.
 
 The batch uses the same seven columns and spreadsheet-safe text handling as the individual CSV. If any selected order is unavailable to the current account or lacks an approved snapshot, the whole request fails. The CSV is a local handoff for a person or a downstream tool. Import rules for a specific ERP depend on its agreed format.
 
@@ -123,6 +129,8 @@ $env:DOCOPS_TEST_POSTGRES = "1"
 The PostgreSQL suite creates a separate test database and exercises duplicate uploads, concurrent approvals, and reassignment racing with approval. Without `DOCOPS_TEST_POSTGRES`, pytest uses in-memory SQLite and skips the PostgreSQL row-lock tests. The real OCR tests require the English model.
 
 The Django monolith uses PostgreSQL transactions to keep uploads, edits and approved snapshots consistent. PDFium handles text and raster rendering in a bounded subprocess. Tesseract runs only on pages with insufficient native text. The parser records page-level evidence and checks each amount with `Decimal`. Scope and implementation trade-offs are in [Architecture](ARCHITECTURE.md). See [Project plan](PROJECT_PLAN.md) and [Project status](TASKS.md) for phase history.
+
+Open [the architecture tour](docs/architecture-tour.html) as a local file in your browser to follow a document through the code. For a database backup, restore drill, or update, use the [maintenance guide](docs/maintenance.md).
 
 Django and pytest-django use BSD-3-Clause, pytest uses MIT, psycopg uses LGPL-3.0-only, Pillow uses MIT-CMU, and ReportLab uses BSD terms. The pypdfium2 distribution includes BSD-3-Clause, Apache-2.0 and bundled third-party notices. Tesseract and the English model use Apache-2.0. The dataset contains fictional names and values and is generated using PDF standard fonts. The repository includes source and dependency pins.
 

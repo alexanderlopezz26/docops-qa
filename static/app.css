@@ -3,7 +3,7 @@
 body { margin: 0; }
 .wrap { width: min(1180px, calc(100% - 40px)); margin-inline: auto; }
 a { color: #1448ad; text-underline-offset: .18em; overflow-wrap: anywhere; }
-a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #2969e2; outline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #2969e2; outline-offset: 3px; }
 .skip { position: absolute; left: 12px; top: 6px; z-index: 1; background: white; padding: .5rem; transform: translateY(-160%); }
 .skip:focus { transform: none; }
 .top { background: #15243b; color: white; }
@@ -24,7 +24,9 @@ small { display: block; margin-top: .24rem; }
 .card-title h2 { margin: 0; }
 .login { max-width: 420px; margin: 2rem auto; }
 label { display: block; font-weight: 650; }
-input:not([type=checkbox]), textarea { display: block; width: 100%; min-height: 40px; padding: .48rem .6rem; border: 1px solid #a4b2c4; border-radius: 5px; font: inherit; color: inherit; }
+input:not([type=checkbox]), select, textarea { display: block; width: 100%; min-height: 40px; padding: .48rem .6rem; border: 1px solid #a4b2c4; border-radius: 5px; font: inherit; color: inherit; }
+.queue-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-block: 1rem; }
+.queue-filters > div { flex: 1 1 15rem; }
 input[type=file] { border-style: dashed; }
 input[type=checkbox] { accent-color: #1853c4; }
 textarea { margin-bottom: .7rem; }

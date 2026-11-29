@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>DocOps QA architecture tour</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f6fa; color: #19283b; font: 1rem/1.6 system-ui, sans-serif; }
+    .wrap { width: min(880px, calc(100% - 2rem)); margin-inline: auto; }
+    header { background: #15243b; color: white; padding: 2rem 0; }
+    header p { color: #d6e4f7; }
+    h1 { font-size: clamp(1.75rem, 5vw, 2.55rem); line-height: 1.15; margin: 0; }
+    h2 { margin: 0; font-size: 1.15rem; }
+    main { padding-block: 1.25rem 3rem; }
+    nav ul { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: 0; list-style: none; }
+    a { color: #1448ad; text-underline-offset: .2em; }
+    a:focus-visible, summary:focus-visible { outline: 3px solid #2969e2; outline-offset: 3px; }
+    details { border: 1px solid #dbe3ed; border-radius: .6rem; background: white; margin-block: .7rem; padding: .8rem 1.1rem; }
+    details:target { border-color: #2969e2; }
+    summary { cursor: pointer; color: #15243b; }
+    summary h2 { display: inline; }
+    code { overflow-wrap: anywhere; }
+    dl { display: grid; grid-template-columns: minmax(0, 12rem) minmax(0, 1fr); gap: .45rem 1rem; }
+    dt { font-weight: 650; overflow-wrap: anywhere; }
+    dd { margin: 0; }
+    @media (max-width: 520px) { dl { display: block; } dd { margin-bottom: .65rem; } }
+  </style>
+</head>
+<body>
+  <header><div class="wrap">
+    <h1>DocOps QA architecture tour</h1>
+    <p>Follow a synthetic purchase order from upload to approved export.</p>
+    <small>Product revision v0.3.0 · Git base <code>a499ab8b1b522913e1bbd8a1719795f7f109fd6c</code></small>
+  </div></header>
+  <main class="wrap">
+    <nav aria-label="Stages">
+      <ul>
+        <li><a href="#upload">Upload</a></li>
+        <li><a href="#extract">Extract</a></li>
+        <li><a href="#review">Review</a></li>
+        <li><a href="#export">Export</a></li>
+        <li><a href="#data">Storage</a></li>
+        <li><a href="#boundaries">Trust boundaries</a></li>
+      </ul>
+    </nav>
+    <p>Expand a stage for its source files and failure paths. The links point to files in this checkout.</p>
+    <details id="upload" open>
+      <summary><h2>1. Store the source</h2></summary>
+      <p>The authenticated queue and JSON API call <code>upload</code>. After validation, <code>store_pdf</code> writes the PDF and its upload audit event in one transaction. Identical bytes for the same owner reuse the existing order. A rejection before storage records its reason.</p>
+      <p>Start at <code>queue</code> or <code>api_documents</code> in <a href="../documents/views.py">views.py</a>, then trace <code>upload</code> and <code>store_pdf</code> in <a href="../documents/services.py">services.py</a>.</p>
+    </details>
+    <details id="extract">
+      <summary><h2>2. Extract and validate</h2></summary>
+      <p><code>process</code> locks the document row. PDFium reads native text per page and calls local English Tesseract on pages with insufficient text. The parser normalizes seven fields, keeps page evidence, and checks missing values, ambiguous candidates and arithmetic. A low OCR line score sends the result to review.</p>
+      <p>Follow <code>run_worker</code> in <a href="../documents/extraction.py">extraction.py</a>, <code>read_pages</code> in <a href="../documents/worker.py">worker.py</a>, and <code>parse</code> and <code>validate</code> in <a href="../documents/domain.py">domain.py</a>. An interruption after storage leaves the order available under <strong>Awaiting extraction</strong>.</p>
+    </details>
+    <details id="review">
+      <summary><h2>3. Review evidence and record a decision</h2></summary>
+      <p>The owner can filter the queue by effective status. The detail page puts raster previews beside extracted values and evidence. Corrections require a note and the current revision. Once assigned for independent review, an order needs the active assignee's approval. A return records a reason and lets the owner revise and resubmit it.</p>
+      <p>Read <a href="../templates/documents/detail.html">the detail template</a>, <code>visible</code> in <a href="../documents/views.py">views.py</a>, and <code>correct</code>, <code>assign_review</code>, and <code>return_review</code> in <a href="../documents/services.py">services.py</a>.</p>
+    </details>
+    <details id="export">
+      <summary><h2>4. Export the approved snapshot</h2></summary>
+      <p><code>approve</code> rechecks the current revision and values, then persists the snapshot and approval event together. The owner can export JSON or CSV. A batch CSV requires every selected ID to resolve to one of the owner's approved snapshots.</p>
+      <p>Trace <code>approve</code> in <a href="../documents/services.py">services.py</a> and <code>approved_records</code>, <code>selected_approvals</code>, and <code>csv_download</code> in <a href="../documents/views.py">views.py</a>.</p>
+    </details>
+    <details id="data">
+      <summary><h2>5. See what PostgreSQL stores</h2></summary>
+      <dl>
+        <dt>Document</dt><dd>Owner, workflow status, current values and review revision.</dd>
+        <dt>SourcePDF</dt><dd>One binary source per document.</dd>
+        <dt>ExtractionRun</dt><dd>One entry per completed attempt with method, evidence and errors.</dd>
+        <dt>AuditEvent</dt><dd>Actor, time, action and decision details.</dd>
+        <dt>ApprovedRecord</dt><dd>One approval snapshot per document.</dd>
+        <dt>RejectedUpload</dt><dd>Actor and a reason code for a rejected upload.</dd>
+      </dl>
+      <p>See the declarations in <a href="../documents/models.py">models.py</a> and the <a href="maintenance.md">backup and restore guide</a>.</p>
+    </details>
+    <details id="boundaries">
+      <summary><h2>6. Check the trust boundaries</h2></summary>
+      <p>Session authentication, CSRF and role checks protect documents and writes. Uploads are bounded before parsing. PDFium and Tesseract run in a resource-limited subprocess under the local application account. Originals download as attachments. Previews contain raster image data. A temporary worker failure on the preview endpoint returns a plain 503.</p>
+      <p>See <a href="../documents/middleware.py">middleware.py</a>, <a href="../documents/limits.py">limits.py</a> and <a href="../config/settings.py">settings.py</a>. The product runs with local PostgreSQL and Tesseract. The CSV is the handoff boundary for downstream tools.</p>
+    </details>
+    <p>The map follows static source relationships. The <a href="../README.md">README</a> has the runnable demo and <a href="../DEVELOPANYTHING_EVALUATION.md">the evaluation</a> identifies which paths were exercised.</p>
+  </main>
+</body>
+</html>

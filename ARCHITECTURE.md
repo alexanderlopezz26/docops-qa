@@ -44,6 +44,8 @@ Approval rechecks business rules and creates a snapshot and audit event atomical
 
 The batch CSV selects up to 20 approved snapshots in one owner-scoped query and checks that every requested ID matched before writing the response. Foreign, missing and unapproved IDs share one error. The browser form and JSON API require CSRF for authenticated POSTs. Both CSV paths use the same serializer and spreadsheet prefix handling. Downloads read existing snapshots and can be retried without changing workflow state.
 
+The owner queue filters by filename, current order number or current supplier. The status breakdown is a database aggregate over the owner's matching rows. Pending and returned reviews have their own categories, so a document counts once in the breakdown. The list is paginated after filtering. The export list searches approved snapshot values. The API retains its original listing scope and pagination.
+
 ## Field decisions
 
 The three supported label sets are shared with the synthetic generator. Evidence preserves each candidate's raw value, page, method and OCR line confidence where available. Conflicting normalized candidates cause review. Identical normalized candidates can corroborate one another. OCR confidence is the minimum word score in a line and carries no calibrated probability interpretation.
@@ -57,6 +59,10 @@ Django caps the request length and file count before PDF processing. The upload 
 PDFium runs in a short-lived child process with a scoped temporary directory, a reduced environment, and a 512 MiB memory bound. Windows uses a Job Object that includes OCR child processes. The parent enforces a 35-second deadline. The worker allows up to 8 pages, 1,600 points per dimension and 30,000 characters across a document. OCR is triggered below 35 alphanumeric characters on a page. Rendering uses a fixed scale, OCR has an 8-second per-call deadline and a 24-second shared OCR budget, and TSV output is capped before parsing. If processing limits cannot be established, the request records a failure.
 
 The PDF renderer produces PNG previews on authenticated routes. The application never invokes PDF JavaScript, launches embedded content or serves the original as an inline PDF. Source downloads use a UUID filename and an attachment response. The browser receives a restrictive CSP, Django's CSRF checks cover writes, and CSV quoting and formula-prefix handling protect common spreadsheet imports. Worker isolation constrains resources. It runs under the same operating-system identity, so this MVP is limited to local synthetic data.
+
+The preview endpoint returns a plain 503 on local worker I/O or result-decoding failures. The operator can reload to retry. The preview has no workflow write side effects.
+
+The [offline architecture tour](docs/architecture-tour.html) links the upload, OCR, review, and export stages to their implementations. The [maintenance guide](docs/maintenance.md) covers backing up the database and rehearsing recovery into an empty target.
 
 ## Interview notes
 
