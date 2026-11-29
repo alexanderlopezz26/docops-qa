@@ -1,0 +1,120 @@
+import csv
+import io
+import random
+from uuid import uuid4
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
+from django.urls import reverse
+
+from documents.domain import FIELDS
+from documents.models import ApprovedRecord, Document
+from scripts.generate_documents import expected, make_pdf
+
+pytestmark = pytest.mark.django_db
+
+
+def place_order(client, number, *, approve=True):
+    rng = random.Random(number)
+    values = expected(number, rng)
+    pdf = SimpleUploadedFile(f"order-{number}.pdf", make_pdf(values, 0, "native", rng), "application/pdf")
+    upload = client.post(reverse("api-documents"), {"pdf": pdf})
+    assert upload.status_code == 201
+    order = upload.json()
+    if approve:
+        result = client.post(reverse("api-approve", args=[order["id"]]),
+                             {"revision": order["revision"]}, content_type="application/json")
+        assert result.status_code == 200
+    return order["id"], values
+
+
+def test_operator_can_select_approved_orders_and_retry_empty_selection(django_user_model):
+    owner = django_user_model.objects.create_user(username="operator")
+    client = Client()
+    client.force_login(owner)
+    url = reverse("export-orders")
+    assert b"Approved orders will appear here." in client.get(url).content
+    first, first_values = place_order(client, 1)
+    second, second_values = place_order(client, 2)
+    pending, _ = place_order(client, 3, approve=False)
+    assert b"Export approved orders" in client.get(reverse("queue")).content
+
+    browser = Client(enforce_csrf_checks=True)
+    browser.force_login(owner)
+    page = browser.get(url)
+    assert all(str(pk).encode() in page.content for pk in (first, second))
+    assert pending.encode() not in page.content
+    assert browser.post(url, {"document_ids": [first]}).status_code == 403
+    token = browser.cookies["csrftoken"].value
+    rejected = browser.post(url, {"csrfmiddlewaretoken": token})
+    assert rejected.status_code == 400
+    assert b"Select 1 to 20 distinct orders" in rejected.content
+    response = browser.post(url, {"csrfmiddlewaretoken": token, "document_ids": [first, second]})
+    assert response.status_code == 200
+    assert response.headers["Content-Disposition"] == 'attachment; filename="approved-orders.csv"'
+    assert "no-store" in response.headers["Cache-Control"]
+    rows = csv.DictReader(io.StringIO(response.content.decode()))
+    assert rows.fieldnames == list(FIELDS)
+    assert list(rows) == [second_values, first_values]
+    assert browser.post(url, {"csrfmiddlewaretoken": token, "document_ids": [first, second]}).content == response.content
+
+
+def test_batch_rejects_pending_foreign_and_missing_orders_without_partial_csv(client, django_user_model):
+    assert client.get(reverse("export-orders")).status_code == 302
+    assert client.post(reverse("api-export-orders"), {}, content_type="application/json").status_code == 401
+    operator = django_user_model.objects.create_user(username="operator")
+    other = django_user_model.objects.create_user(username="other")
+    client.force_login(other)
+    foreign, _ = place_order(client, 4)
+    client.force_login(operator)
+    mine, _ = place_order(client, 5)
+    pending, _ = place_order(client, 6, approve=False)
+    url = reverse("api-export-orders")
+    for order in (foreign, pending, str(uuid4())):
+        response = client.post(url, {"document_ids": [mine, order]}, content_type="application/json")
+        assert response.status_code == 404
+        assert response.json()["error"] == "export_selection_unavailable"
+        assert "Content-Disposition" not in response.headers
+    error_page = client.post(reverse("export-orders"), {"document_ids": [mine, foreign]})
+    assert error_page.status_code == 404
+    assert b"checked" in error_page.content and foreign.encode() not in error_page.content
+    for selection in ([], [mine, mine.upper()], [None], ["malformed"], [str(uuid4()) for _ in range(21)]):
+        response = client.post(url, {"document_ids": selection}, content_type="application/json")
+        assert response.status_code == 400
+
+
+def test_batch_uses_approved_snapshot_and_same_csv_escaping_as_single_export(client, django_user_model):
+    client.force_login(django_user_model.objects.create_user(username="operator"))
+    pk, _ = place_order(client, 7, approve=False)
+    edit = client.post(reverse("api-correct", args=[pk]),
+                       {"revision": 1, "reason": "Synthetic literal", "corrections": {"supplier": "=Synthetic()"}},
+                       content_type="application/json")
+    assert edit.status_code == 200
+    assert client.post(reverse("api-approve", args=[pk]),
+                       {"revision": 2}, content_type="application/json").status_code == 200
+    batch = client.post(reverse("api-export-orders"), {"document_ids": [pk]}, content_type="application/json")
+    single = client.get(reverse("api-export", args=[pk]), {"format": "csv"})
+    assert batch.status_code == 200
+    assert batch.content == single.content
+    assert next(csv.DictReader(io.StringIO(batch.content.decode())))["supplier"] == "'=Synthetic()"
+
+
+def test_full_export_page_submits_with_csrf_and_leaves_next_page_out(django_user_model):
+    owner = django_user_model.objects.create_user(username="operator")
+    for number in range(1, 22):
+        document = Document.objects.create(owner=owner, checksum=str(number),
+                                           source_name=f"order-{number}.pdf", status=Document.Status.APPROVED)
+        ApprovedRecord.objects.create(document=document, actor=owner,
+                                      values=expected(number, random.Random(number)))
+    browser = Client(enforce_csrf_checks=True)
+    browser.force_login(owner)
+    url = reverse("export-orders")
+    page = browser.get(url)
+    assert page.context["documents"].paginator.num_pages == 2
+    selection = [str(approval.document_id) for approval in page.context["documents"]]
+    token = browser.cookies["csrftoken"].value
+    response = browser.post(url, {"document_ids": selection, "csrfmiddlewaretoken": token})
+    assert response.status_code == 200
+    rows = list(csv.DictReader(io.StringIO(response.content.decode())))
+    assert [row["order_number"] for row in rows] == [f"PO-{number:05}" for number in range(21, 1, -1)]

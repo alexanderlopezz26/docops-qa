@@ -54,6 +54,12 @@ An order can use personal approval until its first assignment. From then on it n
 
 To demonstrate OCR, upload `po-00028.pdf` and inspect the page and confidence shown next to its extracted values. `po-00064-copy.pdf` exercises byte-for-byte deduplication. `po-00082.pdf` exercises a recorded processing failure.
 
+## Export approved orders in one CSV
+
+Approve two synthetic orders. In **Purchase orders**, open **Export approved orders**, select both and choose **Download selected CSV**. The file has one header and one row per selected approved snapshot, in reverse approval order. You can select up to 20 orders per page. Downloading again returns the same data and leaves the approvals available.
+
+The batch uses the same seven columns and spreadsheet-safe text handling as the individual CSV. If any selected order is unavailable to the current account or lacks an approved snapshot, the whole request fails. The CSV is a local handoff for a person or a downstream tool. Import rules for a specific ERP depend on its agreed format.
+
 ## API
 
 The versioned API uses the same Django session, CSRF token and access rules as the UI. Include `X-CSRFToken` for authenticated writes. Use multipart field `pdf` for upload and JSON for review and retry. Send the current `revision` with each review action to guard against concurrent edits. Document responses expose `review_state`, `reviewer` and `review_assigned_at`.
@@ -70,6 +76,7 @@ The versioned API uses the same Django session, CSRF token and access rules as t
 | POST | `/api/v1/reviews/{id}/corrections/` | Save `revision`, `corrections` and `reason` |
 | POST | `/api/v1/reviews/{id}/approve/` | Approve the snapshot at `revision` |
 | GET | `/api/v1/documents/{id}/export/?format=json` | Download approved JSON or select `format=csv` |
+| POST | `/api/v1/documents/exports/` | Download CSV for 1–20 distinct UUID strings in a JSON `document_ids` array |
 
 ## Evaluation
 

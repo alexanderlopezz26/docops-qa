@@ -42,6 +42,8 @@ Assignments, returns, corrections and approvals take the same PostgreSQL documen
 
 Approval rechecks business rules and creates a snapshot and audit event atomically. CSV and JSON read that snapshot. Each assignment event records the reviewer username, and each reassignment records both the old and new reviewer usernames.
 
+The batch CSV selects up to 20 approved snapshots in one owner-scoped query and checks that every requested ID matched before writing the response. Foreign, missing and unapproved IDs share one error. The browser form and JSON API require CSRF for authenticated POSTs. Both CSV paths use the same serializer and spreadsheet prefix handling. Downloads read existing snapshots and can be retried without changing workflow state.
+
 ## Field decisions
 
 The three supported label sets are shared with the synthetic generator. Evidence preserves each candidate's raw value, page, method and OCR line confidence where available. Conflicting normalized candidates cause review. Identical normalized candidates can corroborate one another. OCR confidence is the minimum word score in a line and carries no calibrated probability interpretation.

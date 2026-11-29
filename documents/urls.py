@@ -5,11 +5,13 @@ from . import views
 urlpatterns = [
     path("", views.queue, name="queue"),
     path("reviews/assigned/", views.assigned_reviews, name="assigned-reviews"),
+    path("documents/exports/", views.export_orders, name="export-orders"),
     path("documents/<uuid:pk>/", views.detail, name="detail"),
     path("documents/<uuid:pk>/preview/<int:page>/", views.preview, name="preview"),
     path("documents/<uuid:pk>/source/", views.source, name="source"),
     path("documents/<uuid:pk>/export/", views.export, name="export"),
     path("api/v1/documents/", views.api_documents, name="api-documents"),
+    path("api/v1/documents/exports/", views.api_export_orders, name="api-export-orders"),
     path("api/v1/documents/<uuid:pk>/", views.api_document, name="api-document"),
     path("api/v1/documents/<uuid:pk>/fields/", views.api_fields, name="api-fields"),
     path("api/v1/documents/<uuid:pk>/process/", views.api_process, name="api-process"),

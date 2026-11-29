@@ -2,6 +2,7 @@ import csv
 import io
 import json
 from functools import wraps
+from uuid import UUID
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -19,6 +20,11 @@ from .reviewers import is_reviewer
 
 Status = Document.Status
 ReviewState = Document.ReviewState
+EXPORT_PAGE_SIZE = 20
+EXPORT_ERRORS = {
+    "invalid_export_selection": "Select 1 to 20 distinct orders from this page.",
+    "export_selection_unavailable": "At least one selection is unavailable. Select approved orders from this page.",
+}
 ISSUE_TEXT = {
     "missing": "Required value is missing",
     "ambiguous": "Conflicting values were found",
@@ -240,6 +246,57 @@ def csv_cell(value):
     return value
 
 
+def approved_records(actor):
+    return ApprovedRecord.objects.filter(document__owner=actor, document__status=Status.APPROVED)
+
+
+def csv_download(records, filename):
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream)
+    writer.writerow(FIELDS)
+    writer.writerows([csv_cell(record.values[field]) for field in FIELDS] for record in records)
+    response = HttpResponse(stream.getvalue(), content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return response
+
+
+def selected_approvals(actor, selection):
+    if not isinstance(selection, list) or not 1 <= len(selection) <= EXPORT_PAGE_SIZE:
+        raise services.WorkflowError("invalid_export_selection")
+    if any(not isinstance(value, str) or len(value) != 36 for value in selection):
+        raise services.WorkflowError("invalid_export_selection")
+    try:
+        ids = {UUID(value) for value in selection}
+    except ValueError:
+        raise services.WorkflowError("invalid_export_selection") from None
+    if len(ids) != len(selection):
+        raise services.WorkflowError("invalid_export_selection")
+    records = list(approved_records(actor).filter(document_id__in=ids).order_by("-at", "document_id"))
+    if len(records) != len(ids):
+        raise services.WorkflowError("export_selection_unavailable", 404)
+    return records
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def export_orders(request):
+    selection = request.POST.getlist("document_ids")
+    failure = None
+    if request.method == "POST":
+        try:
+            return csv_download(selected_approvals(request.user, selection), "approved-orders.csv")
+        except services.WorkflowError as error:
+            failure = error
+    results = approved_records(request.user).select_related("document").order_by("-at", "document_id")
+    page = Paginator(results, EXPORT_PAGE_SIZE).get_page(request.GET.get("page"))
+    return render(request, "documents/export_orders.html", {
+        "documents": page,
+        "selected": set(selection),
+        "error": EXPORT_ERRORS[failure.code] if failure else "",
+    }, status=failure.status if failure else 200)
+
+
 def api(view):
     @wraps(view)
     @never_cache
@@ -256,17 +313,12 @@ def api(view):
 
 
 def approved_export(request, pk):
-    document = owned(request, pk)
-    record = get_object_or_404(ApprovedRecord, document=document, document__status=Status.APPROVED)
+    record = get_object_or_404(approved_records(request.user), document_id=pk)
     kind = request.GET.get("format", "json")
     if kind == "json":
         response = JsonResponse({"id": str(pk), "approved_at": record.at, "values": record.values})
     elif kind == "csv":
-        stream = io.StringIO(newline="")
-        writer = csv.writer(stream)
-        writer.writerow(FIELDS)
-        writer.writerow([csv_cell(record.values[field]) for field in FIELDS])
-        response = HttpResponse(stream.getvalue(), content_type="text/csv; charset=utf-8")
+        return csv_download([record], f"{pk}.csv")
     else:
         return HttpResponse("Choose JSON or CSV.", status=400)
     response["Content-Disposition"] = f'attachment; filename="{pk}.{kind}"'
@@ -275,6 +327,13 @@ def approved_export(request, pk):
 
 export = login_required(never_cache(require_GET(approved_export)))
 api_export = api(require_GET(approved_export))
+
+
+@api
+@require_POST
+def api_export_orders(request):
+    selection = json_body(request).get("document_ids")
+    return csv_download(selected_approvals(request.user, selection), "approved-orders.csv")
 
 
 def json_body(request):

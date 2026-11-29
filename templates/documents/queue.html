@@ -12,7 +12,10 @@
     </form>
   </section>
   <section class="card">
-    <h2>Your documents</h2>
+    <div class="card-title">
+      <h2>Your documents</h2>
+      <a href="{% url 'export-orders' %}">Export approved orders</a>
+    </div>
     {% if documents.object_list %}
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">File</th><th scope="col">Status</th><th scope="col">Uploaded (UTC)</th></tr></thead>
