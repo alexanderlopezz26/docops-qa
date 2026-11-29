@@ -15,9 +15,10 @@
             {% with id=record.document_id|stringformat:"s" %}
             <tr>
               <td><input type="checkbox" name="document_ids" value="{{ id }}"
-                   aria-label="Select {{ record.values.order_number }} from {{ record.document.source_name }}"
+                   aria-label="Select {{ record.values.order_number }} for {{ record.values.supplier }} from {{ record.document.source_name }}"
                    {% if id in selected %}checked{% endif %}></td>
               <td><a href="{% url 'detail' record.document_id %}">{{ record.values.order_number }}</a>
+                <small>{{ record.values.supplier }}</small>
                 <small>{{ record.document.source_name }}</small></td>
               <td>{{ record.at|date:"Y-m-d H:i" }}</td>
             </tr>

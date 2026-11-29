@@ -56,9 +56,11 @@ To demonstrate OCR, upload `po-00028.pdf` and inspect the page and confidence sh
 
 ## Export approved orders in one CSV
 
-Approve two synthetic orders. In **Purchase orders**, open **Export approved orders**, select both and choose **Download selected CSV**. The file has one header and one row per selected approved snapshot, in reverse approval order. You can select up to 20 orders per page. Downloading again returns the same data and leaves the approvals available.
+Approve two synthetic orders. In **Purchase orders**, open **Export approved orders**, select both and choose **Download selected CSV**. Use the order number, supplier and filename to identify each selection. The file has one header and one row per selected approved snapshot, in reverse approval order. You can select up to 20 orders per page. Downloading again returns the same data and leaves the approvals available.
 
 The batch uses the same seven columns and spreadsheet-safe text handling as the individual CSV. If any selected order is unavailable to the current account or lacks an approved snapshot, the whole request fails. The CSV is a local handoff for a person or a downstream tool. Import rules for a specific ERP depend on its agreed format.
+
+For a browser check, submit without a selection and confirm the error is announced next to the form. Move through the checkboxes with Tab, select with Space, and download with Enter on the button. Check that the downloaded rows match your selection, then reload and repeat the download. Check the same flow in a narrow viewport.
 
 ## API
 

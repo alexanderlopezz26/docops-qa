@@ -15,9 +15,11 @@ from scripts.generate_documents import expected, make_pdf
 pytestmark = pytest.mark.django_db
 
 
-def place_order(client, number, *, approve=True):
+def place_order(client, number, *, approve=True, supplier=None):
     rng = random.Random(number)
     values = expected(number, rng)
+    if supplier is not None:
+        values["supplier"] = supplier
     pdf = SimpleUploadedFile(f"order-{number}.pdf", make_pdf(values, 0, "native", rng), "application/pdf")
     upload = client.post(reverse("api-documents"), {"pdf": pdf})
     assert upload.status_code == 201
@@ -118,3 +120,19 @@ def test_full_export_page_submits_with_csrf_and_leaves_next_page_out(django_user
     assert response.status_code == 200
     rows = list(csv.DictReader(io.StringIO(response.content.decode())))
     assert [row["order_number"] for row in rows] == [f"PO-{number:05}" for number in range(21, 1, -1)]
+
+
+def test_selection_identifies_supplier_when_order_number_and_filename_match(client, django_user_model):
+    client.force_login(django_user_model.objects.create_user(username="operator"))
+    first, _ = place_order(client, 9, supplier="Cobalt Demo Supply")
+    second, second_values = place_order(client, 9, supplier="Maple Demo Supply")
+    assert first != second
+    url = reverse("export-orders")
+    page = client.get(url)
+    for supplier in ("Cobalt Demo Supply", "Maple Demo Supply"):
+        assert f"<small>{supplier}</small>".encode() in page.content
+        label = f'aria-label="Select PO-00009 for {supplier} from order-9.pdf"'
+        assert label.encode() in page.content
+    response = client.post(url, {"document_ids": [second]})
+    assert response.status_code == 200
+    assert list(csv.DictReader(io.StringIO(response.content.decode()))) == [second_values]
