@@ -4,6 +4,7 @@ import random
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.db import connection
 from django.test import Client
 from django.urls import reverse
@@ -196,3 +197,152 @@ def test_postgres_serializes_duplicate_processing_and_approval(django_user_model
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert set(pool.map(lambda _: approve_once(), range(2))) == {"approved", "stale_revision"}
     assert ApprovedRecord.objects.count() == 1
+
+
+def reviewer(user_model, name="reviewer"):
+    user = user_model.objects.create_user(username=name)
+    call_command("set_reviewer", name, stdout=io.StringIO())
+    return user
+
+
+def details(client, pk):
+    return client.get(reverse("api-document", args=[pk])).json()
+
+
+@pytest.mark.django_db
+def test_review_handoff_and_return(client, operator, django_user_model):
+    approver = reviewer(django_user_model)
+    review_client = Client()
+    review_client.force_login(approver)
+    expected_values, pdf = order()
+    pk = upload(client, pdf).json()["id"]
+    assert review_client.get(reverse("detail", args=[pk])).status_code == 404
+
+    sent = action(client, "api-assign", pk, revision=1, reviewer=approver.username)
+    assert sent.status_code == 200
+    assert sent.json()["review_state"] == "pending"
+    assert sent.json()["reviewer"] == approver.username
+    assert action(client, "api-approve", pk, revision=2).json()["error"] == "independent_review_required"
+    assert action(client, "api-correct", pk, revision=2, corrections={"supplier": "Changed"},
+                  reason="Attempt during review").json()["error"] == "review_is_pending"
+    assignment_list = review_client.get(reverse("api-reviews"), {"scope": "assigned"}).json()
+    assert [item["id"] for item in assignment_list["results"]] == [pk]
+    assert b"order.pdf" in review_client.get(reverse("assigned-reviews")).content
+    assert review_client.get(reverse("preview", args=[pk, 1])).headers["Content-Type"] == "image/png"
+    for route in ("source", "api-export"):
+        assert review_client.get(reverse(route, args=[pk])).status_code == 404
+    for route in ("api-correct", "api-process", "api-assign"):
+        assert action(review_client, route, pk, revision=2).status_code == 404
+    assert action(review_client, "api-return", pk, revision=2, reason=" ").status_code == 400
+
+    returned = action(review_client, "api-return", pk, revision=2, reason="Check the supplier name.")
+    assert returned.status_code == 200
+    assert returned.json()["review_state"] == "returned"
+    assert review_client.get(reverse("api-fields", args=[pk])).status_code == 404
+    assert action(client, "api-approve", pk, revision=3).json()["error"] == "independent_review_required"
+    assert client.get(reverse("api-export", args=[pk])).status_code == 404
+    corrected = action(client, "api-correct", pk, revision=3,
+                       corrections={"supplier": expected_values["supplier"]},
+                       reason="Confirmed the name against the original purchase order.")
+    assert corrected.json()["revision"] == 4
+    assert action(client, "api-assign", pk, revision=4, reviewer=approver.username).status_code == 200
+    assert action(review_client, "api-approve", pk, revision=2).status_code == 409
+    approved = action(review_client, "api-approve", pk, revision=5)
+    assert approved.json()["review_state"] == "completed"
+    assert ApprovedRecord.objects.get().actor == approver
+    assert client.get(reverse("api-export", args=[pk])).json()["values"] == expected_values
+    assert review_client.get(reverse("api-export", args=[pk])).status_code == 404
+    assert not review_client.get(reverse("api-reviews"), {"scope": "assigned"}).json()["results"]
+    timeline = details(client, pk)["history"]
+    assert [event["action"] for event in timeline] == [
+        "uploaded", "extracted", "review_assigned", "review_returned",
+        "corrected", "review_assigned", "approved",
+    ]
+    assert timeline[3]["actor"] == approver.username
+    assert timeline[3]["details"]["reason"] == "Check the supplier name."
+
+
+@pytest.mark.django_db
+def test_assignment_eligibility_reassignment_and_revocation(client, operator, django_user_model):
+    first = reviewer(django_user_model, "first")
+    second = reviewer(django_user_model, "second")
+    outsider = django_user_model.objects.create_user(username="outsider")
+    call_command("set_reviewer", operator.username, stdout=io.StringIO())
+    missing = upload(client, order("missing")[1]).json()
+    assert action(client, "api-assign", missing["id"], revision=1, reviewer=first.username).status_code == 409
+    pk = upload(client, order()[1]).json()["id"]
+    for invalid in (operator.username, outsider.username, "unknown", ["first"]):
+        assert action(client, "api-assign", pk, revision=1, reviewer=invalid).status_code == 400
+    first.is_active = False
+    first.save(update_fields=["is_active"])
+    assert action(client, "api-assign", pk, revision=1, reviewer=first.username).status_code == 400
+    first.is_active = True
+    first.save(update_fields=["is_active"])
+    assert action(client, "api-assign", pk, revision=1, reviewer=first.username).status_code == 200
+    alternate = Client()
+    alternate.force_login(second)
+    assert alternate.get(reverse("api-document", args=[pk])).status_code == 404
+    assert action(alternate, "api-return", pk, revision=2, reason="Cannot decide").status_code == 404
+    former = Client()
+    former.force_login(first)
+    assert former.get(reverse("detail", args=[pk])).status_code == 200
+    call_command("set_reviewer", first.username, revoke=True, stdout=io.StringIO())
+    assert former.get(reverse("api-document", args=[pk])).status_code == 404
+    assert action(former, "api-approve", pk, revision=2).status_code == 404
+    assert not former.get(reverse("api-reviews"), {"scope": "assigned"}).json()["results"]
+
+    assert action(client, "api-assign", pk, revision=2, reviewer=second.username).status_code == 200
+    call_command("set_reviewer", first.username, stdout=io.StringIO())
+    assert action(former, "api-approve", pk, revision=3).status_code == 404
+    assert action(alternate, "api-approve", pk, revision=3).status_code == 200
+    reassigned = details(client, pk)["history"][-2]
+    assert reassigned["action"] == "review_reassigned"
+    assert reassigned["details"] == {"previous_reviewer": "first", "reviewer": "second"}
+
+
+@pytest.mark.django_db
+def test_handoff_writes_require_csrf(client, operator, django_user_model):
+    approver = reviewer(django_user_model)
+    pk = upload(client, order()[1]).json()["id"]
+    browser = Client(enforce_csrf_checks=True)
+    browser.force_login(operator)
+    assert action(browser, "api-assign", pk, revision=1, reviewer=approver.username).status_code == 403
+    assert action(client, "api-assign", pk, revision=1, reviewer=approver.username).status_code == 200
+    browser.force_login(approver)
+    assert action(browser, "api-return", pk, revision=2, reason="Check the source").status_code == 403
+    assert browser.post(reverse("detail", args=[pk]), {"action": "approve", "revision": 2}).status_code == 403
+
+
+@pytest.mark.django_db(transaction=True)
+def test_postgres_serializes_handoff_against_approval(django_user_model):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from django.db import connections
+
+    if connection.vendor != "postgresql":
+        pytest.skip("Requires PostgreSQL row locks")
+    actor = django_user_model.objects.create_user(username="preparer")
+    first = reviewer(django_user_model, "first")
+    second = reviewer(django_user_model, "second")
+    _, content = order()
+    document, _ = services.upload(actor, SimpleUploadedFile("order.pdf", content, "application/pdf"))
+    document = services.process(document, actor)
+    document = services.assign_review(document, actor, document.revision, first.username)
+    revision = document.revision
+
+    def compete(operation, *args):
+        try:
+            return operation(document, *args).review_state
+        except services.WorkflowError as error:
+            return error.code
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assignment = pool.submit(compete, services.assign_review, actor, revision, second.username)
+        approval = pool.submit(compete, services.approve, first, revision)
+        outcomes = (assignment.result(), approval.result())
+    assert outcomes in {("pending", "not_found"), ("stale_revision", "completed")}
+    document.refresh_from_db()
+    assert document.revision == revision + 1
+    assert ApprovedRecord.objects.count() == (1 if document.review_state == "completed" else 0)

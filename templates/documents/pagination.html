@@ -1,0 +1,7 @@
+{% if documents.has_other_pages %}
+<nav class="pagination" aria-label="Document pages">
+  {% if documents.has_previous %}<a href="?page={{ documents.previous_page_number }}">Previous</a>{% endif %}
+  <span>Page {{ documents.number }} of {{ documents.paginator.num_pages }}</span>
+  {% if documents.has_next %}<a href="?page={{ documents.next_page_number }}">Next</a>{% endif %}
+</nav>
+{% endif %}

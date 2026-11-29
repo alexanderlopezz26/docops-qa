@@ -1,6 +1,6 @@
 # DocOps QA
 
-DocOps QA is a local purchase-order workflow for synthetic PDFs. An operator uploads a document, inspects field evidence, resolves questionable values, and explicitly approves a snapshot for CSV or JSON export. The audit shows who changed each value, when they changed it, and why.
+DocOps QA is a local purchase-order workflow for synthetic PDFs. Operators upload documents, inspect field evidence, and resolve questionable values. They can send a valid order to a second operator for independent review before exporting the approved snapshot. The audit records corrections, assignments, returns and approval.
 
 ## Run locally on Windows
 
@@ -36,16 +36,27 @@ Sign in to [the local queue](http://127.0.0.1:8000/) with the password you enter
 
 The database helper defaults to PostgreSQL binaries in `C:\Program Files\PostgreSQL\18\bin` and port `56438`. On first use, pass `-PostgresBin` or `-Port` to override them. For a dedicated database you already provisioned, set the shell variables listed in [.env.example](.env.example). To stop the helper's database cluster, run `pg_ctl.exe stop -D .runtime/postgres -m fast` using your PostgreSQL binary path.
 
-## Two-minute demo
+## Demo with two accounts
 
-1. Upload `data/generated/po-00028.pdf`. Check the raster preview and inspect the method, page number and Tesseract line confidence beside each field.
-2. Upload `data/generated/po-00064.pdf`. The printed total is 797.07 EUR, while 682.82 + 109.25 equals 792.07 EUR. Observe **Needs review** and the missing export controls.
-3. Change **Total** to `792.07`, check **Include Total**, enter a short reason, and click **Save corrections**. Click **Approve for export**, then download both formats and compare the values with the manifest.
-4. Open **Audit history** to see the extracted and corrected values, actor and timestamps. Upload `po-00064-copy.pdf` to demonstrate byte-for-byte deduplication. Upload `po-00082.pdf` to demonstrate a recorded processing failure.
+Use the same settings as the application shell. Existing installs can run `manage.py migrate` before enabling reviewers.
+
+```powershell
+& $python manage.py create_operator demo-reviewer
+& $python manage.py set_reviewer demo-reviewer
+```
+
+1. Sign in as `demo`, upload `data/generated/po-00064.pdf` and change **Total** from `797.07` to `792.07`. Check **Include Total**, write a note and save. The corrected total equals the printed subtotal plus tax.
+2. Enter `demo-reviewer` in **Reviewer username** and click **Send for independent review**. The order awaits a decision and its fields are locked.
+3. Sign in as `demo-reviewer` in a second browser profile. Open **Assigned reviews**, inspect the preview and return the order with a reason such as “Please confirm the supplier name against the source.”
+4. As `demo`, verify the supplier, record your confirmation with **Save corrections**, and resubmit. As the reviewer, open the assignment again and approve it. As `demo`, download CSV and JSON and inspect the two actors in **Audit history**.
+
+An order can use personal approval until its first assignment. From then on it needs independent approval, even if returned. The owner can reassign a pending order to another active reviewer. The assigned reviewer can read the preview, fields and audit while the order is pending or after approving it. The owner downloads the source PDF and approved exports. Run `manage.py set_reviewer USERNAME --revoke` to remove review access for an account.
+
+To demonstrate OCR, upload `po-00028.pdf` and inspect the page and confidence shown next to its extracted values. `po-00064-copy.pdf` exercises byte-for-byte deduplication. `po-00082.pdf` exercises a recorded processing failure.
 
 ## API
 
-The versioned API uses the same Django session, CSRF token and document ownership as the UI. Include `X-CSRFToken` for authenticated writes. Use multipart field `pdf` for upload and JSON for correction, approval and retry. Current document state includes a `revision`; send it with each correction or approval to guard against concurrent edits.
+The versioned API uses the same Django session, CSRF token and access rules as the UI. Include `X-CSRFToken` for authenticated writes. Use multipart field `pdf` for upload and JSON for review and retry. Send the current `revision` with each review action to guard against concurrent edits. Document responses expose `review_state`, `reviewer` and `review_assigned_at`.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -53,7 +64,9 @@ The versioned API uses the same Django session, CSRF token and document ownershi
 | GET | `/api/v1/documents/{id}/` | Read status, extraction and audit history |
 | GET | `/api/v1/documents/{id}/fields/` | Read values, issues and field evidence |
 | POST | `/api/v1/documents/{id}/process/` | Resume an upload or retry a recorded processing problem |
-| GET | `/api/v1/reviews/` | List orders awaiting review or approval |
+| GET | `/api/v1/reviews/` | List owned orders awaiting review or approval. Use `?scope=assigned` for your pending assignments |
+| POST | `/api/v1/reviews/{id}/assign/` | Send or reassign the order with `revision` and reviewer username in `reviewer` |
+| POST | `/api/v1/reviews/{id}/return/` | Return the assigned order with `revision` and `reason` |
 | POST | `/api/v1/reviews/{id}/corrections/` | Save `revision`, `corrections` and `reason` |
 | POST | `/api/v1/reviews/{id}/approve/` | Approve the snapshot at `revision` |
 | GET | `/api/v1/documents/{id}/export/?format=json` | Download approved JSON or select `format=csv` |
@@ -96,7 +109,7 @@ $env:DOCOPS_TEST_POSTGRES = "1"
 & $python -m pytest -q
 ```
 
-The PostgreSQL suite creates a separate test database and exercises concurrent duplicate uploads and approvals. Without `DOCOPS_TEST_POSTGRES`, pytest uses in-memory SQLite and skips the PostgreSQL row-lock test. The real OCR tests require the English model.
+The PostgreSQL suite creates a separate test database and exercises duplicate uploads, concurrent approvals, and reassignment racing with approval. Without `DOCOPS_TEST_POSTGRES`, pytest uses in-memory SQLite and skips the PostgreSQL row-lock tests. The real OCR tests require the English model.
 
 The Django monolith uses PostgreSQL transactions to keep uploads, edits and approved snapshots consistent. PDFium handles text and raster rendering in a bounded subprocess. Tesseract runs only on pages with insufficient native text. The parser records page-level evidence and checks each amount with `Decimal`. Scope and implementation trade-offs are in [Architecture](ARCHITECTURE.md). See [Project plan](PROJECT_PLAN.md) and [Project status](TASKS.md) for phase history.
 

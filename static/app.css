@@ -10,6 +10,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .nav, .account, .brand, .card-title, .field-title, .upload, .downloads { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
 .nav { min-height: 64px; justify-content: space-between; }
 .brand { color: white; text-decoration: none; font-weight: 700; }
+.nav-link { color: white; font-weight: 600; }
 .brand span { border-radius: 7px; background: #3874f3; width: 30px; height: 30px; text-align: center; line-height: 30px; }
 main { padding-block: 2.4rem 4rem; }
 .heading { margin-bottom: 1.4rem; }

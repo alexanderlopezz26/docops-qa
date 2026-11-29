@@ -4,6 +4,7 @@ from . import views
 
 urlpatterns = [
     path("", views.queue, name="queue"),
+    path("reviews/assigned/", views.assigned_reviews, name="assigned-reviews"),
     path("documents/<uuid:pk>/", views.detail, name="detail"),
     path("documents/<uuid:pk>/preview/<int:page>/", views.preview, name="preview"),
     path("documents/<uuid:pk>/source/", views.source, name="source"),
@@ -14,6 +15,8 @@ urlpatterns = [
     path("api/v1/documents/<uuid:pk>/process/", views.api_process, name="api-process"),
     path("api/v1/documents/<uuid:pk>/export/", views.api_export, name="api-export"),
     path("api/v1/reviews/", views.api_reviews, name="api-reviews"),
+    path("api/v1/reviews/<uuid:pk>/assign/", views.api_assign, name="api-assign"),
+    path("api/v1/reviews/<uuid:pk>/return/", views.api_return, name="api-return"),
     path("api/v1/reviews/<uuid:pk>/corrections/", views.api_correct, name="api-correct"),
     path("api/v1/reviews/<uuid:pk>/approve/", views.api_approve, name="api-approve"),
 ]

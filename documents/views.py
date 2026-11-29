@@ -5,6 +5,7 @@ from functools import wraps
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
@@ -14,8 +15,10 @@ from . import services
 from .domain import FIELDS, LABELS
 from .extraction import run_worker
 from .models import ApprovedRecord, Document
+from .reviewers import is_reviewer
 
 Status = Document.Status
+ReviewState = Document.ReviewState
 ISSUE_TEXT = {
     "missing": "Required value is missing",
     "ambiguous": "Conflicting values were found",
@@ -47,17 +50,40 @@ ERROR_TEXT = {
     "invalid_document_state": "This document cannot be edited or approved in its current state.",
     "unresolved_review_issues": "Resolve the listed issues before approving.",
     "processing_already_complete": "A processing retry is unavailable for this revision.",
+    "invalid_reviewer": "Enter the username of another active operator with the reviewer role.",
+    "reviewer_already_assigned": "This reviewer already has the order.",
+    "review_is_pending": "The assigned reviewer must return the order before you can edit it.",
+    "independent_review_required": "The assigned reviewer must approve this order.",
+    "not_found": "This review action is unavailable.",
 }
 
 
 def owned(request, pk):
-    return get_object_or_404(Document, pk=pk, owner=request.user)
+    return get_object_or_404(Document.objects.select_related("reviewer"), pk=pk, owner=request.user)
 
 
-def documents_page(request, *, reviews=False):
-    documents = Document.objects.filter(owner=request.user)
-    if reviews:
-        documents = documents.filter(status__in=(Status.READY, Status.REVIEW))
+def visible(request, pk):
+    access = Q(owner=request.user)
+    if is_reviewer(request.user):
+        access |= Q(reviewer=request.user, review_state__in=(ReviewState.PENDING, ReviewState.COMPLETED))
+    return get_object_or_404(Document.objects.select_related("owner", "reviewer"), access, pk=pk)
+
+
+def assigned_documents(actor):
+    if not is_reviewer(actor):
+        return Document.objects.none()
+    return Document.objects.filter(reviewer=actor, review_state=ReviewState.PENDING).select_related(
+        "owner", "reviewer",
+    ).order_by("review_assigned_at", "id")
+
+
+def documents_page(request, *, scope="owned"):
+    if scope == "assigned":
+        documents = assigned_documents(request.user)
+    else:
+        documents = Document.objects.filter(owner=request.user).select_related("reviewer")
+        if scope == "reviews":
+            documents = documents.filter(status__in=(Status.READY, Status.REVIEW))
     return Paginator(documents, 25).get_page(request.GET.get("page"))
 
 
@@ -66,6 +92,9 @@ def as_document(document):
         "id": str(document.pk), "source_name": document.source_name, "status": document.status,
         "uploaded_at": document.created_at, "page_count": document.page_count,
         "revision": document.revision, "values": document.values, "issues": document.issues,
+        "review_state": document.review_state,
+        "reviewer": document.reviewer.get_username() if document.reviewer_id else None,
+        "review_assigned_at": document.review_assigned_at,
     }
 
 
@@ -110,9 +139,18 @@ def queue(request):
 
 @login_required
 @never_cache
+@require_GET
+def assigned_reviews(request):
+    return render(request, "documents/assigned_reviews.html", {
+        "documents": documents_page(request, scope="assigned"),
+    })
+
+
+@login_required
+@never_cache
 @require_http_methods(["GET", "POST"])
 def detail(request, pk):
-    document = owned(request, pk)
+    document = visible(request, pk)
     error = None
     if request.method == "POST":
         revision = request.POST.get("revision", "")
@@ -125,6 +163,11 @@ def detail(request, pk):
                 services.correct(document, request.user, revision, fields, request.POST.get("reason"))
             elif action == "approve":
                 services.approve(document, request.user, revision)
+            elif action == "assign":
+                services.assign_review(document, request.user, revision, request.POST.get("reviewer"))
+            elif action == "return":
+                services.return_review(document, request.user, revision, request.POST.get("reason"))
+                return redirect("assigned-reviews")
             elif action == "retry":
                 services.process(document, request.user, retry=True, revision=revision)
             elif action == "process":
@@ -133,7 +176,7 @@ def detail(request, pk):
                 raise services.WorkflowError("invalid_action")
         except services.WorkflowError as failure:
             error = failure
-            document.refresh_from_db()
+            document = visible(request, pk)
         else:
             return redirect("detail", pk=pk)
     run = document.runs.first()
@@ -143,14 +186,23 @@ def detail(request, pk):
     issues = [dict(entry, label=LABELS.get(entry["field"], "Document"),
                    message=ISSUE_TEXT.get(entry["code"], entry["code"]))
               for entry in document.issues]
+    audit = [dict(item, label=item["action"].replace("_", " ").capitalize())
+             for item in history(document)]
+    owner = document.owner_id == request.user.pk
+    pending = document.review_state == ReviewState.PENDING
+    personal = document.review_state == ReviewState.PERSONAL
+    returned = document.review_state == ReviewState.RETURNED
+    latest_return = next((item for item in reversed(audit) if item["action"] == "review_returned"), None)
     return render(request, "documents/detail.html", {
         "document": document, "fields": fields, "issues": issues, "run": run,
-        "audit": [dict(item, label=item["action"].replace("_", " ").capitalize())
-                  for item in history(document)],
-        "editable": document.status in {Status.READY, Status.REVIEW},
-        "approved": document.status == Status.APPROVED,
-        "ready": document.status == Status.READY,
-        "retryable": services.can_retry(document, run),
+        "audit": audit, "owner": owner, "pending": pending, "returned": returned,
+        "return_reason": latest_return["details"]["reason"] if returned and latest_return else "",
+        "editable": owner and not pending and document.status in {Status.READY, Status.REVIEW},
+        "can_export": owner and document.status == Status.APPROVED,
+        "can_approve": document.status == Status.READY and ((owner and personal) or (not owner and pending)),
+        "can_assign": owner and document.status == Status.READY,
+        "can_return": not owner and pending,
+        "retryable": owner and services.can_retry(document, run),
         "error": ERROR_TEXT.get(error.code, error.code) if error else "",
         "duplicate": request.GET.get("duplicate") == "1",
         "pages": range(1, document.page_count + 1),
@@ -161,7 +213,7 @@ def detail(request, pk):
 @never_cache
 @require_GET
 def preview(request, pk, page):
-    document = owned(request, pk)
+    document = visible(request, pk)
     if not 1 <= page <= document.page_count:
         raise Http404
     result, image = run_worker(bytes(document.source.content), "preview", page=page)
@@ -237,8 +289,8 @@ def json_body(request):
     return data
 
 
-def listing(request, *, reviews=False):
-    page = documents_page(request, reviews=reviews)
+def listing(request, *, scope="owned"):
+    page = documents_page(request, scope=scope)
     return JsonResponse({"results": [as_document(doc) for doc in page],
                          "page": page.number, "pages": page.paginator.num_pages})
 
@@ -257,7 +309,7 @@ def api_documents(request):
 @api
 @require_GET
 def api_document(request, pk):
-    document = owned(request, pk)
+    document = visible(request, pk)
     return JsonResponse(dict(as_document(document), extraction=run_data(document.runs.first()),
                              history=history(document)))
 
@@ -265,7 +317,7 @@ def api_document(request, pk):
 @api
 @require_GET
 def api_fields(request, pk):
-    document = owned(request, pk)
+    document = visible(request, pk)
     return JsonResponse({"values": document.values, "issues": document.issues,
                          "extraction": run_data(document.runs.first())})
 
@@ -273,7 +325,10 @@ def api_fields(request, pk):
 @api
 @require_GET
 def api_reviews(request):
-    return listing(request, reviews=True)
+    scope = request.GET.get("scope", "owned")
+    if scope not in {"owned", "assigned"}:
+        raise services.WorkflowError("invalid_review_scope")
+    return listing(request, scope="assigned" if scope == "assigned" else "reviews")
 
 
 @api
@@ -301,5 +356,23 @@ def api_correct(request, pk):
 @api
 @require_POST
 def api_approve(request, pk):
-    document = services.approve(owned(request, pk), request.user, json_body(request).get("revision"))
+    document = services.approve(visible(request, pk), request.user, json_body(request).get("revision"))
+    return JsonResponse(as_document(document))
+
+
+@api
+@require_POST
+def api_assign(request, pk):
+    document = owned(request, pk)
+    body = json_body(request)
+    document = services.assign_review(document, request.user, body.get("revision"), body.get("reviewer"))
+    return JsonResponse(as_document(document))
+
+
+@api
+@require_POST
+def api_return(request, pk):
+    document = visible(request, pk)
+    body = json_body(request)
+    document = services.return_review(document, request.user, body.get("revision"), body.get("reason"))
     return JsonResponse(as_document(document))

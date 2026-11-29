@@ -12,6 +12,12 @@ class Document(models.Model):
         FAILED = "failed", "Processing failed"
         APPROVED = "approved", "Approved"
 
+    class ReviewState(models.TextChoices):
+        PERSONAL = "personal", "Personal"
+        PENDING = "pending", "Awaiting independent review"
+        RETURNED = "returned", "Returned for correction"
+        COMPLETED = "completed", "Independently approved"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     source_name = models.CharField(max_length=200)
@@ -22,11 +28,35 @@ class Document(models.Model):
     revision = models.PositiveIntegerField(default=0)
     values = models.JSONField(default=dict)
     issues = models.JSONField(default=list)
+    review_state = models.CharField(max_length=12, choices=ReviewState, default=ReviewState.PERSONAL)
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True,
+        on_delete=models.PROTECT, related_name="assigned_reviews",
+    )
+    review_assigned_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["reviewer", "review_state", "review_assigned_at"], name="reviewer_queue_idx"),
+        ]
         constraints = [
             models.UniqueConstraint(fields=["owner", "checksum"], name="unique_owner_pdf"),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(review_state="personal", reviewer__isnull=True, review_assigned_at__isnull=True)
+                    | (
+                        models.Q(reviewer__isnull=False, review_assigned_at__isnull=False)
+                        & ~models.Q(reviewer=models.F("owner"))
+                        & (
+                            models.Q(review_state="pending", status="ready")
+                            | models.Q(review_state="returned", status__in=["ready", "needs_review"])
+                            | models.Q(review_state="completed", status="approved")
+                        )
+                    )
+                ),
+                name="valid_document_review",
+            ),
         ]
 
 

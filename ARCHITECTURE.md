@@ -9,6 +9,9 @@ flowchart LR
     E --> F[Canonical values and evidence]
     F --> G[Review or ready for approval]
     G --> H[Explicit approval]
+    G --> J[Assigned independent reviewer]
+    J --> H
+    J -->|Return with reason| G
     H --> I[Approved JSON or CSV]
     F --> C
     H --> C
@@ -16,20 +19,28 @@ flowchart LR
 
 ## Responsibility and state
 
-Django templates and the JSON API share the workflow in `documents/services.py`. The uploader owns the record, and every read, edit, preview and export is scoped to that operator. That makes the MVP a personal work queue. A shared organizational review queue would need a role and document-sharing model.
+Django templates and the JSON API share the workflow in `documents/services.py`. Each upload belongs to its uploader. An explicit assignment grants one active member of the reviewer group access to that order's raster preview, extracted values and audit. Source PDF downloads and approved exports are scoped to the uploader.
 
 | Record | Responsibility |
 | --- | --- |
-| Document | Owner, display name, SHA-256, current state, revision, current values and issues |
+| Document | Owner, display name, SHA-256, extraction status, revision, current values, issues and current review assignment |
 | SourcePDF | Private bytes stored separately from frequently queried metadata |
 | RejectedUpload | Actor and reason for authenticated uploads rejected before storage |
 | ExtractionRun | Method, version, duration, normalized values, field evidence and errors |
-| AuditEvent | Actor, timestamp and upload, retry, correction or approval details |
+| AuditEvent | Actor, timestamp and upload, retry, correction, assignment, return or approval details |
 | ApprovedRecord | Immutable snapshot in the application workflow, with approver and timestamp |
 
 The source and its upload event commit together. An exact-byte repeat scoped to the owner reuses the existing record and adds an audit event. The owner/checksum constraint also protects concurrent submissions. Processing starts from `uploaded`, takes a document row lock, and commits the run and state together. If the process or database aborts before commit, the stored `uploaded` document can be resumed. This synchronous design limits operational complexity and holds one row lock during bounded extraction.
 
-`ready` means the operator can approve. `needs_review` carries structured reasons. `failed` records a processing error. An explicit retry creates an additional run and requires the current revision. A document with a processing or OCR failure can be retried while its latest values still come from extraction. Corrections, approval and retry reject stale revisions. Approval rechecks the business rules and creates a snapshot and audit event atomically. CSV and JSON read that snapshot.
+`ready` means validation permits approval by the appropriate operator. `needs_review` carries structured extraction or validation reasons. `failed` records a processing error. An explicit retry creates an additional run and requires the current revision. A document with a processing or OCR failure can be retried while its latest values still come from extraction.
+
+## Independent review
+
+The review state tracks responsibility independently of extraction status. Existing orders migrate as `personal`. An owner can assign a valid order, moving it to `pending`. The owner can reassign it, and editing is locked while pending. The active reviewer can return it with a reason or approve it. A return moves it to `returned`, where the owner can edit and resubmit. Independent approval moves it to `completed`. Once assigned, only an independent reviewer can approve the order.
+
+Assignments, returns, corrections and approvals take the same PostgreSQL document row lock and verify the current revision. Reassignment while another user approves therefore yields one state change. The losing operation must reload or has lost access. The reviewer group is managed locally through a Django management command. Revocation removes access to assigned records on subsequent requests. A current reviewer can consult their completed decision via the document URL. The assigned queue lists pending orders oldest first.
+
+Approval rechecks business rules and creates a snapshot and audit event atomically. CSV and JSON read that snapshot. Each assignment event records the reviewer username, and each reassignment records both the old and new reviewer usernames.
 
 ## Field decisions
 
@@ -50,3 +61,4 @@ The PDF renderer produces PNG previews on authenticated routes. The application 
 - **ES** Justifico el monolito porque la auditoría y el estado aprobado requieren consistencia transaccional. Acepté la latencia de un proceso síncrono para evitar una cola adicional en un MVP local.
 - **EN** The review signal has two jobs. Business rules catch contradictions and missing fields. The OCR score flags uncertain text, while a human still controls every approved export.
 - **ES** Separé el error de extracción del error que las reglas dejan pasar. El segundo mide el riesgo de presentar un registro incorrecto como listo para aprobar, aunque todas las exportaciones requieran aprobación.
+- **ES** El bloqueo de fila y la revisión optimista resuelven una carrera concreta. Si el propietario reasigna mientras el primer revisor intenta aprobar, sólo una operación puede modificar la versión que ambos abrieron.

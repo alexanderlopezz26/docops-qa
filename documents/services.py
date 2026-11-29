@@ -2,12 +2,15 @@ import hashlib
 import re
 
 from django.db import transaction
+from django.utils import timezone
 
 from .domain import EXTRACTOR_VERSION, FIELDS, PDF_LIMIT, normalize, validate
 from .extraction import extract
 from .models import ApprovedRecord, AuditEvent, Document, ExtractionRun, RejectedUpload, SourcePDF
+from .reviewers import eligible_reviewers, is_reviewer
 
 Status = Document.Status
+ReviewState = Document.ReviewState
 
 
 class WorkflowError(Exception):
@@ -62,6 +65,19 @@ def locked(document):
     return Document.objects.select_for_update().get(pk=document.pk, owner=document.owner_id)
 
 
+def require_owner(document, actor):
+    if document.owner_id != actor.pk:
+        raise WorkflowError("not_found", 404)
+
+
+def can_decide_review(document, actor):
+    return (
+        document.review_state == ReviewState.PENDING
+        and document.reviewer_id == actor.pk
+        and is_reviewer(actor)
+    )
+
+
 def can_retry(document, run):
     if run is None or not (run.error_code or run.ocr_error):
         return False
@@ -74,6 +90,7 @@ def can_retry(document, run):
 @transaction.atomic
 def process(document, actor, *, retry=False, revision=None):
     document = locked(document)
+    require_owner(document, actor)
     if retry:
         check_revision(document, revision)
         if not can_retry(document, document.runs.first()):
@@ -113,12 +130,66 @@ def check_review(document, revision):
         raise WorkflowError("invalid_document_state", 409)
 
 
+def review_reason(reason):
+    if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 400:
+        raise WorkflowError("review_reason_required")
+    return reason.strip()
+
+
+def require_valid_values(document):
+    issues = document.issues or validate(document.values)
+    if issues:
+        raise WorkflowError("unresolved_review_issues", 409, issues)
+
+
+@transaction.atomic
+def assign_review(document, actor, revision, username):
+    document = locked(document)
+    require_owner(document, actor)
+    check_review(document, revision)
+    require_valid_values(document)
+    if not isinstance(username, str) or not 1 <= len(username.strip()) <= 150:
+        raise WorkflowError("invalid_reviewer")
+    reviewer = eligible_reviewers().exclude(pk=actor.pk).filter(username=username.strip()).first()
+    if reviewer is None:
+        raise WorkflowError("invalid_reviewer")
+    audit = {"reviewer": reviewer.get_username()}
+    reassigned = document.review_state == ReviewState.PENDING
+    if reassigned:
+        if document.reviewer_id == reviewer.pk:
+            raise WorkflowError("reviewer_already_assigned", 409)
+        audit["previous_reviewer"] = document.reviewer.get_username()
+    document.reviewer = reviewer
+    document.review_state = ReviewState.PENDING
+    document.review_assigned_at = timezone.now()
+    document.revision += 1
+    document.save(update_fields=["reviewer", "review_state", "review_assigned_at", "revision"])
+    event(document, actor, "review_reassigned" if reassigned else "review_assigned", **audit)
+    return document
+
+
+@transaction.atomic
+def return_review(document, actor, revision, reason):
+    document = locked(document)
+    if not can_decide_review(document, actor):
+        raise WorkflowError("not_found", 404)
+    check_review(document, revision)
+    reason = review_reason(reason)
+    document.review_state = ReviewState.RETURNED
+    document.revision += 1
+    document.save(update_fields=["review_state", "revision"])
+    event(document, actor, "review_returned", reason=reason)
+    return document
+
+
 @transaction.atomic
 def correct(document, actor, revision, corrections, reason):
     document = locked(document)
+    require_owner(document, actor)
     check_review(document, revision)
-    if not isinstance(reason, str) or not 3 <= len(reason.strip()) <= 400:
-        raise WorkflowError("review_reason_required")
+    if document.review_state == ReviewState.PENDING:
+        raise WorkflowError("review_is_pending", 409)
+    reason = review_reason(reason)
     if not isinstance(corrections, dict) or not corrections or corrections.keys() - FIELDS.keys():
         raise WorkflowError("invalid_fields")
     values = document.values.copy()
@@ -145,20 +216,25 @@ def correct(document, actor, revision, corrections, reason):
     document.status = Status.REVIEW if issues else Status.READY
     document.revision += 1
     document.save(update_fields=["values", "issues", "status", "revision"])
-    event(document, actor, "corrected", changes=changes, reason=reason.strip())
+    event(document, actor, "corrected", changes=changes, reason=reason)
     return document
 
 
 @transaction.atomic
 def approve(document, actor, revision):
     document = locked(document)
+    owner = document.owner_id == actor.pk
+    if not owner and not can_decide_review(document, actor):
+        raise WorkflowError("not_found", 404)
     check_review(document, revision)
-    issues = document.issues or validate(document.values)
-    if issues:
-        raise WorkflowError("unresolved_review_issues", 409, issues)
+    if owner and document.review_state != ReviewState.PERSONAL:
+        raise WorkflowError("independent_review_required", 409)
+    require_valid_values(document)
     ApprovedRecord.objects.create(document=document, actor=actor, values=document.values)
     document.status = Status.APPROVED
+    if not owner:
+        document.review_state = ReviewState.COMPLETED
     document.revision += 1
-    document.save(update_fields=["status", "revision"])
+    document.save(update_fields=["status", "review_state", "revision"])
     event(document, actor, "approved")
     return document
