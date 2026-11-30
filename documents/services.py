@@ -230,6 +230,7 @@ def approve(document, actor, revision):
     if owner and document.review_state != ReviewState.PERSONAL:
         raise WorkflowError("independent_review_required", 409)
     require_valid_values(document)
+    # Freeze the approved values in the same transaction as the status and audit event.
     ApprovedRecord.objects.create(document=document, actor=actor, values=document.values)
     document.status = Status.APPROVED
     if not owner:

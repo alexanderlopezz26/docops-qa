@@ -89,6 +89,7 @@ def parse(lines, confidence_floor=OCR_THRESHOLD):
     values = {}
     issues = []
     for field, matches in evidence.items():
+        # Only equivalent normalized values can collapse into one candidate.
         candidates = {match["value"] for match in matches}
         if len(candidates) > 1:
             issues.append(issue(field, "ambiguous"))

@@ -1,6 +1,8 @@
 # DocOps QA
 
-DocOps QA is a local purchase-order workflow for synthetic PDFs. Operators upload documents, inspect field evidence, and resolve questionable values. They can send a valid order to a second operator for independent review before exporting the approved snapshot. The audit records corrections, assignments, returns and approval.
+DocOps QA turns synthetic purchase-order PDFs into reviewed records that a purchasing operator can hand off as CSV or JSON. Django and PostgreSQL track the source, field evidence and decisions. PDFium reads native text and renders previews. Tesseract reads scanned pages locally. Operators resolve flagged values, assign an independent reviewer when required, and export an approved snapshot with an audit trail.
+
+[Run the demo](#demo-with-two-accounts) · [OCR results](#evaluation) · [Architecture tour](docs/architecture-tour.html) · [Interview guide in Spanish](PORTFOLIO_GUIDE.md)
 
 ## Run locally on Windows
 
@@ -90,7 +92,7 @@ The versioned API uses the same Django session, CSRF token and access rules as t
 
 ## Evaluation
 
-The extraction figures below were measured for v0.1.0. The v0.2.0 verification measured workflow behavior, permissions and migration compatibility.
+The v0.1.0 held-out results below provide the historical extraction baseline. See the [portfolio sprint report](FINAL_PORTFOLIO_SPRINT.md) for the separate comparison on development and calibration documents.
 
 ```powershell
 & $python -m scripts.generate_documents
@@ -132,12 +134,12 @@ The PostgreSQL suite creates a separate test database and exercises duplicate up
 
 The Django monolith uses PostgreSQL transactions to keep uploads, edits and approved snapshots consistent. PDFium handles text and raster rendering in a bounded subprocess. Tesseract runs only on pages with insufficient native text. The parser records page-level evidence and checks each amount with `Decimal`. Scope and implementation trade-offs are in [Architecture](ARCHITECTURE.md). See [Project plan](PROJECT_PLAN.md) and [Project status](TASKS.md) for phase history.
 
-Open [the architecture tour](docs/architecture-tour.html) as a local file in your browser to follow a document through the code. For a database backup, restore drill, or update, use the [maintenance guide](docs/maintenance.md).
+Open [the architecture tour](docs/architecture-tour.html) as a local file in your browser to follow a document through the code. The [v0.4.0 evaluation](DEVELOPANYTHING_EVALUATION_FINAL.md#implementación-seguridad-y-experiencia) records the browser walkthrough and lists the screenshots in the local validation bundle. For a database backup, restore drill, or update, use the [maintenance guide](docs/maintenance.md).
 
 Django and pytest-django use BSD-3-Clause, pytest uses MIT, psycopg uses LGPL-3.0-only, Pillow uses MIT-CMU, and ReportLab uses BSD terms. The pypdfium2 distribution includes BSD-3-Clause, Apache-2.0 and bundled third-party notices. Tesseract and the English model use Apache-2.0. The dataset contains fictional names and values and is generated using PDF standard fonts. The repository includes source and dependency pins.
 
-## Portfolio highlights
+## Engineering lessons
 
-- Built a local Django and PostgreSQL document workflow with authenticated upload, evidence-backed correction, approval and audited export.
-- Implemented bounded PDF processing, native text extraction and local OCR, with transaction-safe deduplication and approval.
-- Benchmarked three synthetic PDF templates across 120 files. On 24 held-out orders, OCR increased exact fields from 84/168 to 130/168.
+- A field can have high OCR confidence and still be wrong. Exact matching measures extraction quality, while missing fields, conflicting evidence and arithmetic checks determine whether an operator should inspect a result.
+- A row lock serializes review writes. A revision check catches an operator acting on an older view of the order. Storing the approval snapshot in the same transaction as its audit event makes the export traceable.
+- Keep related document variants in one partition. Excluding byte-identical copies keeps repeated orders from inflating the reported accuracy.

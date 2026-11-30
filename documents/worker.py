@@ -58,6 +58,7 @@ def ocr_lines(page, page_number, folder, deadline):
             if row["level"] == "5" and row["text"].strip():
                 key = tuple(row[column] for column in ("block_num", "par_num", "line_num"))
                 entries[key].append((row["text"], float(row["conf"])))
+    # A weak word can invalidate an otherwise legible amount or identifier.
     return [
         {"text": " ".join(word for word, _ in words), "page": page_number, "method": "ocr",
          "confidence": round(min(score for _, score in words), 1)}
@@ -117,6 +118,7 @@ def read_pages(pdf, folder, mode, selected):
             text_size += len(text)
             page_lines = [{"text": line, "page": number, "method": "native"}
                           for line in text.splitlines()]
+            # Decide per page so a native cover can coexist with scanned order lines.
             if mode == "extract" and len(re.findall(r"\w", text)) < 35 and not ocr_error:
                 try:
                     page_lines = ocr_lines(page, number, folder, deadline) or page_lines

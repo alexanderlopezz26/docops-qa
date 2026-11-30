@@ -35,7 +35,7 @@
   <header><div class="wrap">
     <h1>DocOps QA architecture tour</h1>
     <p>Follow a synthetic purchase order from upload to approved export.</p>
-    <small>Product revision v0.4.0 · Git base <code>3e765bcfd3ff7eedad74467d15dde64e9a4c5e77</code></small>
+    <small>Product revision v0.4.0</small>
   </div></header>
   <main class="wrap">
     <svg class="flow" viewBox="0 0 530 218" role="img" aria-labelledby="flow-title flow-desc">
@@ -72,7 +72,7 @@
     <details id="extract">
       <summary><h2>2. Extract and validate</h2></summary>
       <p><code>process</code> locks the document row. PDFium reads native text per page and calls local English Tesseract on pages with insufficient text. The parser normalizes seven fields, keeps page evidence, and checks missing values, ambiguous candidates and arithmetic. A low OCR line score sends the result to review.</p>
-      <p>Follow <code>run_worker</code> in <a href="../documents/extraction.py">extraction.py</a>, <code>read_pages</code> in <a href="../documents/worker.py">worker.py</a>, and <code>parse</code> and <code>validate</code> in <a href="../documents/domain.py">domain.py</a>. An interruption after storage leaves the order available under <strong>Awaiting extraction</strong>.</p>
+      <p>Follow <code>run_worker</code> in <a href="../documents/extraction.py">extraction.py</a>, <code>read_pages</code> and <code>ocr_lines</code> in <a href="../documents/worker.py">worker.py</a>, and <code>parse</code> and <code>validate</code> in <a href="../documents/domain.py">domain.py</a>. An interruption after storage leaves the order available under <strong>Awaiting extraction</strong>. The <a href="../FINAL_PORTFOLIO_SPRINT.md">sprint report</a> compares preprocessing and segmentation on development documents.</p>
     </details>
     <details id="review">
       <summary><h2>3. Review evidence and record a decision</h2></summary>
