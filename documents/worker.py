@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 from time import monotonic
 
-from .domain import MAX_PAGES, MAX_POINTS, MAX_TEXT
+from .domain import MAX_PAGES, MAX_POINTS, MAX_TEXT, parse
 from .limits import limit_worker
 
 OCR_SECONDS = 8
@@ -21,28 +21,63 @@ class ProcessingError(Exception):
     pass
 
 
-def ocr_lines(page, page_number, folder, deadline):
+def ocr_lines(page, page_number, folder, deadline, *, recover_orientation):
     command = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")
     if not command:
         raise ProcessingError("ocr_unavailable")
-    remaining = deadline - monotonic()
-    if remaining <= 0:
+    started = monotonic()
+    if started >= deadline:
         raise ProcessingError("ocr_timeout")
-    from PIL import ImageOps
+    from PIL import Image, ImageOps
 
+    deadline = min(deadline, started + OCR_SECONDS)
     raster = folder / "page.png"
     bitmap = page.render(scale=RASTER_SCALE, grayscale=True)
     try:
-        ImageOps.autocontrast(bitmap.to_pil(), cutoff=1).save(raster)
+        image = ImageOps.autocontrast(bitmap.to_pil(), cutoff=1)
     finally:
         bitmap.close()
+    image.save(raster)
+    primary = read_ocr(command, raster, page_number, deadline)
+    if not recover_orientation:
+        return primary
+    _, evidence, _ = parse(primary)
+    darkest, lightest = image.getextrema()
+    # Keep the first reading if it found any field evidence, including invalid values.
+    if any(evidence.values()) or darkest == lightest:
+        return primary
+
+    for angle, operation in (
+        (180, Image.Transpose.ROTATE_180),
+        (90, Image.Transpose.ROTATE_90),
+        (270, Image.Transpose.ROTATE_270),
+    ):
+        if monotonic() >= deadline:
+            break
+        image.transpose(operation).save(raster)
+        try:
+            rotated = read_ocr(command, raster, page_number, deadline)
+        except ProcessingError:
+            break
+        _, _, issues = parse(rotated)
+        if not issues:
+            # A retry must produce one coherent order within the original OCR budget.
+            return [dict(line, rotation_degrees=angle) for line in rotated]
+    return primary
+
+
+def read_ocr(command, raster, page_number, deadline):
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise ProcessingError("ocr_timeout")
+    folder = raster.parent
     output = folder / "ocr.tsv"
     try:
         with output.open("wb") as stream:
             subprocess.run(
                 [command, str(raster), "stdout", "-l", "eng", "--psm", "6", "tsv"],
                 stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.DEVNULL,
-                check=True, timeout=max(0.1, min(OCR_SECONDS, deadline - monotonic())),
+                check=True, timeout=remaining,
             )
     except subprocess.TimeoutExpired:
         raise ProcessingError("ocr_timeout") from None
@@ -121,7 +156,9 @@ def read_pages(pdf, folder, mode, selected):
             # Decide per page so a native cover can coexist with scanned order lines.
             if mode == "extract" and len(re.findall(r"\w", text)) < 35 and not ocr_error:
                 try:
-                    page_lines = ocr_lines(page, number, folder, deadline) or page_lines
+                    page_lines = ocr_lines(
+                        page, number, folder, deadline, recover_orientation=count == 1,
+                    ) or page_lines
                     methods.add("ocr")
                 except ProcessingError as error:
                     ocr_error = str(error)

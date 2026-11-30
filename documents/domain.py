@@ -19,7 +19,7 @@ MAX_PAGES = 8
 MAX_POINTS = 1600
 MAX_TEXT = 30_000
 OCR_THRESHOLD = 55
-EXTRACTOR_VERSION = "1"
+EXTRACTOR_VERSION = "2"
 
 
 def normalize(field, raw):
@@ -77,13 +77,16 @@ def parse(lines, confidence_floor=OCR_THRESHOLD):
             continue
         for field, aliases in FIELDS.items():
             if label.strip().casefold() in {alias.casefold() for alias in aliases}:
-                evidence[field].append({
+                match = {
                     "raw": raw.strip(),
                     "value": normalize(field, raw),
                     "page": line["page"],
                     "method": line["method"],
                     "confidence": line.get("confidence"),
-                })
+                }
+                if "rotation_degrees" in line:
+                    match["rotation_degrees"] = line["rotation_degrees"]
+                evidence[field].append(match)
                 break
 
     values = {}

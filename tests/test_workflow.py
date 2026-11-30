@@ -1,6 +1,8 @@
 import csv
 import io
+import os
 import random
+import shutil
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -12,6 +14,7 @@ from django.urls import reverse
 from documents import services
 from documents.domain import PDF_LIMIT
 from documents.models import ApprovedRecord, Document, ExtractionRun, RejectedUpload
+from scripts.evaluate_orientation import scanned_order
 from scripts.generate_documents import expected, make_pdf
 
 
@@ -35,6 +38,27 @@ def upload(client, data, name="order.pdf", content_type="application/pdf"):
 
 def action(client, route, pk, **body):
     return client.post(reverse(route, args=[pk]), body, content_type="application/json")
+
+
+@pytest.mark.django_db
+def test_rotated_scan_persists_evidence_and_exports_only_after_approval(client, operator):
+    if not (os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")):
+        pytest.skip("English Tesseract executable is required")
+    rng = random.Random(630)
+    values = expected(14002, rng)
+    response = upload(client, scanned_order(values, 0, 90, "scan", rng))
+    assert response.status_code == 201
+    document = response.json()
+    pk, revision = document["id"], document["revision"]
+    assert document["status"] == "ready"
+    assert client.get(reverse("api-export", args=[pk])).status_code == 404
+    run = ExtractionRun.objects.get(document_id=pk)
+    assert run.version == "2"
+    assert run.values == values
+    evidence = run.evidence["total"][0]
+    assert (evidence["page"], evidence["rotation_degrees"]) == (1, 270)
+    assert action(client, "api-approve", pk, revision=revision).json()["status"] == "approved"
+    assert client.get(reverse("api-export", args=[pk])).json()["values"] == values
 
 
 @pytest.mark.django_db

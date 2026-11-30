@@ -8,6 +8,8 @@ DocOps QA turns synthetic purchase-order PDFs into reviewed records that a purch
 
 Use CPython **3.15.2** (x64), PowerShell 7, PostgreSQL 18 binaries, and Tesseract 5.5.5 with the English model. The application binds to localhost. The database helper initializes a new PostgreSQL cluster inside `.runtime`, with a separate database, login, and generated credentials.
 
+CPython **3.15.2 on Windows x64** is the recommended, tested setup. Django 6.1.3 sets the declared minimum at **3.12**. The applicable pins have matching wheels for standard CPython **3.12–3.15** on Windows x64 and Linux x86-64 with glibc 2.28 or newer. The other Python series and Linux still need application-level testing. Linux needs a separately configured local PostgreSQL server and Tesseract with English data because the database bootstrap script targets Windows. [Compatibility evidence](FINAL_PORTFOLIO_SPRINT.md#portabilidad-de-python)
+
 For the tested portable OCR setup, download the [MSYS2 x86-64 release archive](https://github.com/msys2/msys2-installer/releases/tag/2026-11-20), verify its published SHA-256, and extract `msys64` into `.runtime`. From the repository root, install the signed engine and model packages.
 
 ```powershell
@@ -94,6 +96,8 @@ The versioned API uses the same Django session, CSRF token and access rules as t
 
 The v0.1.0 held-out results below provide the historical extraction baseline. See the [portfolio sprint report](FINAL_PORTFOLIO_SPRINT.md) for the separate comparison on development and calibration documents.
 
+The current extractor can recover a sideways or upside-down single-page scan when the first OCR pass finds no supported field evidence. A rotated reading must pass the same checks for all seven fields. The evidence retains the original page number and includes the counterclockwise correction angle in `rotation_degrees`. See the [separate orientation evaluation](FINAL_PORTFOLIO_SPRINT.md#orientación-de-escaneos).
+
 ```powershell
 & $python -m scripts.generate_documents
 & $python -m scripts.evaluate_extraction --partition calibration --calibrate --output data/generated/calibration.json
@@ -136,7 +140,7 @@ The Django monolith uses PostgreSQL transactions to keep uploads, edits and appr
 
 Open [the architecture tour](docs/architecture-tour.html) as a local file in your browser to follow a document through the code. The [v0.4.0 evaluation](DEVELOPANYTHING_EVALUATION_FINAL.md#implementación-seguridad-y-experiencia) records the browser walkthrough and lists the screenshots in the local validation bundle. For a database backup, restore drill, or update, use the [maintenance guide](docs/maintenance.md).
 
-Django and pytest-django use BSD-3-Clause, pytest uses MIT, psycopg uses LGPL-3.0-only, Pillow uses MIT-CMU, and ReportLab uses BSD terms. The pypdfium2 distribution includes BSD-3-Clause, Apache-2.0 and bundled third-party notices. Tesseract and the English model use Apache-2.0. The dataset contains fictional names and values and is generated using PDF standard fonts. The repository includes source and dependency pins.
+Django and pytest-django use BSD-3-Clause, pytest uses MIT, psycopg uses LGPL-3.0-only, Pillow uses MIT-CMU, and ReportLab uses BSD terms. The Python 3.12 backport typing-extensions uses PSF-2.0. The pypdfium2 distribution includes BSD-3-Clause, Apache-2.0 and bundled third-party notices. Tesseract and the English model use Apache-2.0. The dataset contains fictional names and values and is generated using PDF standard fonts. The repository includes source and dependency pins.
 
 ## Engineering lessons
 

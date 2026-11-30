@@ -10,6 +10,7 @@ from reportlab.pdfgen.canvas import Canvas
 
 from documents import extraction
 from documents.extraction import extract, run_worker
+from scripts.evaluate_orientation import scanned_order
 from scripts.generate_documents import expected, generate, make_pdf
 
 
@@ -68,18 +69,45 @@ def test_missing_ocr_preserves_native_evidence(monkeypatch):
     assert any(entry["code"] == "ocr_unavailable" for entry in result["issues"])
 
 
-@pytest.mark.parametrize("scenario", ("scan", "mixed"))
-def test_real_english_ocr(scenario):
+@pytest.fixture
+def english_ocr():
     command = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")
     if not command:
         pytest.skip("English Tesseract executable is required")
     result = subprocess.run([command, "--list-langs"], capture_output=True, text=True, check=True)
     assert "eng" in result.stdout.splitlines()
+
+
+@pytest.mark.parametrize("scenario", ("scan", "mixed"))
+def test_real_english_ocr(scenario, english_ocr):
     rng = random.Random(5)
     values = expected(1, rng)
     result = extract(make_pdf(values, 0, scenario, rng))
     assert result["values"] == values
     assert "ocr" in result["method"]
+
+
+@pytest.mark.parametrize("angle", (90, 180, 270))
+def test_recovers_rotated_scan_with_original_page_evidence(angle, english_ocr):
+    rng = random.Random(622)
+    values = expected(14000, rng)
+    content = scanned_order(values, 1, angle, "scan", rng)
+    result = extract(content)
+    assert result["values"] == values
+    assert result["method"] == "ocr"
+    assert result["issues"] == []
+    for evidence in result["evidence"].values():
+        assert evidence[0]["page"] == 1
+        assert evidence[0]["rotation_degrees"] == 360 - angle
+    assert run_worker(content, "preview", page=1)[0]["page_count"] == 1
+
+
+def test_rotated_scan_with_inconsistent_total_still_requires_review(english_ocr):
+    rng = random.Random(625)
+    values = expected(14001, rng)
+    result = extract(scanned_order(values, 1, 180, "inconsistent", rng))
+    assert result["issues"]
+    assert all("rotation_degrees" not in item for matches in result["evidence"].values() for item in matches)
 
 
 def test_dataset_is_reproducible_and_grouped(tmp_path):
