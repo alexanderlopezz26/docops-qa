@@ -129,6 +129,17 @@ def test_stacked_geometry_preserves_weak_confidence_and_rejects_another_column()
     assert join_stacked_fields(lines[:2], positions[:2]) == lines[:2]
 
 
+def test_stacked_geometry_rejects_close_column_beyond_half_height():
+    texts = ("Subtotal:", "10.00", "Currency:", "USD", "Tax:", "1.00")
+    lines = [{"text": text, "page": 1, "method": "ocr", "confidence": 90} for text in texts]
+    positions = [("1", (30, top, 20)) for top in (0, 25, 70, 95, 150, 175)]
+    positions[-1] = ("1", (41, 175, 20))
+    values, evidence, issues = parse(join_stacked_fields(lines, positions))
+    assert values == {"subtotal": "10.00", "currency": "USD"}
+    assert evidence["tax"] == []
+    assert {"field": "tax", "code": "missing"} in issues
+
+
 def test_extracts_stacked_scan_but_does_not_infer_missing_tax(english_ocr):
     rng = random.Random(631)
     values = expected(17000, rng)

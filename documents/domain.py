@@ -70,6 +70,20 @@ def validate(values):
     return issues
 
 
+def stacked_review_issues(values, evidence):
+    issues = []
+    for field, value in values.items():
+        matches = [match for match in evidence.get(field, ()) if match["value"] == value]
+        if any(match.get("layout") == "stacked" for match in matches) and not any(
+            match.get("layout") != "stacked"
+            and (match.get("confidence") is None or match["confidence"] >= OCR_THRESHOLD)
+            for match in matches
+        ):
+            # OCR confidence covers the text, while geometry only proposes the association.
+            issues.append(issue(field, "confirm_stacked_value"))
+    return issues
+
+
 def parse(lines, confidence_floor=OCR_THRESHOLD):
     evidence = {field: [] for field in FIELDS}
     for line in lines:

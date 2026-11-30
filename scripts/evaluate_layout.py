@@ -50,6 +50,9 @@ def layout_pdf(values, template, partition, scenario, rng):
         pdf.drawString(x, y, f"{label}:")
         if field == "tax" and scenario == "missing_tax":
             continue
+        if field == "tax" and scenario == "aligned_reference":
+            # The separator makes this number a separate reference on the source.
+            pdf.line(x - 4, y - 5, x + 86, y - 5)
         # The negative controls reuse a plausible tax amount as unrelated content.
         if field == "tax" and scenario == "distant_number":
             pdf.drawString(x, y - 40, value.strip())

@@ -4,7 +4,7 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
-from .domain import EXTRACTOR_VERSION, FIELDS, PDF_LIMIT, normalize, validate
+from .domain import EXTRACTOR_VERSION, FIELDS, PDF_LIMIT, normalize, stacked_review_issues, validate
 from .extraction import extract
 from .models import ApprovedRecord, AuditEvent, Document, ExtractionRun, RejectedUpload, SourcePDF
 from .reviewers import eligible_reviewers, is_reviewer
@@ -101,7 +101,7 @@ def process(document, actor, *, retry=False, revision=None):
     result = extract(bytes(document.source.content))
     error = result.get("error", "")
     values = result.get("values", {})
-    issues = result.get("issues", [])
+    issues = [*result.get("issues", []), *stacked_review_issues(values, result.get("evidence", {}))]
     if error:
         issues = [{"field": "", "code": error}]
     document.page_count = result.get("page_count", 0)
@@ -176,8 +176,10 @@ def return_review(document, actor, revision, reason):
     check_review(document, revision)
     reason = review_reason(reason)
     document.review_state = ReviewState.RETURNED
+    if document.issues:
+        document.status = Status.REVIEW
     document.revision += 1
-    document.save(update_fields=["review_state", "revision"])
+    document.save(update_fields=["review_state", "status", "revision"])
     event(document, actor, "review_returned", reason=reason)
     return document
 
@@ -206,7 +208,7 @@ def correct(document, actor, revision, corrections, reason):
     issues = validate(values)
     issues.extend(
         entry for entry in document.issues
-        if entry["code"] in {"low_ocr_confidence", "ambiguous", "invalid"}
+        if entry["code"] in {"low_ocr_confidence", "ambiguous", "invalid", "confirm_stacked_value"}
         and entry["field"] not in changes
     )
     unresolved = {entry["field"] for entry in issues if entry["code"] in {"ambiguous", "invalid"}}

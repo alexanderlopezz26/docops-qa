@@ -13,7 +13,7 @@ from django.urls import reverse
 
 from documents import services
 from documents.domain import EXTRACTOR_VERSION, PDF_LIMIT
-from documents.models import ApprovedRecord, Document, ExtractionRun, RejectedUpload
+from documents.models import ApprovedRecord, AuditEvent, Document, ExtractionRun, RejectedUpload
 from scripts.evaluate_layout import layout_pdf
 from scripts.evaluate_orientation import scanned_order
 from scripts.generate_documents import expected, make_pdf
@@ -42,6 +42,26 @@ def action(client, route, pk, **body):
 
 
 @pytest.mark.django_db
+def test_aligned_reference_requires_confirmation_even_when_amounts_balance(client, operator):
+    if not (os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")):
+        pytest.skip("English Tesseract executable is required")
+    rng = random.Random(630)
+    values = expected(14002, rng)
+    response = upload(client, layout_pdf(values, 0, "development", "aligned_reference", rng))
+    assert response.status_code == 201
+    document = response.json()
+    run = ExtractionRun.objects.get(document_id=document["id"])
+    assert run.evidence["tax"][0]["layout"] == "stacked"
+    assert run.values == values
+    assert document["status"] == "needs_review"
+    assert {"field": "tax", "code": "confirm_stacked_value"} in document["issues"]
+    revision = document["revision"]
+    assert action(client, "api-approve", document["id"], revision=revision).status_code == 409
+    assert client.get(reverse("api-export", args=[document["id"]])).status_code == 404
+    assert b"OCR linked separate lines" in client.get(reverse("detail", args=[document["id"]])).content
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize("scenario", ("rotated", "stacked"))
 def test_scan_persists_recovered_evidence_and_exports_only_after_approval(client, operator, scenario):
     if not (os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")):
@@ -58,15 +78,81 @@ def test_scan_persists_recovered_evidence_and_exports_only_after_approval(client
     assert response.status_code == 201
     document = response.json()
     pk, revision = document["id"], document["revision"]
-    assert document["status"] == "ready"
+    assert document["status"] == ("needs_review" if scenario == "stacked" else "ready")
     assert client.get(reverse("api-export", args=[pk])).status_code == 404
     run = ExtractionRun.objects.get(document_id=pk)
     assert run.version == EXTRACTOR_VERSION
     assert run.values == values
     evidence = run.evidence["total"][0]
     assert (evidence["page"], evidence[recovery]) == (1, expected_recovery)
+    if scenario == "stacked":
+        assert action(client, "api-approve", pk, revision=revision).status_code == 409
+        reviewed = action(client, "api-correct", pk, revision=revision,
+                          corrections={"total": values["total"]}, reason="Checked the source page").json()
+        assert reviewed["status"] == "needs_review"
+        assert {"field": "total", "code": "confirm_stacked_value"} not in reviewed["issues"]
+        confirmed = {entry["field"]: values[entry["field"]] for entry in reviewed["issues"]}
+        reviewed = action(client, "api-correct", pk, revision=reviewed["revision"],
+                          corrections=confirmed, reason="Checked the source page").json()
+        assert reviewed["status"] == "ready"
+        revision = reviewed["revision"]
     assert action(client, "api-approve", pk, revision=revision).json()["status"] == "approved"
     assert client.get(reverse("api-export", args=[pk])).json()["values"] == values
+
+
+@pytest.mark.django_db(transaction=True)
+def test_upgrade_flags_open_stacked_orders_without_changing_approved_history(client, django_user_model):
+    from django.db.migrations.executor import MigrationExecutor
+    from django.utils import timezone
+
+    before = [("documents", "0003_independent_review")]
+    after = [("documents", "0004_confirm_stacked_evidence")]
+    MigrationExecutor(connection).migrate(before)
+    try:
+        owner = django_user_model.objects.create_user(username="preparer")
+        assignee = reviewer(django_user_model)
+        values, content = order()
+        warning = {"field": "tax", "code": "confirm_stacked_value"}
+        documents = {}
+        for name in ("open", "confirmed", "pending", "approved", "inline_corroborated"):
+            options = {}
+            if name == "pending":
+                options.update(review_state="pending", reviewer=assignee, review_assigned_at=timezone.now())
+            document, _ = services.store_pdf(owner, name + ".pdf", content + name.encode())
+            Document.objects.filter(pk=document.pk).update(
+                status="approved" if name == "approved" else "ready", values=values, revision=3, **options,
+            )
+            evidence = {"tax": [{"value": values["tax"], "layout": "stacked", "confidence": 98}]}
+            if name == "inline_corroborated":
+                evidence["tax"].append({"value": values["tax"], "confidence": 90})
+            ExtractionRun.objects.create(
+                document=document, version="3", method="ocr", duration_ms=1, evidence=evidence, values=values,
+            )
+            if name == "confirmed":
+                AuditEvent.objects.create(
+                    document=document, actor=owner, action="corrected",
+                    details={"changes": {"tax": {"from": values["tax"], "to": values["tax"]}}},
+                )
+            if name == "approved":
+                ApprovedRecord.objects.create(document=document, actor=owner, values=values)
+            documents[name] = document
+        MigrationExecutor(connection).migrate(after)
+        for document in documents.values():
+            document.refresh_from_db()
+        assert (documents["open"].status, documents["open"].revision) == ("needs_review", 4)
+        assert documents["open"].issues == [warning]
+        assert documents["confirmed"].issues == documents["inline_corroborated"].issues == []
+        assert documents["confirmed"].revision == 3
+        assert documents["approved"].status == "approved" and documents["approved"].record.values == values
+        pending = documents["pending"]
+        assert (pending.status, pending.review_state, pending.issues) == ("ready", "pending", [warning])
+        client.force_login(assignee)
+        assert action(client, "api-approve", pending.pk, revision=pending.revision).status_code == 409
+        returned = action(client, "api-return", pending.pk, revision=pending.revision,
+                          reason="Confirm the tax against the source").json()
+        assert (returned["status"], returned["review_state"]) == ("needs_review", "returned")
+    finally:
+        MigrationExecutor(connection).migrate(after)
 
 
 @pytest.mark.django_db
