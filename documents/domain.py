@@ -12,6 +12,7 @@ FIELDS = {
     "total": ("Total", "Amount Due", "Grand Total"),
 }
 LABELS = {field: aliases[0] for field, aliases in FIELDS.items()}
+FIELD_BY_LABEL = {alias.casefold(): field for field, aliases in FIELDS.items() for alias in aliases}
 AMOUNTS = ("subtotal", "tax", "total")
 CENT = Decimal("0.01")
 PDF_LIMIT = 8 * 1024 * 1024
@@ -19,7 +20,7 @@ MAX_PAGES = 8
 MAX_POINTS = 1600
 MAX_TEXT = 30_000
 OCR_THRESHOLD = 55
-EXTRACTOR_VERSION = "2"
+EXTRACTOR_VERSION = "3"
 
 
 def normalize(field, raw):
@@ -75,19 +76,20 @@ def parse(lines, confidence_floor=OCR_THRESHOLD):
         label, separator, raw = line["text"].partition(":")
         if not separator or not raw.strip():
             continue
-        for field, aliases in FIELDS.items():
-            if label.strip().casefold() in {alias.casefold() for alias in aliases}:
-                match = {
-                    "raw": raw.strip(),
-                    "value": normalize(field, raw),
-                    "page": line["page"],
-                    "method": line["method"],
-                    "confidence": line.get("confidence"),
-                }
-                if "rotation_degrees" in line:
-                    match["rotation_degrees"] = line["rotation_degrees"]
-                evidence[field].append(match)
-                break
+        field = FIELD_BY_LABEL.get(label.strip().casefold())
+        if field is None:
+            continue
+        match = {
+            "raw": raw.strip(),
+            "value": normalize(field, raw),
+            "page": line["page"],
+            "method": line["method"],
+            "confidence": line.get("confidence"),
+        }
+        for attribute in ("rotation_degrees", "layout"):
+            if attribute in line:
+                match[attribute] = line[attribute]
+        evidence[field].append(match)
 
     values = {}
     issues = []

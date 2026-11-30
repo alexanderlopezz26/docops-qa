@@ -12,8 +12,9 @@ from django.test import Client
 from django.urls import reverse
 
 from documents import services
-from documents.domain import PDF_LIMIT
+from documents.domain import EXTRACTOR_VERSION, PDF_LIMIT
 from documents.models import ApprovedRecord, Document, ExtractionRun, RejectedUpload
+from scripts.evaluate_layout import layout_pdf
 from scripts.evaluate_orientation import scanned_order
 from scripts.generate_documents import expected, make_pdf
 
@@ -41,22 +42,29 @@ def action(client, route, pk, **body):
 
 
 @pytest.mark.django_db
-def test_rotated_scan_persists_evidence_and_exports_only_after_approval(client, operator):
+@pytest.mark.parametrize("scenario", ("rotated", "stacked"))
+def test_scan_persists_recovered_evidence_and_exports_only_after_approval(client, operator, scenario):
     if not (os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")):
         pytest.skip("English Tesseract executable is required")
     rng = random.Random(630)
     values = expected(14002, rng)
-    response = upload(client, scanned_order(values, 0, 90, "scan", rng))
+    if scenario == "rotated":
+        content = scanned_order(values, 0, 90, "scan", rng)
+        recovery, expected_recovery = "rotation_degrees", 270
+    else:
+        content = layout_pdf(values, 0, "development", "stacked", rng)
+        recovery, expected_recovery = "layout", "stacked"
+    response = upload(client, content)
     assert response.status_code == 201
     document = response.json()
     pk, revision = document["id"], document["revision"]
     assert document["status"] == "ready"
     assert client.get(reverse("api-export", args=[pk])).status_code == 404
     run = ExtractionRun.objects.get(document_id=pk)
-    assert run.version == "2"
+    assert run.version == EXTRACTOR_VERSION
     assert run.values == values
     evidence = run.evidence["total"][0]
-    assert (evidence["page"], evidence["rotation_degrees"]) == (1, 270)
+    assert (evidence["page"], evidence[recovery]) == (1, expected_recovery)
     assert action(client, "api-approve", pk, revision=revision).json()["status"] == "approved"
     assert client.get(reverse("api-export", args=[pk])).json()["values"] == values
 

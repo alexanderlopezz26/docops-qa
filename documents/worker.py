@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 from time import monotonic
 
-from .domain import MAX_PAGES, MAX_POINTS, MAX_TEXT, parse
+from .domain import FIELD_BY_LABEL, MAX_PAGES, MAX_POINTS, MAX_TEXT, normalize, parse
 from .limits import limit_worker
 
 OCR_SECONDS = 8
@@ -88,17 +88,54 @@ def read_ocr(command, raster, page_number, deadline):
     if output.stat().st_size > 256 * 1024:
         raise ProcessingError("text_limit")
     entries = defaultdict(list)
+    boxes = {}
     with output.open(encoding="utf-8", errors="replace", newline="") as stream:
         for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
-            if row["level"] == "5" and row["text"].strip():
-                key = tuple(row[column] for column in ("block_num", "par_num", "line_num"))
+            key = tuple(row[column] for column in ("block_num", "par_num", "line_num"))
+            if row["level"] == "4":
+                boxes[key] = tuple(int(row[column]) for column in ("left", "top", "height"))
+            elif row["level"] == "5" and row["text"].strip():
                 entries[key].append((row["text"], float(row["conf"])))
     # A weak word can invalidate an otherwise legible amount or identifier.
-    return [
+    lines = [
         {"text": " ".join(word for word, _ in words), "page": page_number, "method": "ocr",
          "confidence": round(min(score for _, score in words), 1)}
         for words in entries.values()
     ]
+    positions = [(key[0], boxes.get(key)) for key in entries]
+    return join_stacked_fields(lines, positions)
+
+
+def join_stacked_fields(lines, positions):
+    matches = {}
+    fields = set()
+    for index, (label_line, value_line) in enumerate(zip(lines, lines[1:])):
+        label = label_line["text"].rstrip()
+        if not label.endswith(":"):
+            continue
+        field = FIELD_BY_LABEL.get(label[:-1].strip().casefold())
+        # A free-form supplier or an isolated number is too weak to establish a layout.
+        if field is None or field == "supplier" or normalize(field, value_line["text"]) is None:
+            continue
+        block, label_box = positions[index]
+        next_block, value_box = positions[index + 1]
+        if block != next_block or label_box is None or value_box is None:
+            continue
+        left, top, height = label_box
+        value_left, value_top, value_height = value_box
+        line_height = max(height, value_height)
+        # Scale the alignment and gap checks to OCR text size, independent of raster DPI.
+        if not (0 <= value_top - (top + height) <= line_height
+                and abs(value_left - left) <= line_height / 2):
+            continue
+        matches[index] = dict(
+            label_line, text=f'{label} {value_line["text"]}', layout="stacked",
+            confidence=min(label_line["confidence"], value_line["confidence"]),
+        )
+        fields.add(field)
+    if len(fields) < 2:
+        return lines
+    return [matches.get(index, line) for index, line in enumerate(lines)]
 
 
 def examine(folder, mode, page_number):

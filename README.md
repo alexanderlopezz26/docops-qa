@@ -98,6 +98,8 @@ The v0.1.0 held-out results below provide the historical extraction baseline. Se
 
 The current extractor can recover a sideways or upside-down single-page scan when the first OCR pass finds no supported field evidence. A rotated reading must pass the same checks for all seven fields. The evidence retains the original page number and includes the counterclockwise correction angle in `rotation_degrees`. See the [separate orientation evaluation](FINAL_PORTFOLIO_SPRINT.md#orientación-de-escaneos).
 
+Scanned forms can also place a typed value directly below its label. The extractor uses adjacent Tesseract line bounds and requires two distinct aligned fields on the page before it adopts that layout. Recovered evidence includes `layout: "stacked"`. See the [layout comparison and reproduction commands](docs/REVIEW_HANDOFF.md#resultados-experimentales).
+
 ```powershell
 & $python -m scripts.generate_documents
 & $python -m scripts.evaluate_extraction --partition calibration --calibrate --output data/generated/calibration.json

@@ -9,7 +9,10 @@ import pytest
 from reportlab.pdfgen.canvas import Canvas
 
 from documents import extraction
+from documents.domain import parse
 from documents.extraction import extract, run_worker
+from documents.worker import join_stacked_fields
+from scripts.evaluate_layout import layout_pdf
 from scripts.evaluate_orientation import scanned_order
 from scripts.generate_documents import expected, generate, make_pdf
 
@@ -108,6 +111,34 @@ def test_rotated_scan_with_inconsistent_total_still_requires_review(english_ocr)
     result = extract(scanned_order(values, 1, 180, "inconsistent", rng))
     assert result["issues"]
     assert all("rotation_degrees" not in item for matches in result["evidence"].values() for item in matches)
+
+
+def test_stacked_geometry_preserves_weak_confidence_and_rejects_another_column():
+    texts = ("Subtotal:", "10.00", "Currency:", "USD", "Tax:", "1.00", "Total:", "11.00")
+    lines = [{"text": text, "page": 2, "method": "ocr", "confidence": 90} for text in texts]
+    lines[3]["confidence"] = 40
+    positions = [("1", (30, top, 20)) for top in (0, 25, 70, 95, 150, 175, 220, 245)]
+    positions[5] = ("1", (130, 175, 20))
+    positions[7] = ("2", (30, 245, 20))
+    values, evidence, issues = parse(join_stacked_fields(lines, positions))
+    assert values == {"subtotal": "10.00", "currency": "USD"}
+    assert evidence["subtotal"][0]["layout"] == "stacked"
+    assert evidence["subtotal"][0]["page"] == 2
+    assert evidence["currency"][0]["confidence"] == 40
+    assert {"field": "currency", "code": "low_ocr_confidence"} in issues
+    assert join_stacked_fields(lines[:2], positions[:2]) == lines[:2]
+
+
+def test_extracts_stacked_scan_but_does_not_infer_missing_tax(english_ocr):
+    rng = random.Random(631)
+    values = expected(17000, rng)
+    result = extract(layout_pdf(values, 1, "development", "stacked", rng))
+    assert result["values"] == values
+    assert result["issues"] == []
+    assert result["evidence"]["total"][0]["layout"] == "stacked"
+    result = extract(layout_pdf(values, 1, "development", "missing_tax", rng))
+    assert "tax" not in result["values"]
+    assert {"field": "tax", "code": "missing"} in result["issues"]
 
 
 def test_dataset_is_reproducible_and_grouped(tmp_path):
