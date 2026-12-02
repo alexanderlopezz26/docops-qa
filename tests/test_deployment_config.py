@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import override_settings
 
 from config.deployment import deployment_config
@@ -131,3 +133,36 @@ def test_deploy_check_rejects_insecure_shared_server_settings():
 def test_deploy_check_is_quiet_for_local_mode():
     with override_settings(DOCOPS_DEPLOYMENT_MODE="local"):
         assert shared_server_security_check(None) == []
+
+
+
+def test_runtime_database_role_audit_reports_restricted_permissions(monkeypatch, capsys):
+    from documents.management.commands import check_runtime_db_role
+
+    cursor = pytest.importorskip("unittest.mock").MagicMock()
+    cursor.fetchone.return_value = (False,) * 15
+    context = pytest.importorskip("unittest.mock").MagicMock()
+    context.__enter__.return_value = cursor
+    monkeypatch.setattr(check_runtime_db_role.connection, "cursor", lambda: context)
+
+    with override_settings(DOCOPS_DEPLOYMENT_MODE="server"):
+        call_command("check_runtime_db_role")
+
+    sql = cursor.execute.call_args.args[0]
+    assert "pg_roles" in sql
+    assert "current_user" in sql
+    assert "pg_read_all_data" in sql
+
+
+def test_runtime_database_role_audit_fails_closed_for_superuser(monkeypatch):
+    from documents.management.commands import check_runtime_db_role
+
+    cursor = pytest.importorskip("unittest.mock").MagicMock()
+    cursor.fetchone.return_value = (True,) + (False,) * 14
+    context = pytest.importorskip("unittest.mock").MagicMock()
+    context.__enter__.return_value = cursor
+    monkeypatch.setattr(check_runtime_db_role.connection, "cursor", lambda: context)
+
+    with override_settings(DOCOPS_DEPLOYMENT_MODE="server"):
+        with pytest.raises(CommandError, match="SUPERUSER"):
+            call_command("check_runtime_db_role")
