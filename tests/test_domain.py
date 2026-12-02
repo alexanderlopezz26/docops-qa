@@ -1,6 +1,6 @@
 import pytest
 
-from documents.domain import normalize, parse, stacked_review_issues, validate
+from documents.domain import normalize, normalize_value, parse, stacked_review_issues, validate
 
 
 def test_amount_formats_and_tolerance():
@@ -114,3 +114,35 @@ def test_custom_template_validates_only_required_fields_and_declared_money_rules
     ], schema=schema)
     assert values == {"supplier": "Demo Supply"}
     assert issues == []
+
+
+
+@pytest.mark.parametrize(
+    ("value", "date_order", "expected"),
+    [
+        ("03/04/2026", "dmy", "2026-04-03"),
+        ("03/04/2026", "mdy", "2026-03-04"),
+        ("31/04/2026", "dmy", None),
+        ("31/04/2026", "auto", None),
+        ("03/04/2026", "auto", None),
+        ("31/12/2026", "auto", "2026-12-31"),
+        ("31 de diciembre de 2026", "auto", "2026-12-31"),
+        ("December 31, 2026", "auto", "2026-12-31"),
+        ("2026-12-31", "auto", "2026-12-31"),
+    ],
+)
+def test_template_date_order_never_guesses_ambiguous_numeric_dates(value, date_order, expected):
+    assert normalize_value("date", value, "date", date_order=date_order) == expected
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("MXN $1,234.50", "1234.50"),
+        ("$ 1.234,50", "1234.50"),
+        ("1 234,50", "1234.50"),
+        ("€1.234,50", "1234.50"),
+    ],
+)
+def test_amount_normalizer_accepts_common_currency_symbols_and_spacing(raw, expected):
+    assert normalize_value("total", raw, "amount") == expected
