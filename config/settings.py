@@ -1,17 +1,22 @@
 import os
 from pathlib import Path
 
+from config.deployment import deployment_config
+
 BASE_DIR = Path(__file__).resolve().parent.parent
-SECRET_KEY = os.environ.get("DOCOPS_SECRET_KEY", "")
-DEBUG = os.environ.get("DOCOPS_DEBUG") == "1"
-ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"]
+DEPLOYMENT = deployment_config()
+DOCOPS_DEPLOYMENT_MODE = DEPLOYMENT["mode"]
+SECRET_KEY = DEPLOYMENT["secret_key"]
+DEBUG = DEPLOYMENT["debug"]
+ALLOWED_HOSTS = DEPLOYMENT["allowed_hosts"]
+CSRF_TRUSTED_ORIGINS = DEPLOYMENT["csrf_trusted_origins"]
 
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.staticfiles",
-    "documents",
+    "documents.apps.DocumentsConfig",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -35,15 +40,7 @@ TEMPLATES = [{
         "django.template.context_processors.request",
     ]},
 }]
-DATABASES = {"default": {
-    "ENGINE": "django.db.backends.postgresql",
-    "NAME": os.environ.get("DOCOPS_DB_NAME", "docops_qa"),
-    "USER": os.environ.get("DOCOPS_DB_USER", "docops_qa"),
-    "PASSWORD": os.environ.get("DOCOPS_DB_PASSWORD", ""),
-    "HOST": "127.0.0.1",
-    "PORT": os.environ.get("DOCOPS_DB_PORT", "5432"),
-    "OPTIONS": {"connect_timeout": 5},
-}}
+DATABASES = {"default": DEPLOYMENT["database"]}
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 LOGIN_URL = "login"
@@ -79,3 +76,20 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_HTTPONLY = True
 SESSION_COOKIE_AGE = 28800
+
+
+# Shared-server defaults are deliberately strict. The reverse proxy must be the
+# only network path to Django when trusted forwarded headers are enabled.
+USE_X_FORWARDED_HOST = False
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https") if DEPLOYMENT["trusted_proxy"] else None
+)
+SECURE_SSL_REDIRECT = DOCOPS_DEPLOYMENT_MODE == "server"
+SESSION_COOKIE_SECURE = DOCOPS_DEPLOYMENT_MODE == "server"
+CSRF_COOKIE_SECURE = DOCOPS_DEPLOYMENT_MODE == "server"
+SECURE_HSTS_SECONDS = 15_552_000 if DOCOPS_DEPLOYMENT_MODE == "server" else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = DEPLOYMENT["hsts_include_subdomains"]
+SECURE_HSTS_PRELOAD = False
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
