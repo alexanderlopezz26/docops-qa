@@ -31,7 +31,7 @@
     </div>
     <form method="get" action="{% url 'queue' %}" class="queue-filters" role="search" aria-label="{% trans 'Your documents' %}">
       <div>
-        <label for="document-search">{% trans 'Order number, supplier or filename' %}</label>
+        <label for="document-search">{% trans 'Any extracted field or filename' %}</label>
         <input type="search" name="q" id="document-search" value="{{ query }}">
       </div>
       <div>
@@ -52,8 +52,10 @@
         <tbody>{% for doc in documents %}<tr>
           <td>
             <a href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a>
-            {% if doc.values.order_number %}<small>{{ doc.values.order_number }}</small>{% endif %}
-            {% if doc.values.supplier %}<small>{{ doc.values.supplier }}</small>{% endif %}
+            <small>{{ doc.template_name }}</small>
+            {% for field in doc.summary_fields %}
+              <small>{{ field.label }}: {{ field.value }}</small>
+            {% endfor %}
           </td>
           <td>
             {% if doc.review_state == "pending" or doc.review_state == "returned" %}
