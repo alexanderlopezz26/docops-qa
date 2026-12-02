@@ -32,6 +32,17 @@ def order(scenario="native"):
     return values, make_pdf(values, 0, scenario, rng)
 
 
+@pytest.fixture
+def bilingual_ocr():
+    command = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")
+    if not command:
+        pytest.skip("Tesseract with English and Spanish language data is required")
+    result = subprocess.run([command, "--list-langs"], capture_output=True, text=True, check=True)
+    installed = set(result.stdout.splitlines())
+    if not {"eng", "spa"}.issubset(installed):
+        pytest.skip("The default bilingual template requires eng and spa Tesseract data")
+
+
 def upload(client, data, name="order.pdf", content_type="application/pdf"):
     url = reverse("api-documents")
     return client.post(url, {"pdf": SimpleUploadedFile(name, data, content_type)})
@@ -42,9 +53,7 @@ def action(client, route, pk, **body):
 
 
 @pytest.mark.django_db
-def test_aligned_reference_requires_confirmation_even_when_amounts_balance(client, operator):
-    if not (os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")):
-        pytest.skip("English Tesseract executable is required")
+def test_aligned_reference_requires_confirmation_even_when_amounts_balance(client, operator, bilingual_ocr):
     rng = random.Random(630)
     values = expected(14002, rng)
     response = upload(client, layout_pdf(values, 0, "development", "aligned_reference", rng))
@@ -63,9 +72,7 @@ def test_aligned_reference_requires_confirmation_even_when_amounts_balance(clien
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("scenario", ("rotated", "stacked"))
-def test_scan_persists_recovered_evidence_and_exports_only_after_approval(client, operator, scenario):
-    if not (os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")):
-        pytest.skip("English Tesseract executable is required")
+def test_scan_persists_recovered_evidence_and_exports_only_after_approval(client, operator, scenario, bilingual_ocr):
     rng = random.Random(630)
     values = expected(14002, rng)
     if scenario == "rotated":
