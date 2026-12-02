@@ -38,7 +38,14 @@ def template_editor(request, pk=None):
         data["fields-TOTAL_FORMS"] = str(min(max(current_total, 0) + 3, 15))
 
     form = DocumentTemplateForm(data, instance=template)
-    formset = TemplateFieldFormSet(data, instance=template, prefix="fields", initial=initial)
+    formset_class = TemplateFieldFormSet
+    if pk is None:
+        formset_class = type(
+            "InitialTemplateFieldFormSet",
+            (TemplateFieldFormSet,),
+            {"extra": len(DEFAULT_TEMPLATE_FIELDS)},
+        )
+    formset = formset_class(data, instance=template, prefix="fields", initial=initial)
 
     if request.method == "POST" and "add_fields" not in request.POST and form.is_valid() and formset.is_valid():
         try:
