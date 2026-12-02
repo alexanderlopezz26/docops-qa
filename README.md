@@ -6,18 +6,18 @@ DocOps QA turns synthetic purchase-order PDFs into reviewed records that a purch
 
 ## Run locally on Windows
 
-Use CPython **3.15.2** (x64), PowerShell 7, PostgreSQL 18 binaries, and Tesseract 5.5.5 with the English model. The application binds to localhost. The database helper initializes a new PostgreSQL cluster inside `.runtime`, with a separate database, login, and generated credentials.
+Use CPython **3.15.2** (x64), PowerShell 7, PostgreSQL 18 binaries, and Tesseract 5.5.5 with both English (`eng`) and Spanish (`spa`) language data. The application binds to localhost. The database helper initializes a new PostgreSQL cluster inside `.runtime`, with a separate database, login, and generated credentials. The browser interface is available in English and Spanish; the selected interface language is saved to the operator account.
 
-CPython **3.15.2 on Windows x64** is the recommended, tested setup. Django 6.1.3 sets the declared minimum at **3.12**. The applicable pins have matching wheels for standard CPython **3.12–3.15** on Windows x64 and Linux x86-64 with glibc 2.28 or newer. The other Python series and Linux still need application-level testing. Linux needs a separately configured local PostgreSQL server and Tesseract with English data because the database bootstrap script targets Windows. [Compatibility and extraction evidence](docs/extraction-evidence.md#runtime-and-reproducibility)
+CPython **3.15.2 on Windows x64** is the recommended, tested setup. Django 6.1.3 sets the declared minimum at **3.12**. The applicable pins have matching wheels for standard CPython **3.12–3.15** on Windows x64 and Linux x86-64 with glibc 2.28 or newer. The other Python series and Linux still need application-level testing. Linux needs a separately configured local PostgreSQL server and Tesseract with the language data selected by each template because the database bootstrap script targets Windows. [Compatibility and extraction evidence](docs/extraction-evidence.md#runtime-and-reproducibility)
 
 For the tested portable OCR setup, download the [MSYS2 x86-64 release archive](https://github.com/msys2/msys2-installer/releases/tag/2026-11-20), verify its published SHA-256, and extract `msys64` into `.runtime`. From the repository root, install the signed engine and model packages.
 
 ```powershell
 $env:MSYSTEM = "UCRT64"
-& .\.runtime\msys64\usr\bin\bash.exe -lc 'pacman -Sy --needed mingw-w64-ucrt-x86_64-tesseract-ocr mingw-w64-ucrt-x86_64-tesseract-data-eng'
+& .\.runtime\msys64\usr\bin\bash.exe -lc 'pacman -Sy --needed mingw-w64-ucrt-x86_64-tesseract-ocr mingw-w64-ucrt-x86_64-tesseract-data-eng mingw-w64-ucrt-x86_64-tesseract-data-spa'
 ```
 
-The verified package versions were `tesseract-ocr 5.5.5-1` and `tesseract-data-eng 4.1.0-3`. MSYS2 publishes the [engine](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-ocr) and [model](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-data-eng) metadata. If Tesseract is already installed, set `DOCOPS_TESSERACT` to its absolute executable path in the following block.
+The verified package versions were `tesseract-ocr 5.5.5-1` and `tesseract-data-eng 4.1.0-3`; install the matching Spanish `tesseract-data-spa` package as well. MSYS2 publishes the [engine](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-ocr), [English model](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-data-eng), and [Spanish model](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-data-spa) metadata. If Tesseract is already installed, set `DOCOPS_TESSERACT` to its absolute executable path in the following block.
 
 ```powershell
 py -3.15 -m venv .venv
@@ -28,7 +28,7 @@ $python = ".\.venv\Scripts\python.exe"
 .\scripts\start_local_db.ps1
 . .\.runtime\local-env.ps1
 $env:DOCOPS_TESSERACT = (Resolve-Path ".runtime/msys64/ucrt64/bin/tesseract.exe").Path
-& $env:DOCOPS_TESSERACT --list-langs
+& $env:DOCOPS_TESSERACT --list-langs  # Confirm that eng and spa are listed
 
 & $python manage.py migrate
 & $python -m scripts.generate_documents
@@ -37,6 +37,17 @@ $env:DOCOPS_TESSERACT = (Resolve-Path ".runtime/msys64/ucrt64/bin/tesseract.exe"
 
 Open [the local queue](http://127.0.0.1:8000/). On a new database, DocOps QA opens account creation automatically. Create a local operator account and optionally select **Load synthetic demo orders** to add three fictional purchase orders to that account. The form applies Django's configured password validators and signs you in after registration. The login page also offers account creation later, so you can add another local operator without using a terminal command.
 
+### Interface language and document templates
+
+Choose **English** or **Español** from the language selector in the header, including on the sign-in and registration pages. Before authentication the selection is kept in the session; after sign-in it is saved to the operator's `UserPreference` record and restored on future visits.
+
+Use **Templates** to create or configure document profiles. Each template defines its OCR language (`eng`, `spa` or `spa+eng`), field keys, labels and alternate labels/synonyms, data types, required fields and export order. The built-in **Purchase order** template is bilingual and includes common Spanish and English labels for supplier, order number, dates, currency, subtotal, tax/IVA and total. Select a template when uploading a PDF. Add your own labels when a supplier uses different wording.
+
+The chosen template and its field definitions are snapshotted on the document and extraction run. Editing a template affects future uploads; it does not reinterpret documents already processed. Extracted values, review changes, audit events and approved snapshots remain in the project's PostgreSQL database. Values are stored under the stable field keys defined by the chosen template, so custom templates can produce different field sets.
+
+Tesseract is called with the language allowlist selected by the template. A scanned PDF requires the corresponding `.traineddata` pack to be installed; if one is missing, DocOps flags the OCR problem for review instead of silently changing languages. Native PDF text extraction does not require OCR language packs. OCR language selection is not a guarantee that an arbitrary form can be understood: configure aliases to match the document, verify extracted evidence against its source page and keep uncertain values in human review.
+
+Use **Database** in the header for a read-only connection health check. It shows the engine, host, port and database name, but never displays passwords, secret keys or connection strings. The local bootstrap stores random credentials under the ignored `.runtime` directory and gives the application role no database-creation privilege. Do not copy `.runtime/local-env.ps1` or `postgres-admin.txt` into Git or share their contents.
 The database helper defaults to PostgreSQL binaries in `C:\Program Files\PostgreSQL\18\bin` and port `56438`. On first use, pass `-PostgresBin` or `-Port` to override them. For a dedicated database you already provisioned, set the shell variables listed in [.env.example](.env.example). To stop the helper's database cluster, run `pg_ctl.exe stop -D .runtime/postgres -m fast` using your PostgreSQL binary path.
 
 ## Triage the document queue
