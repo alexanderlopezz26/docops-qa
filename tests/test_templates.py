@@ -58,6 +58,10 @@ def test_default_template_is_bilingual_and_document_keeps_immutable_snapshot(dja
     template = ensure_default_template(owner)
     assert template.ocr_languages == DocumentTemplate.OCRLanguages.BILINGUAL
     assert template.fields.count() == 7
+    assert template.date_order == DocumentTemplate.DateOrder.AUTO
+    supplier_field = template.fields.get(key="supplier")
+    assert "Proveedor" in supplier_field.aliases
+    assert "Supplier" in supplier_field.aliases
     snapshot = template_snapshot(template)
 
     document, created = services.store_pdf(owner, "template-source.pdf", b"synthetic template source", template=template)
@@ -76,6 +80,23 @@ def test_default_template_is_bilingual_and_document_keeps_immutable_snapshot(dja
     assert document.template_snapshot == snapshot
     assert document.template_snapshot["version"] == 1
     assert document.template_snapshot["fields"][1]["label"] == "Supplier"
+
+
+@pytest.mark.django_db
+def test_new_template_editor_preloads_bilingual_default_fields(client, django_user_model):
+    owner = django_user_model.objects.create_user(username="template-author", password=PASSWORD)
+    client.force_login(owner)
+
+    response = client.get(reverse("template-create"))
+
+    assert response.status_code == 200
+    for index in range(7):
+        assert f'id="id_fields-{index}-key"'.encode() in response.content
+    assert b"Supplier" in response.content
+    assert b"Proveedor" in response.content
+    assert b"RazÃ³n social" in response.content
+    assert b"Day / month / year" in response.content
+    assert b"Detect when unambiguous" in response.content
 
 
 @pytest.mark.django_db
