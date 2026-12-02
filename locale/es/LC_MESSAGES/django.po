@@ -667,3 +667,15 @@ msgstr "La fecha puede representar día/mes/año o mes/día/año. Configura el f
 
 msgid "Peso mexicano"
 msgstr "Peso mexicano"
+
+msgid "Account setup unavailable"
+msgstr "Configuración de cuenta no disponible"
+
+msgid "Account setup is restricted"
+msgstr "La configuración de cuentas está restringida"
+
+msgid "This DocOps server does not allow public self-registration. Ask your organization administrator to provision or invite your account."
+msgstr "Este servidor DocOps no permite el registro público. Solicita al administrador de tu organización que cree o invite tu cuenta."
+
+msgid "Return to sign in"
+msgstr "Volver a iniciar sesión"
