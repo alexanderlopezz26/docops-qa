@@ -5,6 +5,7 @@ import logging
 from functools import wraps
 from uuid import UUID
 
+from django.conf import settings
 from django.contrib.auth import get_user_model, login as auth_login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
@@ -116,6 +117,8 @@ def database_status(request):
 @never_cache
 def sign_in(request):
     if not get_user_model().objects.exists():
+        if settings.DOCOPS_DEPLOYMENT_MODE == "server":
+            return render(request, "registration/registration_disabled.html", status=503)
         return redirect("register")
     response = LoginView.as_view(template_name="registration/login.html")(request)
     if request.user.is_authenticated:
@@ -132,6 +135,8 @@ def sign_in(request):
 @never_cache
 @require_http_methods(["GET", "POST"])
 def register(request):
+    if settings.DOCOPS_DEPLOYMENT_MODE == "server":
+        return render(request, "registration/registration_disabled.html", status=403)
     if request.user.is_authenticated:
         return redirect("queue")
 
