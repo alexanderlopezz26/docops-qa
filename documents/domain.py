@@ -102,6 +102,14 @@ def parse_amount(value):
         return None
 
 
+def ambiguous_numeric_date(value):
+    match = re.fullmatch(r"([0-9]{1,2})[/-]([0-9]{1,2})[/-]([0-9]{4})", value.strip())
+    if not match:
+        return False
+    first, second, _ = map(int, match.groups())
+    return 1 <= first <= 12 and 1 <= second <= 12 and first != second
+
+
 def normalize_date(value, date_order="dmy"):
     # ISO and year-first dates are unambiguous.
     for pattern, fmt in (
@@ -181,6 +189,15 @@ def normalize_value(field, raw, data_type=None, *, date_order="dmy"):
             return None
         return value
     if kind == "currency":
+        normalized = normalize_label(value)
+        common = {
+            "peso mexicano": "MXN", "pesos mexicanos": "MXN", "peso mexicano mxn": "MXN",
+            "dolar estadounidense": "USD", "dolares estadounidenses": "USD",
+            "us dollar": "USD", "us dollars": "USD", "dollar": "USD", "dollars": "USD",
+            "euro": "EUR", "euros": "EUR",
+        }
+        if normalized in common:
+            return common[normalized]
         code = value.upper()
         return code if re.fullmatch(r"[A-Z]{3}", code) else None
     if kind == "date":
@@ -262,7 +279,13 @@ def parse(lines, confidence_floor=OCR_THRESHOLD, schema=None):
         if len(candidates) > 1:
             issues.append(issue(field, "ambiguous"))
         elif candidates == {None}:
-            issues.append(issue(field, "invalid"))
+            date_order = schema.get("date_order", "dmy") if isinstance(schema, dict) else "dmy"
+            if specs[field].get("data_type") == "date" and date_order == "auto" and any(
+                ambiguous_numeric_date(match["raw"]) for match in matches
+            ):
+                issues.append(issue(field, "ambiguous_date"))
+            else:
+                issues.append(issue(field, "invalid"))
         elif candidates:
             values[field] = next(iter(candidates))
             if all(
@@ -270,6 +293,6 @@ def parse(lines, confidence_floor=OCR_THRESHOLD, schema=None):
                 for match in matches
             ):
                 issues.append(issue(field, "low_ocr_confidence"))
-    reported = {entry["field"] for entry in issues if entry["code"] in {"ambiguous", "invalid"}}
+    reported = {entry["field"] for entry in issues if entry["code"] in {"ambiguous", "ambiguous_date", "invalid"}}
     issues.extend(entry for entry in validate(values, schema) if entry["field"] not in reported)
     return values, evidence, issues
