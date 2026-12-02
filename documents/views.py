@@ -15,6 +15,7 @@ from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, reverse
 from django.utils import translation
+from django.utils.translation import gettext_lazy as _
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -29,7 +30,7 @@ from .template_services import ensure_default_template, owned_template, template
 Status = Document.Status
 ReviewState = Document.ReviewState
 OWNER_QUEUE_STATES = {
-    "all": ("All statuses", Q()),
+    "all": (_(_("All statuses")), Q()),
     ReviewState.RETURNED: (ReviewState.RETURNED.label, Q(review_state=ReviewState.RETURNED)),
     Status.REVIEW: (Status.REVIEW.label, Q(status=Status.REVIEW, review_state=ReviewState.PERSONAL)),
     Status.FAILED: (Status.FAILED.label, Q(status=Status.FAILED)),
@@ -40,49 +41,49 @@ OWNER_QUEUE_STATES = {
 }
 EXPORT_PAGE_SIZE = 20
 EXPORT_ERRORS = {
-    "invalid_export_selection": "Select 1 to 20 distinct orders from this page.",
-    "export_selection_unavailable": "At least one selection is unavailable. Select approved orders from this page.",
+    "invalid_export_selection": _("Select 1 to 20 distinct orders from this page."),
+    "export_selection_unavailable": _("At least one selection is unavailable. Select approved orders from this page."),
 }
 ISSUE_TEXT = {
-    "missing": "Required value is missing",
-    "ambiguous": "Conflicting values were found",
-    "invalid": "Value does not match a supported format",
-    "inconsistent_total": "Total differs from subtotal plus tax by more than one cent",
-    "low_ocr_confidence": "Tesseract reported low confidence. Verify against the source",
-    "confirm_stacked_value": "OCR linked separate lines. Check the source and save the confirmed field",
-    "invalid_pdf": "PDF could not be opened",
-    "encrypted_pdf": "Encrypted PDF",
-    "page_limit": "PDF must have between 1 and 8 pages",
-    "dimension_limit": "PDF page dimensions exceed the supported limit",
-    "text_limit": "Extracted text exceeds the supported limit",
-    "worker_timeout": "PDF processing exceeded its time limit",
-    "worker_failed": "PDF processing stopped early",
-    "worker_limits_unavailable": "Worker resource limits could not be applied",
-    "memory_limit": "PDF processing exceeded its memory limit",
-    "ocr_unavailable": "OCR engine is unavailable",
-    "ocr_timeout": "OCR exceeded its time limit",
-    "ocr_failed": "OCR reported an error",
-    "ocr_language_unsupported": "The selected OCR languages are not supported.",
-    "ocr_language_missing": "Install the language data selected in this template.",
+    "missing": _("Required value is missing"),
+    "ambiguous": _("Conflicting values were found"),
+    "invalid": _("Value does not match a supported format"),
+    "inconsistent_total": _("Total differs from subtotal plus tax by more than one cent"),
+    "low_ocr_confidence": _("Tesseract reported low confidence. Verify against the source"),
+    "confirm_stacked_value": _("OCR linked separate lines. Check the source and save the confirmed field"),
+    "invalid_pdf": _("PDF could not be opened"),
+    "encrypted_pdf": _("Encrypted PDF"),
+    "page_limit": _("PDF must have between 1 and 8 pages"),
+    "dimension_limit": _("PDF page dimensions exceed the supported limit"),
+    "text_limit": _("Extracted text exceeds the supported limit"),
+    "worker_timeout": _("PDF processing exceeded its time limit"),
+    "worker_failed": _("PDF processing stopped early"),
+    "worker_limits_unavailable": _("Worker resource limits could not be applied"),
+    "memory_limit": _("PDF processing exceeded its memory limit"),
+    "ocr_unavailable": _("OCR engine is unavailable"),
+    "ocr_timeout": _("OCR exceeded its time limit"),
+    "ocr_failed": _("OCR reported an error"),
+    "ocr_language_unsupported": _("The selected OCR languages are not supported."),
+    "ocr_language_missing": _("Install the language data selected in this template."),
 }
 ERROR_TEXT = {
-    "pdf_extension_required": "Choose a file with the .pdf extension.",
-    "pdf_media_type_required": "Choose a PDF upload.",
-    "pdf_signature_required": "The file does not have a valid PDF header.",
-    "file_size_limit": "Choose a PDF between 1 byte and 8 MiB.",
-    "review_reason_required": "Enter a review note between 3 and 400 characters.",
-    "invalid_fields": "Select at least one field to save.",
-    "invalid_field_value": "Check the format of the selected values.",
-    "stale_revision": "Someone saved a newer revision. Review the latest values before saving.",
-    "invalid_document_state": "This document cannot be edited or approved in its current state.",
-    "unresolved_review_issues": "Resolve the listed issues before approving.",
-    "processing_already_complete": "A processing retry is unavailable for this revision.",
-    "invalid_reviewer": "Enter the username of another active operator with the reviewer role.",
-    "reviewer_already_assigned": "This reviewer already has the order.",
-    "review_is_pending": "The assigned reviewer must return the order before you can edit it.",
-    "independent_review_required": "The assigned reviewer must approve this order.",
-    "not_found": "This review action is unavailable.",
-    "invalid_template": "Choose an active template that belongs to your account.",
+    "pdf_extension_required": _("Choose a file with the .pdf extension."),
+    "pdf_media_type_required": _("Choose a PDF upload."),
+    "pdf_signature_required": _("The file does not have a valid PDF header."),
+    "file_size_limit": _("Choose a PDF between 1 byte and 8 MiB."),
+    "review_reason_required": _("Enter a review note between 3 and 400 characters."),
+    "invalid_fields": _("Select at least one field to save."),
+    "invalid_field_value": _("Check the format of the selected values."),
+    "stale_revision": _("Someone saved a newer revision. Review the latest values before saving."),
+    "invalid_document_state": _("This document cannot be edited or approved in its current state."),
+    "unresolved_review_issues": _("Resolve the listed issues before approving."),
+    "processing_already_complete": _("A processing retry is unavailable for this revision."),
+    "invalid_reviewer": _("Enter the username of another active operator with the reviewer role."),
+    "reviewer_already_assigned": _("This reviewer already has the order."),
+    "review_is_pending": _("The assigned reviewer must return the order before you can edit it."),
+    "independent_review_required": _("The assigned reviewer must approve this order."),
+    "not_found": _("This review action is unavailable."),
+    "invalid_template": _("Choose an active template that belongs to your account."),
 }
 
 logger = logging.getLogger(__name__)
