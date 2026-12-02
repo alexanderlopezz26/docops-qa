@@ -40,9 +40,10 @@ if (-not (Test-Path $config)) {
             '-X', '-q', '-v', 'ON_ERROR_STOP=1')
         # Read SQL on stdin so the generated password stays out of process arguments.
         @"
-SELECT 'CREATE ROLE docops_qa LOGIN CREATEDB'
+SELECT 'CREATE ROLE docops_qa LOGIN'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'docops_qa') \gexec
 ALTER ROLE docops_qa PASSWORD '$dbPassword';
+ALTER ROLE docops_qa NOCREATEDB;
 SELECT 'CREATE DATABASE docops_qa OWNER docops_qa'
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'docops_qa') \gexec
 "@ | & (Join-Path $PostgresBin 'psql.exe') @server
