@@ -87,6 +87,9 @@ def read_ocr(command, raster, page_number, deadline, *, schema=None):
         raise ProcessingError("ocr_unavailable") from None
     if not set(languages.split("+")).issubset(set(installed)):
         raise ProcessingError("ocr_language_missing")
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        raise ProcessingError("ocr_timeout")
     try:
         with output.open("wb") as stream:
             subprocess.run(
