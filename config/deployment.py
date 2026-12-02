@@ -1,7 +1,7 @@
 import os
+import re
 from ipaddress import ip_address
 from pathlib import Path
-import re
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
@@ -15,9 +15,17 @@ def is_loopback_host(host):
     if host.lower() == "localhost":
         return True
     try:
-        return ip_address(host).is_loopback
+        return ip_address(host.strip("[]")).is_loopback
     except ValueError:
         return False
+
+
+def is_public_ip(host):
+    try:
+        address = ip_address(host.strip("[]"))
+    except ValueError:
+        return False
+    return address.is_global
 
 
 def validate_allowed_hosts(hosts):
@@ -111,6 +119,8 @@ def deployment_config(environ=None):
         raise ImproperlyConfigured("DOCOPS_DEBUG=1 is forbidden in server mode.")
     if not db_host or not db_name or not db_user or not db_password:
         raise ImproperlyConfigured("Server mode requires private PostgreSQL host, database, runtime user and password settings.")
+    if is_public_ip(db_host):
+        raise ImproperlyConfigured("A shared-server PostgreSQL host must be loopback or private-network DNS/IP, never a public IP address.")
     if db_user.lower() in {"postgres", "docops_local_admin", "docops_migrator", "docops_owner", "docops_admin"}:
         raise ImproperlyConfigured("The Django runtime must use a restricted application database role, never an administrator or migration role.")
 
