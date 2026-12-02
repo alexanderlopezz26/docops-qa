@@ -1,53 +1,54 @@
+{% load i18n %}
 {% extends "base.html" %}
-{% block title %}Purchase orders · DocOps QA{% endblock %}
+{% block title %}{% trans 'Purchase orders' %} · DocOps QA{% endblock %}
 {% block content %}
-  <div class="heading"><h1>Purchase orders</h1><p class="muted">Upload a synthetic PDF, review the extracted fields, and approve it for export.</p></div>
+  <div class="heading"><h1>{% trans 'Purchase orders' %}</h1><p class="muted">{% trans 'Upload a synthetic PDF, review the extracted fields, and approve it for export.' %}</p></div>
   <section class="card">
-    <h2>Upload a purchase order</h2>
+    <h2>{% trans 'Upload a purchase order' %}</h2>
     {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
     <form method="post" action="{% url 'queue' %}" enctype="multipart/form-data" class="upload">
       {% csrf_token %}
       <div class="template-choice">
-        <label for="template-id">Document template</label>
+        <label for="template-id">{% trans 'Document template' %}</label>
         <select name="template_id" id="template-id" required>
           {% for item in templates %}
             <option value="{{ item.pk }}"{% if selected_template.pk == item.pk %} selected{% endif %}>
-              {{ item.name }}{% if item.is_default %} · Default{% endif %}
+              {{ item.name }}{% if item.is_default %} · {% trans 'Default' %}{% endif %}
             </option>
           {% endfor %}
         </select>
-        <small>Each template controls OCR languages, field labels and validation.</small>
-        <a href="{% url 'template-list' %}">Manage templates</a>
+        <small>{% trans 'Each template controls OCR languages, field labels and validation.' %}</small>
+        <a href="{% url 'template-list' %}">{% trans 'Manage templates' %}</a>
       </div>
-      <div><label for="pdf">PDF file</label><input type="file" name="pdf" id="pdf" accept=".pdf,application/pdf" required aria-describedby="upload-limit"><small id="upload-limit">Up to 8 MiB and 8 pages.</small></div>
-      <button>Upload and extract</button>
+      <div><label for="pdf">{% trans 'PDF file' %}</label><input type="file" name="pdf" id="pdf" accept=".pdf,application/pdf" required aria-describedby="upload-limit"><small id="upload-limit">{% trans 'Up to 8 MiB and 8 pages.' %}</small></div>
+      <button>{% trans 'Upload and extract' %}</button>
     </form>
   </section>
   <section class="card">
     <div class="card-title">
-      <h2>Your documents</h2>
-      <a href="{% url 'export-orders' %}">Export approved orders</a>
+      <h2>{% trans 'Your documents' %}</h2>
+      <a href="{% url 'export-orders' %}">{% trans 'Export approved orders' %}</a>
     </div>
-    <form method="get" action="{% url 'queue' %}" class="queue-filters" role="search" aria-label="Your documents">
+    <form method="get" action="{% url 'queue' %}" class="queue-filters" role="search" aria-label="{% trans 'Your documents' %}">
       <div>
-        <label for="document-search">Order number, supplier or filename</label>
+        <label for="document-search">{% trans 'Order number, supplier or filename' %}</label>
         <input type="search" name="q" id="document-search" value="{{ query }}">
       </div>
       <div>
-        <label for="queue-status">Status</label>
+        <label for="queue-status">{% trans 'Status' %}</label>
         <select name="status" id="queue-status">
           {% for value, label, count in queue_options %}
             <option value="{{ value }}"{% if value == queue_status %} selected{% endif %}>{{ label }} ({{ count }})</option>
           {% endfor %}
         </select>
       </div>
-      <button>Apply filters</button>
-      {% if query or queue_status != "all" %}<a href="{% url 'queue' %}">Clear filters</a>{% endif %}
+      <button>{% trans 'Apply filters' %}</button>
+      {% if query or queue_status != "all" %}<a href="{% url 'queue' %}">{% trans 'Clear filters' %}</a>{% endif %}
     </form>
     {% if documents.object_list %}
-      <p class="muted">{{ documents.paginator.count }} matching order{{ documents.paginator.count|pluralize }}</p>
+      <p class="muted">{{ documents.paginator.count }} {% trans 'matching order' %}{{ documents.paginator.count|pluralize }}</p>
       <div class="table-scroll"><table>
-        <thead><tr><th scope="col">File</th><th scope="col">Status</th><th scope="col">Uploaded (UTC)</th></tr></thead>
+        <thead><tr><th scope="col">{% trans 'File' %}</th><th scope="col">{% trans 'Status' %}</th><th scope="col">{% trans 'Uploaded (UTC)' %}</th></tr></thead>
         <tbody>{% for doc in documents %}<tr>
           <td>
             <a href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a>
@@ -58,14 +59,14 @@
             {% if doc.review_state == "pending" or doc.review_state == "returned" %}
               <span class="status needs_review">{{ doc.get_review_state_display }}</span>
               <small>{{ doc.reviewer.get_username }}</small>
-            {% elif doc.status == "uploaded" %}<span class="status">Awaiting extraction</span>
+            {% elif doc.status == "uploaded" %}<span class="status">{% trans 'Awaiting extraction' %}</span>
             {% else %}<span class="status {{ doc.status }}">{{ doc.get_status_display }}</span>{% endif %}
           </td>
           <td>{{ doc.created_at|date:"Y-m-d H:i" }}</td>
         </tr>{% endfor %}</tbody>
       </table></div>
       {% include "documents/pagination.html" %}
-    {% elif query or queue_status != "all" %}<p class="muted">No documents match your filters.</p>
-    {% else %}<p class="muted">Uploaded PDFs will appear here.</p>{% endif %}
+    {% elif query or queue_status != "all" %}<p class="muted">{% trans 'No documents match your filters.' %}</p>
+    {% else %}<p class="muted">{% trans 'Uploaded PDFs will appear here.' %}</p>{% endif %}
   </section>
 {% endblock %}
