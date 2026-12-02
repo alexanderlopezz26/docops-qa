@@ -15,6 +15,13 @@ class DocumentTemplateForm(forms.ModelForm):
             "description": forms.TextInput(attrs={"maxlength": 240}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["date_order"].help_text = _(
+            "Choose how numeric dates such as 03/04/2026 should be interpreted. "
+            "Ambiguous dates remain for review in Auto mode."
+        )
+
     def clean_name(self):
         value = self.cleaned_data["name"].strip()
         if not value:
@@ -50,7 +57,6 @@ class TemplateFieldForm(forms.ModelForm):
             self.initial["aliases_text"] = "\n".join(aliases)
         self.fields["key"].help_text = _("Stable key used in exports, e.g. order_number or delivery_address.")
         self.fields["data_type"].help_text = _("Controls normalization and validation, not the OCR language.")
-        self.fields["date_order"].help_text = _("Choose how numeric dates such as 03/04/2026 should be interpreted. Ambiguous dates remain for review in Auto mode.")
 
     def clean_position(self):
         value = self.cleaned_data.get("position")
