@@ -11,7 +11,8 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
 from django.db import connection, transaction
-from django.db.models import Count, Q
+from django.db.models import CharField, Count, Q
+from django.db.models.functions import Cast
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, reverse
 from django.utils import translation
@@ -270,11 +271,10 @@ def queue(request):
         except services.WorkflowError as failure:
             error = failure
     documents = Document.objects.filter(owner=request.user).select_related("reviewer").defer("issues")
-    query = request.GET.get("q", "").strip()
+    query = request.GET.get("q", "").strip()[:100]
     if query:
-        documents = documents.filter(
-            Q(source_name__icontains=query) | Q(values__order_number__icontains=query)
-            | Q(values__supplier__icontains=query)
+        documents = documents.annotate(values_search_text=Cast("values", output_field=CharField())).filter(
+            Q(source_name__icontains=query) | Q(values_search_text__icontains=query)
         )
     status = request.GET.get("status", "all")
     if status not in OWNER_QUEUE_STATES:
@@ -283,8 +283,18 @@ def queue(request):
         key: Count("pk", filter=condition) for key, (_, condition) in OWNER_QUEUE_STATES.items()
     })
     documents = documents.filter(OWNER_QUEUE_STATES[status][1])
+    page = Paginator(documents, 25).get_page(request.GET.get("page"))
+    for document in page.object_list:
+        snapshot = document.template_snapshot if isinstance(document.template_snapshot, dict) else {}
+        definitions = snapshot.get("fields") if isinstance(snapshot.get("fields"), list) else schema_fields(None)
+        document.template_name = snapshot.get("name") or _("Standard purchase order")
+        document.summary_fields = [
+            {"label": item.get("label", item.get("key", "")), "value": document.values.get(item.get("key"))}
+            for item in definitions
+            if isinstance(item, dict) and item.get("key") and document.values.get(item.get("key")) is not None
+        ][:2]
     return render(request, "documents/queue.html", {
-        "documents": Paginator(documents, 25).get_page(request.GET.get("page")),
+        "documents": page,
         "query": query,
         "queue_status": status,
         "queue_counts": counts,
@@ -294,7 +304,6 @@ def queue(request):
         "selected_template": selected_template,
         "default_template": default_template,
     }, status=error.status if error else 200)
-
 
 @login_required
 @never_cache
@@ -471,11 +480,10 @@ def export_orders(request):
         except services.WorkflowError as error:
             failure = error
     results = approved_records(request.user).select_related("document").order_by("-at", "document_id")
-    query = request.GET.get("q", "").strip()
+    query = request.GET.get("q", "").strip()[:100]
     if query:
-        results = results.filter(
-            Q(values__order_number__icontains=query) | Q(values__supplier__icontains=query)
-            | Q(document__source_name__icontains=query)
+        results = results.annotate(values_search_text=Cast("values", output_field=CharField())).filter(
+            Q(values_search_text__icontains=query) | Q(document__source_name__icontains=query)
         )
     page = Paginator(results, EXPORT_PAGE_SIZE).get_page(request.GET.get("page"))
     return render(request, "documents/export_orders.html", {
@@ -484,7 +492,6 @@ def export_orders(request):
         "selected": set(selection),
         "error": EXPORT_ERRORS[failure.code] if failure else "",
     }, status=failure.status if failure else 200)
-
 
 def api(view):
     @wraps(view)
