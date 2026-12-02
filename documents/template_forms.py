@@ -1,5 +1,6 @@
 from django import forms
 from django.forms import BaseInlineFormSet, inlineformset_factory
+from django.utils.translation import gettext_lazy as _
 
 from .domain import normalize_label
 from .models import DocumentTemplate, TemplateField
@@ -17,15 +18,15 @@ class DocumentTemplateForm(forms.ModelForm):
     def clean_name(self):
         value = self.cleaned_data["name"].strip()
         if not value:
-            raise forms.ValidationError("Enter a name for this template.")
+            raise forms.ValidationError(_("Enter a name for this template."))
         return value
 
 
 class TemplateFieldForm(forms.ModelForm):
     aliases_text = forms.CharField(
         required=False,
-        label="Other labels the document may use",
-        help_text="Separate alternate labels with commas or put one on each line.",
+        label=_("Other labels the document may use"),
+        help_text=_("Separate alternate labels with commas or put one on each line."),
         widget=forms.Textarea(attrs={"rows": 2, "maxlength": 1200}),
     )
 
@@ -42,8 +43,8 @@ class TemplateFieldForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance and self.instance.pk:
             self.fields["aliases_text"].initial = "\n".join(self.instance.aliases or [])
-        self.fields["key"].help_text = "Stable key used in exports, e.g. order_number or delivery_address."
-        self.fields["data_type"].help_text = "Controls normalization and validation, not the OCR language."
+        self.fields["key"].help_text = _("Stable key used in exports, e.g. order_number or delivery_address.")
+        self.fields["data_type"].help_text = _("Controls normalization and validation, not the OCR language.")
 
     def clean_aliases_text(self):
         raw = self.cleaned_data.get("aliases_text", "")
@@ -53,7 +54,7 @@ class TemplateFieldForm(forms.ModelForm):
             if value and value not in aliases:
                 aliases.append(value)
         if len(aliases) > 20 or any(len(value) > 80 for value in aliases):
-            raise forms.ValidationError("Use no more than 20 alternate labels, each up to 80 characters.")
+            raise forms.ValidationError(_("Use no more than 20 alternate labels, each up to 80 characters."))
         return aliases
 
     def save(self, commit=True):
@@ -78,23 +79,23 @@ class UniqueTemplateFieldsFormSet(BaseInlineFormSet):
                 continue
             active += 1
             if not key or not label:
-                raise forms.ValidationError("Each configured field needs both a stable key and a display label.")
+                raise forms.ValidationError(_("Each configured field needs both a stable key and a display label."))
             if key in keys:
-                raise forms.ValidationError("Each field key must be unique within this template.")
+                raise forms.ValidationError(_("Each field key must be unique within this template."))
             keys.add(key)
             names = [label, *form.cleaned_data.get("aliases_text", [])]
             for name in names:
                 normalized = normalize_label(name)
                 if not normalized:
-                    raise forms.ValidationError("Field labels cannot be blank.")
+                    raise forms.ValidationError(_("Field labels cannot be blank."))
                 previous = aliases.get(normalized)
                 if previous and previous != key:
                     raise forms.ValidationError(
-                        "The same label cannot point to two different fields. Change one of the aliases."
+                        _("The same label cannot point to two different fields. Change one of the aliases.")
                     )
                 aliases[normalized] = key
         if active == 0:
-            raise forms.ValidationError("Add at least one field to the template.")
+            raise forms.ValidationError(_("Add at least one field to the template."))
 
 
 TemplateFieldFormSet = inlineformset_factory(
