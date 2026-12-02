@@ -64,3 +64,9 @@ A full run additionally requires the configured local PostgreSQL test database a
 Field-level exactness, order-level exactness and the rate of incorrect orders left ready are separate measures. Deriving a value arithmetically does not prove that OCR associated it with the correct source label. Ambiguous evidence remains subject to human review. All results in this document are controlled synthetic evaluations, not evidence of real-world customer accuracy.
 
 External technical reference: [Tesseract quality and layout guidance](https://tesseract-ocr.github.io/tessdoc/ImproveQuality.html).
+
+## Bilingual template support (v0.5.0, evaluation pending)
+
+The extraction pipeline now accepts an owner-selected template schema and an allowlisted OCR language setting: `eng`, `spa`, or `spa+eng`. Template aliases are normalized for case, accents and punctuation before being associated with stable field keys. The selected field definitions are snapshotted on the document, extraction run and approved record so later edits to a template do not change the historical meaning of an existing order.
+
+The earlier controlled evaluation in this document used English Tesseract data. It does **not** establish accuracy for Spanish or mixed-language documents. The Spanish language pack is an added runtime requirement for the default bilingual template. A new Spanish/mixed-language evaluation with independent ground truth, field-level exact match, order-level exact match, false-ready rate and latency measurements is required before making accuracy claims. OCR confidence remains a review signal, not a calibrated probability of correctness. Custom templates support configured labels and supported field data types; they do not make arbitrary layouts, handwriting or all supplier formats automatically understood.
