@@ -1,12 +1,12 @@
 {% load i18n %}
 {% extends "base.html" %}
-{% block title %}{% trans 'Export {% trans 'approved orders' %}' %} · DocOps QA{% endblock %}
+{% block title %}{% trans 'Export approved orders' %} · DocOps QA{% endblock %}
 {% block content %}
   <a class="back" href="{% url 'queue' %}">← {% trans 'Purchase orders' %}</a>
-  <div class="heading"><h1>{% trans 'Export {% trans 'approved orders' %}' %}</h1></div>
+  <div class="heading"><h1>{% trans 'Export approved orders' %}</h1></div>
   <section class="card" aria-label="{% trans 'Approved orders' %}">
     <form method="get" role="search">
-      <label for="order-search">{% trans '{% trans 'Search' %} by order number, supplier or filename' %}</label>
+      <label for="order-search">{% trans 'Search by order number, supplier or filename' %}</label>
       <input type="search" id="order-search" name="q" value="{{ query }}">
       <div class="downloads action">
         <button>{% trans 'Search' %}</button>
@@ -15,7 +15,7 @@
     </form>
     {% if error %}<p class="notice error" role="alert" id="export-error">{{ error }}</p>{% endif %}
     {% if documents.object_list %}
-      <p id="export-help">{% trans '{% trans 'Select' %} orders on this page to download one CSV.' %}</p>
+      <p id="export-help">{% trans 'Select orders on this page to download one CSV.' %}</p>
       <form method="post" aria-describedby="export-help{% if error %} export-error{% endif %}">
         {% csrf_token %}
         <div class="table-scroll"><table>
@@ -37,7 +37,7 @@
         <div class="action"><button>{% trans 'Download selected CSV' %}</button></div>
       </form>
       {% include "documents/pagination.html" %}
-    {% elif query %}<p class="muted">{% trans 'No {% trans 'approved orders' %} match your search.' %}</p>
+    {% elif query %}<p class="muted">{% trans 'No approved orders match your search.' %}</p>
     {% else %}<p class="muted">{% trans 'Approved orders' %} will appear here.</p>{% endif %}
   </section>
 {% endblock %}
