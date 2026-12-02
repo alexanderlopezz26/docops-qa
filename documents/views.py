@@ -96,7 +96,7 @@ logger = logging.getLogger(__name__)
 @login_required
 @require_GET
 def database_status(request):
-    settings = connection.settings_dict
+    db_settings = connection.settings_dict
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
@@ -108,10 +108,10 @@ def database_status(request):
     shared_server = settings.DOCOPS_DEPLOYMENT_MODE == "server"
     return render(request, "documents/database_status.html", {
         "connected": connected,
-        "database_name": _("Managed by server administrator") if shared_server else settings.get("NAME", ""),
-        "database_host": _("Private server connection") if shared_server else settings.get("HOST") or "localhost",
-        "database_port": _("Hidden") if shared_server else settings.get("PORT") or "",
-        "database_engine": "PostgreSQL" if "postgresql" in settings.get("ENGINE", "") else "Database",
+        "database_name": _("Managed by server administrator") if shared_server else db_settings.get("NAME", ""),
+        "database_host": _("Private server connection") if shared_server else db_settings.get("HOST") or "localhost",
+        "database_port": _("Hidden") if shared_server else db_settings.get("PORT") or "",
+        "database_engine": "PostgreSQL" if "postgresql" in db_settings.get("ENGINE", "") else "Database",
     })
 
 
