@@ -76,7 +76,10 @@ def field_lookup(schema=None):
 
 
 def parse_amount(value):
-    value = value.strip().replace("\u00a0", "").replace(" ", "")
+    value = value.strip().replace("\\u00a0", "").replace(" ", "")
+    value = re.sub(r"(?i)\\b(?:MXN|USD|EUR)\\b", "", value)
+    value = value.replace("$", "").replace("€", "").replace("£", "")
+    value = value.strip()
     if not re.fullmatch(r"[0-9][0-9.,]{0,18}", value):
         return None
     if "," in value and "." in value:
@@ -99,7 +102,69 @@ def parse_amount(value):
         return None
 
 
-def normalize_value(field, raw, data_type=None):
+def normalize_date(value, date_order="dmy"):
+    # ISO and year-first dates are unambiguous.
+    for pattern, fmt in (
+        (r"[0-9]{4}-[0-9]{2}-[0-9]{2}", "%Y-%m-%d"),
+        (r"[0-9]{4}/[0-9]{2}/[0-9]{2}", "%Y/%m/%d"),
+    ):
+        if re.fullmatch(pattern, value):
+            try:
+                return datetime.strptime(value, fmt).date().isoformat()
+            except ValueError:
+                return None
+
+    numeric = re.fullmatch(r"([0-9]{1,2})[/-]([0-9]{1,2})[/-]([0-9]{4})", value)
+    if numeric:
+        first, second, year = map(int, numeric.groups())
+        if date_order == "dmy":
+            day, month = first, second
+        elif date_order == "mdy":
+            month, day = first, second
+        elif date_order == "auto":
+            if first > 12 and 1 <= second <= 12:
+                day, month = first, second
+            elif second > 12 and 1 <= first <= 12:
+                month, day = first, second
+            else:
+                return None
+        else:
+            return None
+        try:
+            return datetime(year, month, day).date().isoformat()
+        except ValueError:
+            return None
+
+    months = {
+        "enero": 1, "ene": 1, "january": 1, "jan": 1,
+        "febrero": 2, "feb": 2, "february": 2,
+        "marzo": 3, "mar": 3, "march": 3,
+        "abril": 4, "abr": 4, "april": 4, "apr": 4,
+        "mayo": 5, "may": 5,
+        "junio": 6, "jun": 6, "june": 6,
+        "julio": 7, "jul": 7, "july": 7,
+        "agosto": 8, "ago": 8, "august": 8, "aug": 8,
+        "septiembre": 9, "setiembre": 9, "sep": 9, "sept": 9, "september": 9,
+        "octubre": 10, "oct": 10, "october": 10,
+        "noviembre": 11, "nov": 11, "november": 11,
+        "diciembre": 12, "dic": 12, "december": 12, "dec": 12,
+    }
+    words = [word for word in normalize_label(value).split() if word not in {"de", "del", "of", "the"}]
+    month_indexes = [index for index, word in enumerate(words) if word in months]
+    year_indexes = [index for index, word in enumerate(words) if re.fullmatch(r"[0-9]{4}", word)]
+    if len(month_indexes) == 1 and len(year_indexes) == 1:
+        month_index, year_index = month_indexes[0], year_indexes[0]
+        day_values = [int(word) for index, word in enumerate(words)
+                      if index not in {month_index, year_index} and re.fullmatch(r"[0-9]{1,2}", word)]
+        if len(day_values) == 1:
+            try:
+                return datetime(int(words[year_index]), months[words[month_index]], day_values[0]).date().isoformat()
+            except ValueError:
+                return None
+    return None
+
+
+def normalize_value(field, raw, data_type=None, *, date_order="dmy"):
     value = " ".join(str(raw).split())
     kind = data_type or {
         "order_number": "order_number", "supplier": "supplier", "issue_date": "date",
@@ -108,9 +173,7 @@ def normalize_value(field, raw, data_type=None):
     if not value or len(value) > 200 or not all(character.isprintable() for character in value):
         return None
     if kind == "order_number":
-        if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/_-]{1,39}", value):
-            return value.upper()
-        return None
+        return value.upper() if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9/_-]{1,39}", value) else None
     if kind == "supplier":
         return value if len(value) >= 2 else None
     if kind in {"text", "identifier"}:
@@ -121,25 +184,15 @@ def normalize_value(field, raw, data_type=None):
         code = value.upper()
         return code if re.fullmatch(r"[A-Z]{3}", code) else None
     if kind == "date":
-        for pattern, fmt in (
-            (r"[0-9]{4}-[0-9]{2}-[0-9]{2}", "%Y-%m-%d"),
-            (r"[0-9]{2}/[0-9]{2}/[0-9]{4}", "%d/%m/%Y"),
-            (r"[0-9]{2}-[0-9]{2}-[0-9]{4}", "%d-%m-%Y"),
-            (r"[0-9]{4}/[0-9]{2}/[0-9]{2}", "%Y/%m/%d"),
-        ):
-            if re.fullmatch(pattern, value):
-                try:
-                    return datetime.strptime(value, fmt).date().isoformat()
-                except ValueError:
-                    return None
+        return normalize_date(value, date_order)
     if kind in {"amount", "number"}:
         return parse_amount(value)
     return None
 
 
 def normalize(field, raw):
-    return normalize_value(field, raw)
-
+    # Preserve the historical day/month/year convention for legacy callers.
+    return normalize_value(field, raw, date_order="dmy")
 
 def issue(field, code):
     return {"field": field, "code": code}
@@ -189,9 +242,10 @@ def parse(lines, confidence_floor=OCR_THRESHOLD, schema=None):
         if field not in specs:
             continue
         spec = specs[field]
+        date_order = schema.get("date_order", "dmy") if isinstance(schema, dict) else "dmy"
         match = {
             "raw": raw.strip(),
-            "value": normalize_value(field, raw, spec.get("data_type")),
+            "value": normalize_value(field, raw, spec.get("data_type"), date_order=date_order),
             "page": line["page"],
             "method": line["method"],
             "confidence": line.get("confidence"),
