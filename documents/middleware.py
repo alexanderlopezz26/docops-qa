@@ -23,7 +23,7 @@ class UploadLimit:
         return self.get_response(request)
 
 class UserLanguage:
-    """Apply a user's saved interface language after Django authentication."""
+    """Apply a user's saved interface language for one request."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -40,7 +40,6 @@ class UserLanguage:
                 language = saved
         if language not in {"en", "es"}:
             language = "en"
-        translation.activate(language)
-        request.LANGUAGE_CODE = language
-        response = self.get_response(request)
-        return response
+        with translation.override(language):
+            request.LANGUAGE_CODE = language
+            return self.get_response(request)
