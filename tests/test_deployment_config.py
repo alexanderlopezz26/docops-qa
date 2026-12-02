@@ -48,6 +48,9 @@ def test_local_mode_remains_loopback_only_and_preserves_existing_defaults():
         {"DOCOPS_TRUST_PROXY": "0"},
         {"DOCOPS_DB_USER": "postgres"},
         {"DOCOPS_DB_USER": "docops_migrator"},
+        {"DOCOPS_DB_HOST": "8.8.8.8"},
+        {"DOCOPS_ALLOWED_HOSTS": "not a hostname"},
+        {"DOCOPS_CSRF_TRUSTED_ORIGINS": "https://docops.example.test:bad"},
         {"DOCOPS_DB_PASSWORD": ""},
     ],
 )
@@ -68,6 +71,17 @@ def test_remote_database_requires_certificate_verification(tmp_path):
     assert config["database"]["HOST"] == "postgres.internal.example.test"
     assert config["database"]["OPTIONS"]["sslmode"] == "verify-full"
     assert config["database"]["OPTIONS"]["sslrootcert"] == str(certificate.resolve())
+
+
+def test_private_ipv4_database_host_is_allowed_with_verified_tls(tmp_path):
+    certificate = tmp_path / "postgres-ca.crt"
+    certificate.write_text("synthetic test certificate", encoding="utf-8")
+    config = deployment_config(server_environment(
+        DOCOPS_DB_HOST="10.20.30.40",
+        DOCOPS_DB_SSLMODE="verify-full",
+        DOCOPS_DB_SSLROOTCERT=str(certificate),
+    ))
+    assert config["database"]["HOST"] == "10.20.30.40"
 
 
 def test_remote_database_rejects_missing_or_unverified_certificate(tmp_path):
