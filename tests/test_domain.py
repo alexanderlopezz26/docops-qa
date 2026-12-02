@@ -146,3 +146,20 @@ def test_template_date_order_never_guesses_ambiguous_numeric_dates(value, date_o
 )
 def test_amount_normalizer_accepts_common_currency_symbols_and_spacing(raw, expected):
     assert normalize_value("total", raw, "amount") == expected
+
+
+
+def test_auto_date_template_flags_ambiguous_numeric_date_for_review():
+    schema = {
+        "date_order": "auto",
+        "fields": [
+            {"key": "issue_date", "label": "Fecha", "aliases": ["Date"],
+             "data_type": "date", "required": True},
+        ],
+    }
+    values, evidence, issues = parse([
+        {"text": "Fecha: 03/04/2026", "page": 1, "method": "native"},
+    ], schema=schema)
+    assert values == {}
+    assert evidence["issue_date"][0]["raw"] == "03/04/2026"
+    assert issues == [{"field": "issue_date", "code": "ambiguous_date"}]
