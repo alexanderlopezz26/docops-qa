@@ -36,48 +36,54 @@ def expected(number, rng):
     }
 
 
+def spanish_value(field, raw):
+    if field == "issue_date":
+        parsed = date.fromisoformat(raw)
+        month = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")[parsed.month - 1]
+        return f"{parsed.day} de {month} de {parsed.year}"
+    if field == "currency":
+        return {"MXN": "Pesos mexicanos", "USD": "Dólares estadounidenses", "EUR": "Euros"}[raw]
+    if field in ("subtotal", "tax", "total"):
+        whole, cents = raw.split(".")
+        return f"{int(whole):,}".replace(",", ".") + "," + cents
+    return raw
+
+
 def order_lines(values, template, scenario, language="en"):
+    spanish_labels = {
+        "order_number": "Número de orden",
+        "supplier": "Proveedor",
+        "issue_date": "Fecha de emisión",
+        "currency": "Moneda",
+        "subtotal": "Subtotal",
+        "tax": "IVA",
+        "total": "Total a pagar",
+    }
     lines = []
     for field, aliases in FIELDS.items():
         if scenario == "missing" and field == "tax":
             continue
-        value = values[field]
+        raw = values[field]
+        if scenario == "inconsistent" and field == "total":
+            raw = f"{Decimal(raw) + 5:.2f}"
         if language == "es":
-            if field == "order_number":
-                label = "Número de orden"
-            elif field == "supplier":
-                label = "Proveedor"
-            elif field == "issue_date":
-                label = "Fecha de emisión"
-                raw_date = date.fromisoformat(value)
-                value = f"{raw_date.day} de {('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre')[raw_date.month - 1]} de {raw_date.year}"
-            elif field == "currency":
-                label = "Moneda"
-                value = {"MXN": "Pesos mexicanos", "USD": "Dólares estadounidenses",
-                         "EUR": "Euros"}[value]
-            elif field == "tax":
-                label = "IVA"
-            elif field == "total":
-                label = "Total a pagar"
-            else:
-                label = aliases[template] if field == "subtotal" else "Subtotal"
-            if field in ("subtotal", "tax", "total"):
-                whole, cents = value.split(".")
-                value = f"{int(whole):,}".replace(",", ".") + "," + cents
+            label = spanish_labels[field]
+            value = spanish_value(field, raw)
         else:
             label = aliases[template]
-        if scenario == "inconsistent" and field == "total":
-            value = f"{Decimal(value) + 5:.2f}"
-        if field == "issue_date" and template == 1:
-            value = date.fromisoformat(value).strftime("%d/%m/%Y")
-        if field == "issue_date" and template == 2:
-            value = value.replace("-", "/")
-        if field in ("subtotal", "tax", "total") and template == 2:
-            value = value.replace(".", ",")
-        if scenario == "unsupported":\n            label = "Synthetic item " + field
+            value = raw
+            if field == "issue_date" and template == 1:
+                value = date.fromisoformat(value).strftime("%d/%m/%Y")
+            if field == "issue_date" and template == 2:
+                value = value.replace("-", "/")
+            if field in ("subtotal", "tax", "total") and template == 2:
+                value = value.replace(".", ",")
+        if scenario == "unsupported":
+            label = "Synthetic item " + field
         lines.append(f"{label}: {value}")
         if scenario == "ambiguous" and field == "total":
-            duplicate = f"{Decimal(values[field]) + 9:.2f}"
+            duplicate_raw = f"{Decimal(values[field]) + 9:.2f}"
+            duplicate = spanish_value(field, duplicate_raw) if language == "es" else duplicate_raw
             lines.append(f"{label}: {duplicate}")
     return lines
 
@@ -86,7 +92,8 @@ def native_pdf(lines, template, language="en"):
     stream = io.BytesIO()
     pdf = Canvas(stream, pagesize=(540, 480), invariant=1)
     pdf.setFont("Helvetica-Bold", 22)
-    title = ("ORDEN DE COMPRA", "FORMATO DE COMPRAS", "RESUMEN DE PEDIDO")[template] if language == "es" else ("PURCHASE ORDER", "PROCUREMENT FORM", "ORDER SUMMARY")[template]\n    pdf.drawString(44, 421, title)
+    title = ("ORDEN DE COMPRA", "FORMATO DE COMPRAS", "RESUMEN DE PEDIDO")[template] if language == "es" else ("PURCHASE ORDER", "PROCUREMENT FORM", "ORDER SUMMARY")[template]
+    pdf.drawString(44, 421, title)
     pdf.setStrokeColorRGB(0.2, 0.3, 0.45)
     pdf.line(44, 402, 496, 402)
     pdf.setFont(("Helvetica", "Courier", "Times-Roman")[template], 17)
@@ -97,7 +104,8 @@ def native_pdf(lines, template, language="en"):
     return stream.getvalue()
 
 
-def scan(lines, template, degraded, rng, language="en"):\n    with pdfium.PdfDocument(native_pdf(lines, template, language)) as source:
+def scan(lines, template, degraded, rng, language="en"):
+    with pdfium.PdfDocument(native_pdf(lines, template, language)) as source:
         with closing(source[0]) as page:
             with closing(page.render(scale=2.5 if not degraded else 1.4, grayscale=True)) as bitmap:
                 image = bitmap.to_pil().copy()
