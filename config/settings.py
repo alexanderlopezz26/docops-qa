@@ -31,6 +31,7 @@ TEMPLATES = [{
     "APP_DIRS": True,
     "OPTIONS": {"context_processors": [
         "django.contrib.auth.context_processors.auth",
+        "django.template.context_processors.i18n",
         "django.template.context_processors.request",
     ]},
 }]
@@ -76,3 +77,5 @@ LOCALE_PATHS = [BASE_DIR / "locale"]
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = True
+SESSION_COOKIE_AGE = 28800
