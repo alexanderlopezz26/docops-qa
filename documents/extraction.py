@@ -20,9 +20,17 @@ def run_worker(content, mode, *, page=1, schema=None):
                "docops_tesseract", "docops_ocr_langs", "tessdata_prefix", "ld_library_path"}
     env = {key: value for key, value in os.environ.items() if key.lower() in allowed}
     env["OMP_THREAD_LIMIT"] = "1"
+    languages = schema.get("ocr_languages", "eng") if isinstance(schema, dict) else "eng"
+    if languages not in ALLOWED_OCR_LANGUAGES:
+        return {"error": "ocr_language_unsupported"}, None
+    env["DOCOPS_OCR_LANGS"] = languages
     with TemporaryDirectory(prefix="docops-") as directory:
         folder = Path(directory)
-        (folder / "source.pdf").write_bytes(content)\n        if schema is not None:\n            (folder / "template-schema.json").write_text(\n                json.dumps(schema, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",\n            )
+        (folder / "source.pdf").write_bytes(content)
+        if schema is not None:
+            (folder / "template-schema.json").write_text(
+                json.dumps(schema, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
+            )
         with subprocess.Popen(
             [sys.executable, "-m", "documents.worker", directory, mode, str(page)],
             cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
