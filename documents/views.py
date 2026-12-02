@@ -10,7 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render, reverse
@@ -87,6 +87,28 @@ ERROR_TEXT = {
 }
 
 logger = logging.getLogger(__name__)
+
+
+@never_cache
+@login_required
+@require_GET
+def database_status(request):
+    settings = connection.settings_dict
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            connected = cursor.fetchone() == (1,)
+    except Exception:
+        # Never expose database exception details or connection credentials in the UI.
+        logger.warning("DocOps database health check failed.")
+        connected = False
+    return render(request, "documents/database_status.html", {
+        "connected": connected,
+        "database_name": settings.get("NAME", ""),
+        "database_host": settings.get("HOST") or "localhost",
+        "database_port": settings.get("PORT") or "",
+        "database_engine": "PostgreSQL" if "postgresql" in settings.get("ENGINE", "") else "Database",
+    })
 
 
 @never_cache
