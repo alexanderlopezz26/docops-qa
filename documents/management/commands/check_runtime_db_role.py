@@ -35,12 +35,32 @@ class Command(BaseCommand):
                         FROM pg_roles AS privileged_role
                         WHERE privileged_role.rolname IN ('docops_migrator', 'docops_owner', 'docops_admin')
                           AND pg_has_role(current_user, privileged_role.oid, 'MEMBER')
-                    ) AS member_of_privileged_role,
-                    pg_has_role(current_user, 'pg_read_all_data', 'MEMBER') AS can_read_all_data,
-                    pg_has_role(current_user, 'pg_write_all_data', 'MEMBER') AS can_write_all_data,
-                    pg_has_role(current_user, 'pg_execute_server_program', 'MEMBER') AS can_execute_server_program,
-                    pg_has_role(current_user, 'pg_read_server_files', 'MEMBER') AS can_read_server_files,
-                    pg_has_role(current_user, 'pg_write_server_files', 'MEMBER') AS can_write_server_files
+                    ) AS member_of_migration_admin_role,
+                    EXISTS (
+                        SELECT 1
+                        FROM pg_roles AS builtin_role
+                        WHERE builtin_role.rolname IN (
+                            'pg_read_all_data', 'pg_write_all_data',
+                            'pg_execute_server_program', 'pg_read_server_files',
+                            'pg_write_server_files', 'pg_signal_backend',
+                            'pg_checkpoint', 'pg_maintain', 'pg_create_subscription',
+                            'pg_use_reserved_connections', 'pg_monitor',
+                            'pg_read_all_settings', 'pg_read_all_stats'
+                        )
+                          AND pg_has_role(current_user, builtin_role.oid, 'MEMBER')
+                    ) AS member_of_privileged_builtin_role,
+                    EXISTS (
+                        SELECT 1
+                        FROM pg_class AS obj
+                        JOIN pg_namespace AS ns ON ns.oid = obj.relnamespace
+                        WHERE obj.relkind IN ('r', 'p')
+                          AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
+                          AND (
+                              has_table_privilege(current_user, obj.oid, 'TRUNCATE')
+                              OR has_table_privilege(current_user, obj.oid, 'REFERENCES')
+                              OR has_table_privilege(current_user, obj.oid, 'TRIGGER')
+                          )
+                    ) AS has_excess_table_privileges
                 FROM pg_roles AS runtime_role
                 JOIN pg_database AS db ON db.datname = current_database()
                 WHERE runtime_role.rolname = current_user
@@ -55,8 +75,8 @@ class Command(BaseCommand):
             "SUPERUSER", "CREATEDB", "CREATEROLE", "REPLICATION", "BYPASSRLS",
             "database ownership", "schema CREATE", "database CREATE",
             "ownership of application objects", "membership in migration/admin role",
-            "pg_read_all_data", "pg_write_all_data", "pg_execute_server_program",
-            "pg_read_server_files", "pg_write_server_files",
+            "membership in privileged PostgreSQL built-in role",
+            "TRUNCATE/REFERENCES/TRIGGER table privileges",
         )
         elevated = [label for label, enabled in zip(labels, row, strict=True) if enabled]
         if elevated:
