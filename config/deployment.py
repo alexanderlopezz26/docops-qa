@@ -1,6 +1,7 @@
 import os
 from ipaddress import ip_address
 from pathlib import Path
+import re
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
@@ -23,8 +24,15 @@ def validate_allowed_hosts(hosts):
     if not hosts:
         raise ImproperlyConfigured("DOCOPS_ALLOWED_HOSTS must contain at least one exact hostname.")
     for host in hosts:
-        if host == "*" or "*" in host or "/" in host or ":" in host or host.startswith("."):
-            raise ImproperlyConfigured("DOCOPS_ALLOWED_HOSTS must contain exact hostnames without schemes, ports or wildcards.")
+        if (
+            host != host.strip()
+            or host == "*"
+            or "*" in host
+            or "/" in host
+            or ":" in host
+            or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*", host)
+        ):
+            raise ImproperlyConfigured("DOCOPS_ALLOWED_HOSTS must contain valid exact hostnames without schemes, ports or wildcards.")
     return hosts
 
 
@@ -33,8 +41,13 @@ def validate_csrf_origins(origins, allowed_hosts):
         raise ImproperlyConfigured("DOCOPS_CSRF_TRUSTED_ORIGINS must contain at least one HTTPS origin.")
     for origin in origins:
         parsed = urlsplit(origin)
+        try:
+            valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+        except ValueError:
+            valid_port = False
         if (
-            parsed.scheme != "https"
+            not valid_port
+            or parsed.scheme != "https"
             or not parsed.hostname
             or parsed.username
             or parsed.password
