@@ -49,6 +49,7 @@ ISSUE_TEXT = {
     "missing": _("Required value is missing"),
     "ambiguous": _("Conflicting values were found"),
     "invalid": _("Value does not match a supported format"),
+    "ambiguous_date": _("Date could mean either day/month/year or month/day/year. Set the template format or correct it manually."),
     "inconsistent_total": _("Total differs from subtotal plus tax by more than one cent"),
     "low_ocr_confidence": _("Tesseract reported low confidence. Verify against the source"),
     "confirm_stacked_value": _("OCR linked separate lines. Check the source and save the confirmed field"),
