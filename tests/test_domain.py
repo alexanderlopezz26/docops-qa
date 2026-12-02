@@ -163,3 +163,17 @@ def test_auto_date_template_flags_ambiguous_numeric_date_for_review():
     assert values == {}
     assert evidence["issue_date"][0]["raw"] == "03/04/2026"
     assert issues == [{"field": "issue_date", "code": "ambiguous_date"}]
+
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Peso mexicano", "MXN"),
+        ("Pesos mexicanos", "MXN"),
+        ("Dólar estadounidense", "USD"),
+        ("Euros", "EUR"),
+    ],
+)
+def test_currency_names_normalize_to_iso_codes(raw, expected):
+    assert normalize_value("currency", raw, "currency") == expected
