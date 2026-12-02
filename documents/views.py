@@ -105,11 +105,12 @@ def database_status(request):
         # Never expose database exception details or connection credentials in the UI.
         logger.warning("DocOps database health check failed.")
         connected = False
+    shared_server = settings.DOCOPS_DEPLOYMENT_MODE == "server"
     return render(request, "documents/database_status.html", {
         "connected": connected,
-        "database_name": settings.get("NAME", ""),
-        "database_host": settings.get("HOST") or "localhost",
-        "database_port": settings.get("PORT") or "",
+        "database_name": _("Managed by server administrator") if shared_server else settings.get("NAME", ""),
+        "database_host": _("Private server connection") if shared_server else settings.get("HOST") or "localhost",
+        "database_port": _("Hidden") if shared_server else settings.get("PORT") or "",
         "database_engine": "PostgreSQL" if "postgresql" in settings.get("ENGINE", "") else "Database",
     })
 
