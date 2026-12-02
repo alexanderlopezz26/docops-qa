@@ -1,29 +1,30 @@
+{% load i18n %}
 {% extends "base.html" %}
-{% block title %}Export approved orders · DocOps QA{% endblock %}
+{% block title %}{% trans 'Export {% trans 'approved orders' %}' %} · DocOps QA{% endblock %}
 {% block content %}
-  <a class="back" href="{% url 'queue' %}">← Purchase orders</a>
-  <div class="heading"><h1>Export approved orders</h1></div>
-  <section class="card" aria-label="Approved orders">
+  <a class="back" href="{% url 'queue' %}">← {% trans 'Purchase orders' %}</a>
+  <div class="heading"><h1>{% trans 'Export {% trans 'approved orders' %}' %}</h1></div>
+  <section class="card" aria-label="{% trans 'Approved orders' %}">
     <form method="get" role="search">
-      <label for="order-search">Search by order number, supplier or filename</label>
+      <label for="order-search">{% trans '{% trans 'Search' %} by order number, supplier or filename' %}</label>
       <input type="search" id="order-search" name="q" value="{{ query }}">
       <div class="downloads action">
-        <button>Search</button>
-        {% if query %}<a href="{% url 'export-orders' %}">Clear search</a>{% endif %}
+        <button>{% trans 'Search' %}</button>
+        {% if query %}<a href="{% url 'export-orders' %}">{% trans 'Clear search' %}</a>{% endif %}
       </div>
     </form>
     {% if error %}<p class="notice error" role="alert" id="export-error">{{ error }}</p>{% endif %}
     {% if documents.object_list %}
-      <p id="export-help">Select orders on this page to download one CSV.</p>
+      <p id="export-help">{% trans '{% trans 'Select' %} orders on this page to download one CSV.' %}</p>
       <form method="post" aria-describedby="export-help{% if error %} export-error{% endif %}">
         {% csrf_token %}
         <div class="table-scroll"><table>
-          <thead><tr><th scope="col">Include</th><th scope="col">Order</th><th scope="col">Approved (UTC)</th></tr></thead>
+          <thead><tr><th scope="col">{% trans 'Include' %}</th><th scope="col">{% trans 'Order' %}</th><th scope="col">{% trans 'Approved (UTC)' %}</th></tr></thead>
           <tbody>{% for record in documents %}
             {% with id=record.document_id|stringformat:"s" %}
             <tr>
               <td><input type="checkbox" name="document_ids" value="{{ id }}"
-                   aria-label="Select {{ record.values.order_number }} for {{ record.values.supplier }} from {{ record.document.source_name }}"
+                   aria-label="{% trans 'Select' %} {{ record.values.order_number }} for {{ record.values.supplier }} from {{ record.document.source_name }}"
                    {% if id in selected %}checked{% endif %}></td>
               <td><a href="{% url 'detail' record.document_id %}">{{ record.values.order_number }}</a>
                 <small>{{ record.values.supplier }}</small>
@@ -33,10 +34,10 @@
             {% endwith %}
           {% endfor %}</tbody>
         </table></div>
-        <div class="action"><button>Download selected CSV</button></div>
+        <div class="action"><button>{% trans 'Download selected CSV' %}</button></div>
       </form>
       {% include "documents/pagination.html" %}
-    {% elif query %}<p class="muted">No approved orders match your search.</p>
-    {% else %}<p class="muted">Approved orders will appear here.</p>{% endif %}
+    {% elif query %}<p class="muted">{% trans 'No {% trans 'approved orders' %} match your search.' %}</p>
+    {% else %}<p class="muted">{% trans 'Approved orders' %} will appear here.</p>{% endif %}
   </section>
 {% endblock %}
