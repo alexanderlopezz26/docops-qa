@@ -21,10 +21,17 @@ class DocumentTemplate(models.Model):
         SPANISH = "spa", _("Español")
         BILINGUAL = "spa+eng", _("Spanish and English")
 
+    class DateOrder(models.TextChoices):
+        AUTO = "auto", _("Detect when unambiguous")
+        DMY = "dmy", _("Day / month / year")
+        MDY = "mdy", _("Month / day / year")
+        YMD = "ymd", _("Year / month / day")
+
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="document_templates")
     name = models.CharField(max_length=100)
     description = models.CharField(max_length=240, blank=True)
     ocr_languages = models.CharField(max_length=7, choices=OCRLanguages, default=OCRLanguages.BILINGUAL)
+    date_order = models.CharField(max_length=4, choices=DateOrder, default=DateOrder.AUTO)
     is_default = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
     revision = models.PositiveIntegerField(default=1)
