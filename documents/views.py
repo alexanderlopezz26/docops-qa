@@ -209,9 +209,9 @@ def run_data(run):
     return {
         "version": run.version, "method": run.method, "duration_ms": run.duration_ms,
         "error_code": run.error_code, "ocr_error": run.ocr_error, "at": run.created_at,
-        "evidence": run.evidence, "values": run.values, "issues": run.issues,\n        "template": run.template_snapshot,
+        "evidence": run.evidence, "values": run.values, "issues": run.issues,
+        "template": run.template_snapshot,
     }
-
 
 def history(document):
     return [
@@ -525,11 +525,14 @@ def listing(request, *, scope="owned"):
 def api_documents(request):
     if request.method == "GET":
         return listing(request)
-    template = owned_template(request.user, request.POST.get("template_id")) if request.POST.get("template_id") else ensure_default_template(request.user)\n    if template is None:\n        raise services.WorkflowError("invalid_template", 404)\n    document, created = services.upload(request.user, request.FILES.get("pdf"), template=template)
+    template_id = request.POST.get("template_id")
+    template = owned_template(request.user, template_id) if template_id else ensure_default_template(request.user)
+    if template is None:
+        raise services.WorkflowError("invalid_template", 404)
+    document, created = services.upload(request.user, request.FILES.get("pdf"), template=template)
     document = services.process(document, request.user)
     return JsonResponse(dict(as_document(document), duplicate=not created),
                         status=201 if created else 200)
-
 
 @api
 @require_GET
