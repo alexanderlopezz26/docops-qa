@@ -40,22 +40,29 @@ def upload(actor, pdf, template=None):
     content = pdf.read(PDF_LIMIT + 1)
     if len(content) > PDF_LIMIT:
         reject_upload(actor, "file_size_limit", 413)
-    if not re.match(rb"%PDF-[12]\.[0-9](?:\r|\n)", content[:12]):
+    if not re.match(rb"%PDF-[12]\\.[0-9](?:\\r|\\n)", content[:12]):
         reject_upload(actor, "pdf_signature_required")
-    name = pdf.name.replace("\\", "/").split("/")[-1]
+    template = template or ensure_default_template(actor)
+    if template.owner_id != actor.pk or not template.is_active:
+        raise WorkflowError("invalid_template", 404)
+    name = pdf.name.replace("\\\\", "/").split("/")[-1]
     name = "".join(character for character in name if character.isprintable())[:200] or "upload.pdf"
-    return store_pdf(actor, name, content)
+    return store_pdf(actor, name, content, template=template)
 
 
 @transaction.atomic
-def store_pdf(actor, name, content):
+def store_pdf(actor, name, content, *, template=None):
+    defaults = {"source_name": name}
+    if template is not None:
+        if template.owner_id != actor.pk or not template.is_active:
+            raise WorkflowError("invalid_template", 404)
+        defaults.update(template=template, template_snapshot=template_snapshot(template))
     document, created = Document.objects.get_or_create(
-        owner=actor, checksum=hashlib.sha256(content).hexdigest(),
-        defaults={"source_name": name},
+        owner=actor, checksum=hashlib.sha256(content).hexdigest(), defaults=defaults,
     )
     if created:
         SourcePDF.objects.create(document=document, content=content)
-        event(document, actor, "uploaded")
+        event(document, actor, "uploaded", template_id=str(template.pk) if template else None)
     else:
         event(document, actor, "duplicate_upload")
     return document, created
@@ -98,7 +105,8 @@ def process(document, actor, *, retry=False, revision=None):
     elif document.status != Status.UPLOADED:
         return document
 
-    schema = document.template_snapshot or None\n    result = extract(bytes(document.source.content), template=schema)
+    schema = document.template_snapshot or None
+    result = extract(bytes(document.source.content), template=schema)
     error = result.get("error", "")
     values = result.get("values", {})
     issues = [*result.get("issues", []), *stacked_review_issues(values, result.get("evidence", {}))]
@@ -114,6 +122,7 @@ def process(document, actor, *, retry=False, revision=None):
         document=document, version=EXTRACTOR_VERSION, method=result.get("method", ""),
         duration_ms=result["duration_ms"], error_code=error, ocr_error=result.get("ocr_error", ""),
         evidence=result.get("evidence", {}), values=values, issues=issues,
+        template_snapshot=schema or {},
     )
     event(document, actor, "extracted", run_id=run.id, status=document.status, retry=retry)
     return document
@@ -192,7 +201,8 @@ def correct(document, actor, revision, corrections, reason):
     if document.review_state == ReviewState.PENDING:
         raise WorkflowError("review_is_pending", 409)
     reason = review_reason(reason)
-    field_specs = {item["key"]: item for item in schema_fields(document.template_snapshot or None)}\n    if not isinstance(corrections, dict) or not corrections or corrections.keys() - field_specs.keys():
+    field_specs = {item["key"]: item for item in schema_fields(document.template_snapshot or None)}
+    if not isinstance(corrections, dict) or not corrections or corrections.keys() - field_specs.keys():
         raise WorkflowError("invalid_fields")
     values = document.values.copy()
     changes = {}
