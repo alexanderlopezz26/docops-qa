@@ -38,7 +38,7 @@ A workstation user opens one organization HTTPS address, signs in and works with
 5. **Create protected server configuration.** Store it outside the Git checkout, restrict it to the service account and administrators, and exclude it from backups exported to untrusted locations. Do not paste secrets into the browser, README, shell history, screenshots or support tickets.
 6. **Install the application and OCR requirements.** Keep the application pinned to reviewed dependencies. Install both `eng` and `spa` trained data if the workspace will use the bilingual default template. Run migrations with the migration credential, then start the application with only the restricted runtime credential.
 7. **Enable the workspace and administrator bootstrap only after their release gates pass.** The invitation-only bootstrap creates the first workspace administrator. Public registration is disabled in Shared-server mode. The browser panel then invites members and assigns workspace roles.
-8. **Verify before onboarding users.** Run Django deployment checks, the ECC security review, cross-workspace authorization tests, concurrent upload/review/approval tests, HTTPS checks from a workstation, and a backup/restore rehearsal. Verify that the database port is unreachable from a workstation.
+8. **Verify before onboarding users.** Run `manage.py check --deploy` and `manage.py check_runtime_db_role` with the restricted runtime credential, the ECC security review, cross-workspace authorization tests, concurrent upload/review/approval tests, HTTPS checks from a workstation, and a backup/restore rehearsal. Verify that the database port is unreachable from a workstation.
 
 ## Server configuration contract
 
