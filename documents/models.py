@@ -2,12 +2,13 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils.translation import gettext_lazy as _
 
 
 class UserPreference(models.Model):
     class Language(models.TextChoices):
-        ENGLISH = "en", "English"
-        SPANISH = "es", "Español"
+        ENGLISH = "en", _("English")
+        SPANISH = "es", _("Español")
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="docops_preferences")
     language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
@@ -16,8 +17,8 @@ class UserPreference(models.Model):
 
 class DocumentTemplate(models.Model):
     class OCRLanguages(models.TextChoices):
-        ENGLISH = "eng", "English"
-        SPANISH = "spa", "Español"
+        ENGLISH = "eng", _("English")
+        SPANISH = "spa", _("Español")
         BILINGUAL = "spa+eng", "Español e inglés"
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="document_templates")
@@ -43,14 +44,14 @@ class DocumentTemplate(models.Model):
 
 class TemplateField(models.Model):
     class DataType(models.TextChoices):
-        ORDER_NUMBER = "order_number", "Order number"
-        SUPPLIER = "supplier", "Supplier"
-        DATE = "date", "Date"
-        CURRENCY = "currency", "Currency"
-        AMOUNT = "amount", "Amount"
-        TEXT = "text", "Text"
-        IDENTIFIER = "identifier", "Identifier"
-        NUMBER = "number", "Number"
+        ORDER_NUMBER = "order_number", _("Order number")
+        SUPPLIER = "supplier", _("Supplier")
+        DATE = "date", _("Date")
+        CURRENCY = "currency", _("Currency")
+        AMOUNT = "amount", _("Amount")
+        TEXT = "text", _("Text")
+        IDENTIFIER = "identifier", _("Identifier")
+        NUMBER = "number", _("Number")
 
     template = models.ForeignKey(DocumentTemplate, on_delete=models.CASCADE, related_name="fields")
     key = models.SlugField(max_length=40)
@@ -72,17 +73,17 @@ class TemplateField(models.Model):
 
 class Document(models.Model):
     class Status(models.TextChoices):
-        UPLOADED = "uploaded", "Uploaded"
-        READY = "ready", "Ready for approval"
-        REVIEW = "needs_review", "Needs review"
-        FAILED = "failed", "Processing failed"
-        APPROVED = "approved", "Approved"
+        UPLOADED = "uploaded", _("Uploaded")
+        READY = "ready", _("Ready for approval")
+        REVIEW = "needs_review", _("Needs review")
+        FAILED = "failed", _("Processing failed")
+        APPROVED = "approved", _("Approved")
 
     class ReviewState(models.TextChoices):
-        PERSONAL = "personal", "Personal"
-        PENDING = "pending", "Awaiting independent review"
-        RETURNED = "returned", "Returned for correction"
-        COMPLETED = "completed", "Independently approved"
+        PERSONAL = "personal", _("Personal")
+        PENDING = "pending", _("Awaiting independent review")
+        RETURNED = "returned", _("Returned for correction")
+        COMPLETED = "completed", _("Independently approved")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
