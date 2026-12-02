@@ -208,3 +208,17 @@ Shared mode is not ready for production until all of these pass:
 - backup/restore rehearsal on an isolated environment.
 
 Until the release gates pass, the README must label shared mode as planned or experimental, and the local mode remains the supported default.
+
+
+## 13. Foundation already added on the development branch
+
+The current branch now contains the first configuration and documentation layer:
+
+- `config/deployment.py` keeps Local mode as the default and restricts its PostgreSQL host to loopback. Shared-server settings require a long secret, explicit exact hostnames, matching HTTPS CSRF origins, a trusted reverse proxy, a non-administrator runtime database username and private database addressing.
+- A PostgreSQL host on another machine requires `sslmode=verify-full` and an existing CA certificate file. Public IP addresses are rejected by the server configuration parser.
+- `config/settings.py` applies HTTPS redirect, secure session/CSRF cookies, HSTS and the explicit forwarded-protocol trust setting in server mode.
+- Django deploy checks reject insecure shared-server settings. `manage.py check_runtime_db_role` inspects PostgreSQL role flags, database/schema creation rights, database/object ownership, membership in migration/admin roles and powerful built-in server/data roles.
+- Public self-registration is blocked in server mode until the invitation system exists.
+- The branch includes the administrator/workstation runbook and responsive UI/UX specification.
+
+These checks are a foundation, not a security certification. The role audit command, settings parser and tests have not yet been executed against the user's local PostgreSQL/Windows setup. The actual web process, reverse proxy and PostgreSQL network rules still need to be provisioned and verified.
