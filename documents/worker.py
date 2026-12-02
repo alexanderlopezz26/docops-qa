@@ -9,7 +9,10 @@ from collections import defaultdict
 from pathlib import Path
 from time import monotonic
 
-from .domain import (ALLOWED_OCR_LANGUAGES, MAX_PAGES, MAX_POINTS, MAX_TEXT, field_lookup,\n                    normalize_label, normalize_value, parse, schema_fields)
+from .domain import (
+    ALLOWED_OCR_LANGUAGES, MAX_PAGES, MAX_POINTS, MAX_TEXT,
+    field_lookup, normalize_label, normalize_value, parse, schema_fields,
+)
 from .limits import limit_worker
 
 OCR_SECONDS = 8
@@ -72,6 +75,18 @@ def read_ocr(command, raster, page_number, deadline, *, schema=None):
         raise ProcessingError("ocr_timeout")
     folder = raster.parent
     output = folder / "ocr.tsv"
+    languages = os.environ.get("DOCOPS_OCR_LANGS", "eng")
+    if languages not in ALLOWED_OCR_LANGUAGES:
+        raise ProcessingError("ocr_language_unsupported")
+    try:
+        installed = subprocess.run(
+            [command, "--list-langs"], capture_output=True, text=True,
+            check=True, timeout=min(remaining, 3),
+        ).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        raise ProcessingError("ocr_unavailable") from None
+    if not set(languages.split("+")).issubset(set(installed)):
+        raise ProcessingError("ocr_language_missing")
     try:
         with output.open("wb") as stream:
             subprocess.run(
@@ -109,13 +124,16 @@ def read_ocr(command, raster, page_number, deadline, *, schema=None):
 def join_stacked_fields(lines, positions, schema=None):
     matches = {}
     fields = set()
+    lookup = field_lookup(schema)
+    specs = {item["key"]: item for item in schema_fields(schema)}
     for index, (label_line, value_line) in enumerate(zip(lines, lines[1:])):
         label = label_line["text"].rstrip()
         if not label.endswith(":"):
             continue
         field = lookup.get(normalize_label(label[:-1]))
         # A free-form supplier or an isolated number is too weak to establish a layout.
-        if (field is None or field == "supplier"\n                or normalize_value(field, value_line["text"], specs[field].get("data_type")) is None):
+        if (field is None or field == "supplier"
+                or normalize_value(field, value_line["text"], specs[field].get("data_type")) is None):
             continue
         block, label_box = positions[index]
         next_block, value_box = positions[index + 1]
@@ -124,7 +142,6 @@ def join_stacked_fields(lines, positions, schema=None):
         left, top, height = label_box
         value_left, value_top, value_height = value_box
         line_height = max(height, value_height)
-        # Scale the alignment and gap checks to OCR text size, independent of raster DPI.
         if not (0 <= value_top - (top + height) <= line_height
                 and abs(value_left - left) <= line_height / 2):
             continue
@@ -136,7 +153,6 @@ def join_stacked_fields(lines, positions, schema=None):
     if len(fields) < 2:
         return lines
     return [matches.get(index, line) for index, line in enumerate(lines)]
-
 
 def examine(folder, mode, page_number, schema=None):
     import pypdfium2 as pdfium
@@ -217,7 +233,9 @@ def main():
         result = {"error": "worker_limits_unavailable"}
     else:
         try:
-            schema_path = folder / "template-schema.json"\n            schema = json.loads(schema_path.read_text(encoding="utf-8")) if schema_path.is_file() else None\n            result = examine(folder, sys.argv[2], int(sys.argv[3]), schema)
+            schema_path = folder / "template-schema.json"
+            schema = json.loads(schema_path.read_text(encoding="utf-8")) if schema_path.is_file() else None
+            result = examine(folder, sys.argv[2], int(sys.argv[3]), schema)
         except MemoryError:
             result = {"error": "memory_limit"}
         except Exception:
