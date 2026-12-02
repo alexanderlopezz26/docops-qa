@@ -14,7 +14,7 @@ from .template_forms import DocumentTemplateForm, TemplateFieldFormSet
 @never_cache
 @require_GET
 def template_list(request):
-    templates = DocumentTemplate.objects.filter(owner=request.user)
+    templates = DocumentTemplate.objects.filter(owner=request.user).prefetch_related("fields")
     return render(request, "documents/template_list.html", {"templates": templates})
 
 
