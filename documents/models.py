@@ -4,6 +4,72 @@ from django.conf import settings
 from django.db import models
 
 
+class UserPreference(models.Model):
+    class Language(models.TextChoices):
+        ENGLISH = "en", "English"
+        SPANISH = "es", "Español"
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="docops_preferences")
+    language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class DocumentTemplate(models.Model):
+    class OCRLanguages(models.TextChoices):
+        ENGLISH = "eng", "English"
+        SPANISH = "spa", "Español"
+        BILINGUAL = "spa+eng", "Español e inglés"
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="document_templates")
+    name = models.CharField(max_length=100)
+    description = models.CharField(max_length=240, blank=True)
+    ocr_languages = models.CharField(max_length=7, choices=OCRLanguages, default=OCRLanguages.BILINGUAL)
+    is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    revision = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "name"], name="unique_owner_template_name"),
+            models.UniqueConstraint(fields=["owner"], condition=models.Q(is_default=True), name="one_default_template_per_owner"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class TemplateField(models.Model):
+    class DataType(models.TextChoices):
+        ORDER_NUMBER = "order_number", "Order number"
+        SUPPLIER = "supplier", "Supplier"
+        DATE = "date", "Date"
+        CURRENCY = "currency", "Currency"
+        AMOUNT = "amount", "Amount"
+        TEXT = "text", "Text"
+        IDENTIFIER = "identifier", "Identifier"
+        NUMBER = "number", "Number"
+
+    template = models.ForeignKey(DocumentTemplate, on_delete=models.CASCADE, related_name="fields")
+    key = models.SlugField(max_length=40)
+    label = models.CharField(max_length=80)
+    aliases = models.JSONField(default=list)
+    data_type = models.CharField(max_length=20, choices=DataType, default=DataType.TEXT)
+    required = models.BooleanField(default=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["template", "key"], name="unique_template_field_key"),
+        ]
+
+    def __str__(self):
+        return f"{self.template.name}: {self.label}"
+
+
 class Document(models.Model):
     class Status(models.TextChoices):
         UPLOADED = "uploaded", "Uploaded"
@@ -20,6 +86,8 @@ class Document(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    template = models.ForeignKey(DocumentTemplate, null=True, blank=True, on_delete=models.SET_NULL, related_name="documents")
+    template_snapshot = models.JSONField(default=dict)
     source_name = models.CharField(max_length=200)
     checksum = models.CharField(max_length=64)
     status = models.CharField(max_length=20, choices=Status, default=Status.UPLOADED)
@@ -39,6 +107,7 @@ class Document(models.Model):
         ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["reviewer", "review_state", "review_assigned_at"], name="reviewer_queue_idx"),
+            models.Index(fields=["owner", "template", "created_at"], name="owner_template_created_idx"),
         ]
         constraints = [
             models.UniqueConstraint(fields=["owner", "checksum"], name="unique_owner_pdf"),
@@ -82,6 +151,7 @@ class ExtractionRun(models.Model):
     evidence = models.JSONField(default=dict)
     values = models.JSONField(default=dict)
     issues = models.JSONField(default=list)
+    template_snapshot = models.JSONField(default=dict)
 
     class Meta:
         ordering = ["-id"]
@@ -103,3 +173,4 @@ class ApprovedRecord(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     at = models.DateTimeField(auto_now_add=True)
     values = models.JSONField()
+    template_snapshot = models.JSONField(default=dict)
