@@ -9,7 +9,7 @@ from .models import DocumentTemplate, TemplateField
 class DocumentTemplateForm(forms.ModelForm):
     class Meta:
         model = DocumentTemplate
-        fields = ("name", "description", "ocr_languages", "is_default", "is_active")
+        fields = ("name", "description", "ocr_languages", "date_order", "is_default", "is_active")
         widgets = {
             "name": forms.TextInput(attrs={"maxlength": 100, "autocomplete": "off"}),
             "description": forms.TextInput(attrs={"maxlength": 240}),
