@@ -56,9 +56,10 @@ def template_editor(request, pk=None):
                 else:
                     template.revision += 1
                 if form.cleaned_data["is_default"]:
-                    DocumentTemplate.objects.filter(owner=request.user).exclude(pk=template.pk).update(
-                        is_default=False,
-                    )
+                    other_templates = DocumentTemplate.objects.filter(owner=request.user)
+                    if template.pk:
+                        other_templates = other_templates.exclude(pk=template.pk)
+                    other_templates.update(is_default=False)
                 template.save()
                 formset.instance = template
                 formset.save()
