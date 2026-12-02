@@ -20,7 +20,13 @@ class Command(BaseCommand):
                     runtime_role.rolreplication,
                     runtime_role.rolbypassrls,
                     db.datdba = runtime_role.oid AS owns_database,
-                    has_schema_privilege(current_user, current_schema(), 'CREATE') AS can_create_schema,
+                    EXISTS (
+                        SELECT 1
+                        FROM pg_namespace AS schema_ns
+                        WHERE schema_ns.nspname NOT IN ('pg_catalog', 'information_schema')
+                          AND schema_ns.nspname NOT LIKE 'pg_toast%'
+                          AND has_schema_privilege(current_user, schema_ns.oid, 'CREATE')
+                    ) AS can_create_schema,
                     has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database,
                     EXISTS (
                         SELECT 1
