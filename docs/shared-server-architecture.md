@@ -187,9 +187,9 @@ Relevant skill references for this scope: `SKILL.md`, `references/hig/settings.m
 
 ## 11. ECC security review gates
 
-Use the official ECC `security-review` workflow after changes to authentication, permissions, invitations, workspace query scopes, API routes, database access, uploads or secrets. Its review must explicitly cover authorization, parameterized SQL/ORM usage, session/CSRF, XSS, SSRF, error leakage, secret handling and concurrency.
+Use the official [ECC `security-review` workflow](https://github.com/affaan-m/ECC/tree/main/skills/security-review) after changes to authentication, permissions, invitations, workspace query scopes, API routes, database access, uploads or secrets. Its review must explicitly cover authorization, parameterized SQL/ORM usage, session/CSRF, XSS, SSRF, error leakage, secret handling and concurrency.
 
-ECC AgentShield/`security-scan` is a separate scanner for the agent harness configuration: agent instructions, hooks, MCP servers, permissions and secrets. It is useful for the Codex/ECC configuration, but it is not a Django penetration test and does not certify the runtime web application. Report these results separately. Only use an installed and reviewed AgentShield release; do not run an unpinned remote script on the server.
+[ECC AgentShield / `security-scan`](https://github.com/affaan-m/ECC/tree/main/skills/security-scan) is a separate scanner for the agent harness configuration: agent instructions, hooks, MCP servers, permissions and secrets. It is useful for the Codex/ECC configuration, but it is not a Django penetration test and does not certify the runtime web application. Report these results separately. Only use an installed and reviewed AgentShield release; do not run an unpinned remote script on the server.
 
 ## 12. Release gates
 
