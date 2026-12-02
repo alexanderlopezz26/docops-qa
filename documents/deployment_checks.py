@@ -18,6 +18,14 @@ def shared_server_security_check(app_configs, **kwargs):
         errors.append(Error("Shared-server CSRF origins must be explicit HTTPS origins.", id="docops.E004"))
     if not settings.SESSION_COOKIE_SECURE or not settings.CSRF_COOKIE_SECURE:
         errors.append(Error("Session and CSRF cookies must be Secure in shared-server mode.", id="docops.E005"))
+    if not settings.SESSION_COOKIE_HTTPONLY or not settings.CSRF_COOKIE_HTTPONLY:
+        errors.append(Error("Session and CSRF cookies must be HttpOnly in shared-server mode.", id="docops.E011"))
+    if settings.SESSION_COOKIE_SAMESITE not in {"Lax", "Strict"} or settings.CSRF_COOKIE_SAMESITE not in {"Lax", "Strict"}:
+        errors.append(Error("Session and CSRF cookies must use a restrictive SameSite policy.", id="docops.E012"))
+    if not settings.SECURE_CONTENT_TYPE_NOSNIFF or settings.X_FRAME_OPTIONS != "DENY":
+        errors.append(Error("Content-type sniffing and framing must be disabled.", id="docops.E013"))
+    if settings.SECURE_REFERRER_POLICY not in {"same-origin", "strict-origin", "no-referrer"}:
+        errors.append(Error("A restrictive referrer policy is required.", id="docops.E014"))
     if not settings.SECURE_SSL_REDIRECT or settings.SECURE_HSTS_SECONDS < 15_552_000:
         errors.append(Error("HTTPS redirect and at least six months of HSTS are required.", id="docops.E006"))
     if settings.SECURE_PROXY_SSL_HEADER != ("HTTP_X_FORWARDED_PROTO", "https"):
