@@ -148,7 +148,7 @@ def test_runtime_database_role_audit_reports_restricted_permissions(monkeypatch,
     from documents.management.commands import check_runtime_db_role
 
     cursor = MagicMock()
-    cursor.fetchone.return_value = (False,) * 15
+    cursor.fetchone.return_value = (False,) * 12
     context = pytest.importorskip("unittest.mock").MagicMock()
     context.__enter__.return_value = cursor
     monkeypatch.setattr(check_runtime_db_role.connection, "cursor", lambda: context)
@@ -166,7 +166,7 @@ def test_runtime_database_role_audit_fails_closed_for_superuser(monkeypatch):
     from documents.management.commands import check_runtime_db_role
 
     cursor = pytest.importorskip("unittest.mock").MagicMock()
-    cursor.fetchone.return_value = (True,) + (False,) * 14
+    cursor.fetchone.return_value = (True,) + (False,) * 11
     context = pytest.importorskip("unittest.mock").MagicMock()
     context.__enter__.return_value = cursor
     monkeypatch.setattr(check_runtime_db_role.connection, "cursor", lambda: context)
