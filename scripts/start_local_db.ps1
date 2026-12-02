@@ -61,4 +61,22 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'docops_qa') \gexec
 "@
     [IO.File]::WriteAllText($config, $settings)
 }
+
+if ((Test-Path $config) -and (Test-Path $adminConfig)) {
+    . $config
+    $previousPassword = $env:PGPASSWORD
+    try {
+        $env:PGPASSWORD = [IO.File]::ReadAllText($adminConfig)
+        $server = @('-h', '127.0.0.1', '-p', "$Port", '-U', 'docops_local_admin', '-d', 'postgres',
+            '-X', '-q', '-v', 'ON_ERROR_STOP=1')
+        "ALTER ROLE docops_qa NOCREATEDB;" |
+            & (Join-Path $PostgresBin 'psql.exe') @server
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Failed to remove database-creation privileges from the application role.'
+        }
+    }
+    finally {
+        $env:PGPASSWORD = $previousPassword
+    }
+}
 Write-Output 'Load .runtime/local-env.ps1 into the application shell.'
