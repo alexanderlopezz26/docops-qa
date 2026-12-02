@@ -75,3 +75,31 @@ figcaption { margin-top: .4rem; color: #52647b; font-size: .9rem; }
 .audit p { margin-bottom: 0; }
 @media (max-width: 810px) { .review-grid { grid-template-columns: 1fr; gap: 0; } }
 @media (max-width: 470px) { .wrap { width: calc(100% - 24px); } .account > span { display: none; } main { padding-top: 1.25rem; } }
+
+/* Template management and language preference */
+.language-picker { display: flex; align-items: center; gap: .35rem; margin: 0; }
+.language-picker select { width: auto; min-width: 7.3rem; min-height: 36px; padding: .25rem .45rem; border-color: #7185a2; background: #203552; color: #fff; font-size: .9rem; }
+.language-picker button { min-height: 36px; padding: .25rem .6rem; }
+.template-choice { flex: 1 1 17rem; min-width: min(100%, 17rem); }
+.template-choice select { min-height: 44px; }
+.template-choice a { display: inline-block; margin-top: .35rem; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; margin-top: 1rem; }
+.form-grid > div, .field-grid > div { min-width: 0; }
+.template-flags { display: flex; flex-wrap: wrap; gap: 1rem 1.5rem; margin-top: 1.1rem; }
+.template-flags label, .field-grid label { display: flex; align-items: center; gap: .5rem; }
+.template-flags input, .field-grid input[type=checkbox] { flex: none; }
+.template-fields { display: grid; gap: .9rem; }
+.template-field { min-width: 0; margin: 0; padding: 1rem; border: 1px solid #dbe3ed; border-radius: 9px; background: #fbfcfe; }
+.template-field legend { padding: 0 .35rem; color: #52647b; font-weight: 700; }
+.field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1rem; }
+.field-grid textarea { min-height: 64px; resize: vertical; }
+.field-grid small { line-height: 1.4; }
+.template-actions { display: flex; justify-content: flex-end; align-items: center; gap: .7rem; margin-top: .9rem; }
+.add-template-fields { margin-top: 1rem; }
+.template-editor input:not([type=checkbox]), .template-editor select, .template-editor textarea { min-height: 44px; }
+.template-editor .errorlist { margin: .3rem 0; padding-left: 1.25rem; color: #922f24; }
+@media (max-width: 700px) {
+  .form-grid, .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .account { gap: .5rem; }
+  .language-picker select { min-width: 6.3rem; }
+}
