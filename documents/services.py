@@ -210,7 +210,10 @@ def correct(document, actor, revision, corrections, reason):
     for field, raw in corrections.items():
         if not isinstance(raw, str) or len(raw) > 200:
             raise WorkflowError("invalid_field_value")
-        value = normalize_value(\n            field, raw, field_specs[field].get("data_type"),\n            date_order=document.template_snapshot.get("date_order", "dmy"),\n        )
+        value = normalize_value(
+            field, raw, field_specs[field].get("data_type"),
+            date_order=document.template_snapshot.get("date_order", "dmy"),
+        )
         if value is None:
             raise WorkflowError("invalid_field_value", issues=[{"field": field, "code": "invalid"}])
         values[field] = value
