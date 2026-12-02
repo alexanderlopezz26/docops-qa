@@ -6,7 +6,7 @@
   <div class="heading"><h1>{% trans 'Export approved orders' %}</h1></div>
   <section class="card" aria-label="{% trans 'Approved orders' %}">
     <form method="get" role="search">
-      <label for="order-search">{% trans 'Search by order number, supplier or filename' %}</label>
+      <label for="order-search">{% trans 'Any extracted field or filename' %}</label>
       <input type="search" id="order-search" name="q" value="{{ query }}">
       <div class="downloads action">
         <button>{% trans 'Search' %}</button>
@@ -26,8 +26,8 @@
               <td><input type="checkbox" name="document_ids" value="{{ id }}"
                    aria-label="{% trans 'Select' %} {{ record.values.order_number }} for {{ record.values.supplier }} from {{ record.document.source_name }}"
                    {% if id in selected %}checked{% endif %}></td>
-              <td><a href="{% url 'detail' record.document_id %}">{{ record.values.order_number }}</a>
-                <small>{{ record.values.supplier }}</small>
+              <td><a href="{% url 'detail' record.document_id %}">{{ record.template_name }}</a>
+                {% for field in record.summary_fields %}<small>{{ field.label }}: {{ field.value }}</small>{% endfor %}
                 <small>{{ record.document.source_name }}</small></td>
               <td>{{ record.at|date:"Y-m-d H:i" }}</td>
             </tr>
