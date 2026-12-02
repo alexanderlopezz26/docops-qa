@@ -21,8 +21,8 @@
       {% if document.page_count %}
         {% for page in pages %}
           <figure id="source-page-{{ page }}" tabindex="-1">
-            <img loading="lazy" src="{% url 'preview' document.pk page %}" alt="Raster preview {% trans 'of' %} PDF page {{ page }}">
-            <figcaption>{% trans 'Page' %} {{ page }} {% trans 'of' %} {{ document.page_count }} · <a href="#review-fields">{% trans 'Review fields' %}</a></figcaption>
+            <img loading="lazy" src="{% url 'preview' document.pk page %}" alt="Raster preview of PDF page {{ page }}">
+            <figcaption>{% trans "Page" %} {{ page }} {% trans "of" %} {{ document.page_count }} · <a href="#review-fields">{% trans 'Review fields' %}</a></figcaption>
           </figure>
         {% endfor %}
       {% else %}<p class="muted">A page preview is unavailable.</p>{% endif %}
@@ -33,11 +33,11 @@
       {% if issues %}
         <ul class="notice issues">{% for issue in issues %}<li><strong>{{ issue.label }}</strong> · {{ issue.message }}</li>{% endfor %}</ul>
       {% endif %}
-      {% if owner and document.status == "uploaded" or {% trans 'retry' %}able %}
+      {% if owner and document.status == "uploaded" or retryable %}
         <form method="post" class="action">
           {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
           {% if document.status == "uploaded" %}<button name="action" value="process">{% trans 'Process PDF' %}</button>
-          {% else %}<button name="action" value="{% trans 'retry' %}" class="secondary">{% trans 'Retry extraction' %}</button>{% endif %}
+          {% else %}<button name="action" value="retry" class="secondary">{% trans 'Retry extraction' %}</button>{% endif %}
         </form>
       {% endif %}
       {% if editable %}<p class="muted">{% trans 'Select the fields you checked or corrected and add a review note.' %}</p>
@@ -53,7 +53,7 @@
           {% if editable %}<input id="field-{{ field.key }}" name="{{ field.key }}" value="{{ field.value }}" maxlength="200">
           {% else %}<p class="value">{{ field.value|default:"—" }}</p>{% endif %}
           {% for source in field.sources %}
-            <small class="evidence">“{{ source.raw }}” · <a href="#source-page-{{ source.page }}">{% trans 'Page' %} {{ source.page }}<span class="visually-hidden"> {% trans 'source for' %} {{ field.label }}</span></a> · {{ source.method }}{% if source.{% trans 'confidence' %} != None %} · {% trans 'confidence' %} {{ source.{% trans 'confidence' %} }}{% endif %}</small>
+            <small class="evidence">“{{ source.raw }}” · <a href="#source-page-{{ source.page }}">{% trans "Page" %} {{ source.page }}<span class="visually-hidden"> {% trans 'source for' %} {{ field.label }}</span></a> · {{ source.method }}{% if source.confidence != None %} · {% trans "confidence" %} {{ source.confidence }}{% endif %}</small>
           {% empty %}<small class="muted">{% trans 'No extracted value' %}</small>{% endfor %}
         </div>
         {% endfor %}
@@ -105,7 +105,7 @@
         {% if item.details.changes %}<ul>{% for field, change in item.details.changes.items %}
           <li>{{ field }} · {{ change.from|default_if_none:"—" }} → {{ change.to }}</li>
         {% endfor %}</ul>{% endif %}
-        {% if item.details.run_id %}<p class="muted">{% trans 'Extraction run' %} {{ item.details.run_id }} · {{ item.details.status }}{% if item.details.{% trans 'retry' %} %} · {% trans 'retry' %}{% endif %}</p>{% endif %}
+        {% if item.details.run_id %}<p class="muted">{% trans 'Extraction run' %} {{ item.details.run_id }} · {{ item.details.status }}{% if item.details.retry %} · retry{% endif %}</p>{% endif %}
       </li>
     {% endfor %}</ol>
   </section>
