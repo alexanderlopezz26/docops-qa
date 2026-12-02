@@ -222,10 +222,10 @@ def correct(document, actor, revision, corrections, reason):
     issues = validate(values, document.template_snapshot or None)
     issues.extend(
         entry for entry in document.issues
-        if entry["code"] in {"low_ocr_confidence", "ambiguous", "invalid", "confirm_stacked_value"}
+        if entry["code"] in {"low_ocr_confidence", "ambiguous", "ambiguous_date", "invalid", "confirm_stacked_value"}
         and entry["field"] not in changes
     )
-    unresolved = {entry["field"] for entry in issues if entry["code"] in {"ambiguous", "invalid"}}
+    unresolved = {entry["field"] for entry in issues if entry["code"] in {"ambiguous", "ambiguous_date", "invalid"}}
     issues = [entry for entry in issues if entry["code"] != "missing" or entry["field"] not in unresolved]
     document.values = values
     document.issues = issues
