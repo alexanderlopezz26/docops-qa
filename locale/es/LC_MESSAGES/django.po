@@ -630,3 +630,40 @@ msgstr "de"
 
 msgid "source for"
 msgstr "fuente para"
+
+
+msgid "Any extracted field or filename"
+msgstr "Cualquier campo extraído o nombre de archivo"
+
+msgid "Date format"
+msgstr "Formato de fecha"
+
+msgid "Detect when unambiguous"
+msgstr "Detectar cuando no haya ambigüedad"
+
+msgid "Day / month / year"
+msgstr "Día / mes / año"
+
+msgid "Month / day / year"
+msgstr "Mes / día / año"
+
+msgid "Year / month / day"
+msgstr "Año / mes / día"
+
+msgid "Choose how numeric dates such as 03/04/2026 should be interpreted. Ambiguous dates remain for review in Auto mode."
+msgstr "Elige cómo interpretar fechas numéricas como 03/04/2026. En modo automático, las fechas ambiguas quedan pendientes de revisión."
+
+msgid "Export order must be between 0 and 99."
+msgstr "El orden de exportación debe estar entre 0 y 99."
+
+msgid "Standard purchase order"
+msgstr "Orden de compra estándar"
+
+msgid "Select approved document"
+msgstr "Seleccionar documento aprobado"
+
+msgid "Date could mean either day/month/year or month/day/year. Set the template format or correct it manually."
+msgstr "La fecha puede representar día/mes/año o mes/día/año. Configura el formato de la plantilla o corrígela manualmente."
+
+msgid "Peso mexicano"
+msgstr "Peso mexicano"
