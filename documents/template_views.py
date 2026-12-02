@@ -36,6 +36,16 @@ def template_editor(request, pk=None):
         initial=initial,
     )
 
+    if request.method == "POST" and "add_fields" in request.POST:
+        data = request.POST.copy()
+        try:
+            current_total = int(data.get("fields-TOTAL_FORMS", "0"))
+        except ValueError:
+            current_total = 0
+        data["fields-TOTAL_FORMS"] = str(min(current_total + 3, 15))
+        form = DocumentTemplateForm(data, instance=template)
+        formset = TemplateFieldFormSet(data, instance=template, prefix="fields", initial=initial)
+
     if request.method == "POST" and form.is_valid() and formset.is_valid():
         try:
             with transaction.atomic():
