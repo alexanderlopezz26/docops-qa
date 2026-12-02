@@ -140,3 +140,27 @@ def test_database_status_is_read_only_and_never_displays_credentials(client, dja
     assert b"Connection status" in response.content
     assert b"never-render-this-password" not in response.content
     assert b"DOCOPS_SECRET_KEY" not in response.content
+
+
+
+@pytest.mark.django_db
+def test_shared_server_database_status_hides_internal_endpoint(client, django_user_model, settings):
+    user = django_user_model.objects.create_user(username="database-viewer", password=PASSWORD)
+    client.force_login(user)
+    settings.DOCOPS_DEPLOYMENT_MODE = "server"
+    settings.DATABASES["default"].update({
+        "NAME": "private_company_database",
+        "HOST": "postgres.internal.example",
+        "PORT": "55432",
+        "PASSWORD": "never-render-this-password",
+    })
+
+    response = client.get(reverse("database-settings"))
+
+    assert response.status_code == 200
+    assert b"Private server connection" in response.content
+    assert b"Managed by server administrator" in response.content
+    assert b"postgres.internal.example" not in response.content
+    assert b"55432" not in response.content
+    assert b"private_company_database" not in response.content
+    assert b"never-render-this-password" not in response.content
