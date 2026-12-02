@@ -154,7 +154,7 @@ def test_runtime_database_role_audit_reports_restricted_permissions(monkeypatch,
     monkeypatch.setattr(check_runtime_db_role.connection, "cursor", lambda: context)
 
     with override_settings(DOCOPS_DEPLOYMENT_MODE="server"):
-        call_command("check_runtime_db_role")
+        call_command("check_runtime_db_role", skip_checks=True)
 
     sql = cursor.execute.call_args.args[0]
     assert "pg_roles" in sql
