@@ -22,7 +22,16 @@ small { display: block; margin-top: .24rem; }
 .card { padding: clamp(1rem, 3vw, 1.5rem); background: white; border: 1px solid #dbe3ed; border-radius: 12px; margin-bottom: 1.15rem; min-width: 0; }
 .card-title, .field-title { justify-content: space-between; }
 .card-title h2 { margin: 0; }
-.login { max-width: 420px; margin: 2rem auto; }
+.login { max-width: 480px; margin: 2rem auto; }
+.login form p { margin: .65rem 0; }
+.login input:not([type=checkbox]) { min-height: 44px; }
+.login button { width: 100%; min-height: 44px; margin-top: .6rem; }
+.account-prompt { margin: 1rem 0 0; padding-top: .9rem; border-top: 1px solid #e1e7ee; }
+.demo-choice { display: flex; align-items: flex-start; gap: .7rem; margin-block: 1rem; padding: .85rem; border: 1px solid #dbe3ed; border-radius: 8px; background: #f5f8fc; font-weight: 600; }
+.demo-choice input { flex: none; margin-top: .25rem; }
+.demo-choice small { font-weight: 400; line-height: 1.45; }
+.login .errorlist { margin: .3rem 0 .65rem; padding: .6rem .75rem; border-radius: 6px; list-style: none; }
+.login .helptext { display: block; margin-top: .25rem; color: #52647b; font-size: .9rem; font-weight: 400; }
 label { display: block; font-weight: 650; }
 input:not([type=checkbox]), select, textarea { display: block; width: 100%; min-height: 40px; padding: .48rem .6rem; border: 1px solid #a4b2c4; border-radius: 5px; font: inherit; color: inherit; }
 .queue-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-block: 1rem; }

@@ -31,12 +31,11 @@ $env:DOCOPS_TESSERACT = (Resolve-Path ".runtime/msys64/ucrt64/bin/tesseract.exe"
 & $env:DOCOPS_TESSERACT --list-langs
 
 & $python manage.py migrate
-& $python manage.py create_operator demo
 & $python -m scripts.generate_documents
 & $python manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
-Sign in to [the local queue](http://127.0.0.1:8000/) with the password you entered.
+Open [the local queue](http://127.0.0.1:8000/). On a new database, DocOps QA opens account creation automatically. Create a local operator account and optionally select **Load synthetic demo orders** to add three fictional purchase orders to that account. The form applies Django's configured password validators and signs you in after registration. The login page also offers account creation later, so you can add another local operator without using a terminal command.
 
 The database helper defaults to PostgreSQL binaries in `C:\Program Files\PostgreSQL\18\bin` and port `56438`. On first use, pass `-PostgresBin` or `-Port` to override them. For a dedicated database you already provisioned, set the shell variables listed in [.env.example](.env.example). To stop the helper's database cluster, run `pg_ctl.exe stop -D .runtime/postgres -m fast` using your PostgreSQL binary path.
 
@@ -55,10 +54,10 @@ Use the same settings as the application shell. Existing installs can run `manag
 & $python manage.py set_reviewer demo-reviewer
 ```
 
-1. Sign in as `demo`, upload `data/generated/po-00064.pdf` and change **Total** from `797.07` to `792.07`. Check **Include Total**, write a note and save. The corrected total equals the printed subtotal plus tax.
-2. Enter `demo-reviewer` in **Reviewer username** and click **Send for independent review**. The order awaits a decision and its fields are locked.
+1. Sign in with the operator account you created in the browser, upload `data/generated/po-00064.pdf` and change **Total** from `797.07` to `792.07`. Check **Include Total**, write a note and save. The corrected total equals the printed subtotal plus tax.
+2. With the reviewer account created by the commands above, enter `demo-reviewer` in **Reviewer username** and click **Send for independent review**. The order awaits a decision and its fields are locked.
 3. Sign in as `demo-reviewer` in a second browser profile. Open **Assigned reviews**, inspect the preview and return the order with a reason such as “Please confirm the supplier name against the source.”
-4. As `demo`, verify the supplier, record your confirmation with **Save corrections**, and resubmit. As the reviewer, open the assignment again and approve it. As `demo`, download CSV and JSON and inspect the two actors in **Audit history**.
+4. Sign in again with the original operator account, verify the supplier, record your confirmation with **Save corrections**, and resubmit. As the reviewer, open the assignment again and approve it. As the owner, download CSV and JSON and inspect the two actors in **Audit history**.
 
 An order can use personal approval until its first assignment. From then on it needs independent approval, even if returned. The owner can reassign a pending order to another active reviewer. The assigned reviewer can read the preview, fields and audit while the order is pending or after approving it. The owner downloads the source PDF and approved exports. Run `manage.py set_reviewer USERNAME --revoke` to remove review access for an account.
 

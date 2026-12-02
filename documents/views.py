@@ -1,11 +1,16 @@
 import csv
 import io
 import json
+import logging
 from functools import wraps
 from uuid import UUID
 
+from django.contrib.auth import get_user_model, login as auth_login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -73,6 +78,51 @@ ERROR_TEXT = {
     "independent_review_required": "The assigned reviewer must approve this order.",
     "not_found": "This review action is unavailable.",
 }
+
+logger = logging.getLogger(__name__)
+
+
+@never_cache
+def sign_in(request):
+    if not get_user_model().objects.exists():
+        return redirect("register")
+    return LoginView.as_view(template_name="registration/login.html")(request)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def register(request):
+    if request.user.is_authenticated:
+        return redirect("queue")
+
+    form = UserCreationForm(request.POST or None)
+    form.fields["username"].widget.attrs.update({
+        "autocomplete": "username",
+        "autocapitalize": "none",
+        "spellcheck": "false",
+    })
+    form.fields["password1"].widget.attrs["autocomplete"] = "new-password"
+    form.fields["password2"].widget.attrs["autocomplete"] = "new-password"
+
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                user = form.save()
+                if request.POST.get("load_demo") == "1":
+                    from .demo import seed_demo
+
+                    seed_demo(user)
+        except Exception:
+            logger.exception("DocOps account registration failed.")
+            form.add_error(
+                None,
+                "The account could not be created. If you selected demo data, try again without it.",
+            )
+        else:
+            auth_login(request, user)
+            return redirect("queue")
+
+    return render(request, "registration/register.html", {"form": form})
 
 
 def owned(request, pk):

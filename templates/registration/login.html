@@ -8,7 +8,8 @@
       {% csrf_token %}
       {{ form.as_p }}
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-      <button>Sign in</button>
+      <button type="submit">Sign in</button>
     </form>
+    <p class="account-prompt">New to DocOps QA? <a href="{% url 'register' %}">Create a local account</a>.</p>
   </section>
 {% endblock %}
