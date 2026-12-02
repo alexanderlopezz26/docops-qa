@@ -1,0 +1,109 @@
+from django import forms
+from django.forms import BaseInlineFormSet, inlineformset_factory
+
+from .domain import normalize_label
+from .models import DocumentTemplate, TemplateField
+
+
+class DocumentTemplateForm(forms.ModelForm):
+    class Meta:
+        model = DocumentTemplate
+        fields = ("name", "description", "ocr_languages", "is_default", "is_active")
+        widgets = {
+            "name": forms.TextInput(attrs={"maxlength": 100, "autocomplete": "off"}),
+            "description": forms.TextInput(attrs={"maxlength": 240}),
+        }
+
+    def clean_name(self):
+        value = self.cleaned_data["name"].strip()
+        if not value:
+            raise forms.ValidationError("Enter a name for this template.")
+        return value
+
+
+class TemplateFieldForm(forms.ModelForm):
+    aliases_text = forms.CharField(
+        required=False,
+        label="Other labels the document may use",
+        help_text="Separate alternate labels with commas or put one on each line.",
+        widget=forms.Textarea(attrs={"rows": 2, "maxlength": 1200}),
+    )
+
+    class Meta:
+        model = TemplateField
+        fields = ("key", "label", "data_type", "required", "position")
+        widgets = {
+            "key": forms.TextInput(attrs={"maxlength": 40, "autocomplete": "off"}),
+            "label": forms.TextInput(attrs={"maxlength": 80}),
+            "position": forms.NumberInput(attrs={"min": 0, "max": 99}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            self.fields["aliases_text"].initial = "\n".join(self.instance.aliases or [])
+        self.fields["key"].help_text = "Stable key used in exports, e.g. order_number or delivery_address."
+        self.fields["data_type"].help_text = "Controls normalization and validation, not the OCR language."
+
+    def clean_aliases_text(self):
+        raw = self.cleaned_data.get("aliases_text", "")
+        aliases = []
+        for line in raw.replace(",", "\n").splitlines():
+            value = line.strip()
+            if value and value not in aliases:
+                aliases.append(value)
+        if len(aliases) > 20 or any(len(value) > 80 for value in aliases):
+            raise forms.ValidationError("Use no more than 20 alternate labels, each up to 80 characters.")
+        return aliases
+
+    def save(self, commit=True):
+        self.instance.aliases = self.cleaned_data.get("aliases_text", [])
+        return super().save(commit=commit)
+
+
+class UniqueTemplateFieldsFormSet(BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        keys = set()
+        aliases = {}
+        active = 0
+        for form in self.forms:
+            if not hasattr(form, "cleaned_data") or not form.cleaned_data:
+                continue
+            if self.can_delete and self._should_delete_form(form):
+                continue
+            key = form.cleaned_data.get("key", "").strip()
+            label = form.cleaned_data.get("label", "").strip()
+            if not key and not label:
+                continue
+            active += 1
+            if not key or not label:
+                raise forms.ValidationError("Each configured field needs both a stable key and a display label.")
+            if key in keys:
+                raise forms.ValidationError("Each field key must be unique within this template.")
+            keys.add(key)
+            names = [label, *form.cleaned_data.get("aliases_text", [])]
+            for name in names:
+                normalized = normalize_label(name)
+                if not normalized:
+                    raise forms.ValidationError("Field labels cannot be blank.")
+                previous = aliases.get(normalized)
+                if previous and previous != key:
+                    raise forms.ValidationError(
+                        "The same label cannot point to two different fields. Change one of the aliases."
+                    )
+                aliases[normalized] = key
+        if active == 0:
+            raise forms.ValidationError("Add at least one field to the template.")
+
+
+TemplateFieldFormSet = inlineformset_factory(
+    DocumentTemplate,
+    TemplateField,
+    form=TemplateFieldForm,
+    formset=UniqueTemplateFieldsFormSet,
+    extra=8,
+    can_delete=True,
+    max_num=15,
+    validate_max=True,
+)
