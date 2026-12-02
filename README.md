@@ -2,7 +2,7 @@
 
 DocOps QA turns synthetic purchase-order PDFs into reviewed records that a purchasing operator can hand off as CSV or JSON. Django and PostgreSQL track the source, field evidence and decisions. PDFium reads native text and renders previews. Tesseract reads scanned pages locally. Operators resolve flagged values, assign an independent reviewer when required, and export an approved snapshot with an audit trail.
 
-[Run the demo](#demo-with-two-accounts) · [OCR results](#evaluation) · [Architecture tour](docs/architecture-tour.html) · [Interview guide in Spanish](PORTFOLIO_GUIDE.md)
+[Run the demo](#demo-with-two-accounts) · [OCR results](#evaluation) · [Shared-server plan](docs/shared-server-architecture.md) · [Architecture tour](docs/architecture-tour.html) · [Interview guide in Spanish](PORTFOLIO_GUIDE.md)
 
 ## Run locally on Windows
 
@@ -46,6 +46,14 @@ Use **Templates** to create or configure document profiles. The date setting can
 The chosen template and its field definitions are snapshotted on the document and extraction run. Editing a template affects future uploads; it does not reinterpret documents already processed. Extracted values, review changes, audit events and approved snapshots remain in the project's PostgreSQL database. Values are stored under the stable field keys defined by the chosen template, so custom templates can produce different field sets.
 
 Tesseract is called with the language allowlist selected by the template. A scanned PDF requires the corresponding `.traineddata` pack to be installed; if one is missing, DocOps flags the OCR problem for review instead of silently changing languages. Native PDF text extraction does not require OCR language packs. OCR language selection is not a guarantee that an arbitrary form can be understood: configure aliases to match the document, verify extracted evidence against its source page and keep uncertain values in human review.
+
+### Shared-server deployment for teams
+
+The supported setup described above is **Local mode**. A self-hosted shared-server design is being developed for teams: one central Django application and one private PostgreSQL database, with workstation browsers connecting over HTTPS (and an approved VPN where needed). PostgreSQL credentials stay on the server; workstations never connect directly to the database.
+
+The development branch includes an initial, opt-in deployment configuration parser and Django security checks. It does **not** yet implement shared workspaces, invitations, the administrator member panel, workspace-wide document access, or the asynchronous job queue needed for safe multi-worker OCR. Do not set `DOCOPS_DEPLOYMENT_MODE=server` for team operation until those remaining components and the release gates have been implemented and verified.
+
+See the [shared-server architecture](docs/shared-server-architecture.md) and [administrator/workstation setup guide](docs/shared-server-runbook.md) for the target topology, database-role separation, invitation model, permissions and rollout checklist. These documents describe the target design, not a currently available production deployment.
 
 Use **Database** in the header for a read-only connection health check. It shows the engine, host, port and database name, but never displays passwords, secret keys or connection strings. The local bootstrap stores random credentials under the ignored `.runtime` directory and gives the application role no database-creation privilege. Do not copy `.runtime/local-env.ps1` or `postgres-admin.txt` into Git or share their contents.
 The database helper defaults to PostgreSQL binaries in `C:\Program Files\PostgreSQL\18\bin` and port `56438`. On first use, pass `-PostgresBin` or `-Port` to override them. For a dedicated database you already provisioned, set the shell variables listed in [.env.example](.env.example). To stop the helper's database cluster, run `pg_ctl.exe stop -D .runtime/postgres -m fast` using your PostgreSQL binary path.
