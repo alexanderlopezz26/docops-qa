@@ -1,8 +1,9 @@
+{% load i18n %}
 {% extends "base.html" %}
 {% block title %}{{ document.source_name }} · DocOps QA{% endblock %}
 {% block content %}
-  {% if owner %}<a class="back" href="{% url 'queue' %}">← Purchase orders</a>
-  {% else %}<a class="back" href="{% url 'assigned-reviews' %}">← Assigned reviews</a>{% endif %}
+  {% if owner %}<a class="back" href="{% url 'queue' %}">← {% trans 'Purchase orders' %}</a>
+  {% else %}<a class="back" href="{% url 'assigned-reviews' %}">← {% trans 'Assigned reviews' %}</a>{% endif %}
   <div class="heading">
     <h1>{{ document.source_name }}</h1>
     {% if pending or returned %}
@@ -10,91 +11,91 @@
     {% else %}<span class="status {{ document.status }}">{{ document.get_status_display }}</span>{% endif %}
     {% if run %}<span class="muted metadata">{{ run.method|default:"Extraction" }} · {{ run.duration_ms }} ms</span>{% endif %}
   </div>
-  {% if duplicate %}<p class="notice" role="status">This PDF matches a previous upload. Its existing record is shown below.</p>{% endif %}
-  {% if returned %}<p class="notice"><strong>Returned by {{ document.reviewer.get_username }}</strong> · {{ return_reason }}</p>
-  {% elif pending and owner %}<p class="notice">Assigned to <strong>{{ document.reviewer.get_username }}</strong> for independent review.</p>
-  {% elif not owner %}<p class="notice">Prepared by <strong>{{ document.owner.get_username }}</strong>.</p>{% endif %}
+  {% if {% trans 'duplicate' %} %}<p class="notice" role="status">{% trans 'This PDF matches a previous upload. Its existing record is shown below.' %}</p>{% endif %}
+  {% if returned %}<p class="notice"><strong>{% trans 'Returned by' %} {{ document.reviewer.get_username }}</strong> · {{ return_reason }}</p>
+  {% elif pending and owner %}<p class="notice">{% trans 'Assigned to' %} <strong>{{ document.reviewer.get_username }}</strong> {% trans 'for independent review.' %}</p>
+  {% elif not owner %}<p class="notice">{% trans 'Prepared by' %} <strong>{{ document.owner.get_username }}</strong>.</p>{% endif %}
   <div class="review-grid">
     <section class="card source">
-      <div class="card-title"><h2>Source PDF</h2>{% if owner %}<a href="{% url 'source' document.pk %}">Download</a>{% endif %}</div>
+      <div class="card-title"><h2>{% trans 'Source PDF' %}</h2>{% if owner %}<a href="{% url 'source' document.pk %}">{% trans 'Download' %}</a>{% endif %}</div>
       {% if document.page_count %}
         {% for page in pages %}
           <figure id="source-page-{{ page }}" tabindex="-1">
             <img loading="lazy" src="{% url 'preview' document.pk page %}" alt="Raster preview of PDF page {{ page }}">
-            <figcaption>Page {{ page }} of {{ document.page_count }} · <a href="#review-fields">Review fields</a></figcaption>
+            <figcaption>{% trans 'Page' %} {{ page }} of {{ document.page_count }} · <a href="#review-fields">{% trans 'Review fields' %}</a></figcaption>
           </figure>
         {% endfor %}
-      {% else %}<p class="muted">A page preview is unavailable.</p>{% endif %}
+      {% else %}<p class="muted">{% trans 'A page preview is unavailable.' %}</p>{% endif %}
     </section>
     <section class="card">
-      <h2 id="review-fields" tabindex="-1">Review fields</h2>
+      <h2 id="review-fields" tabindex="-1">{% trans 'Review fields' %}</h2>
       {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
       {% if issues %}
         <ul class="notice issues">{% for issue in issues %}<li><strong>{{ issue.label }}</strong> · {{ issue.message }}</li>{% endfor %}</ul>
       {% endif %}
-      {% if owner and document.status == "uploaded" or retryable %}
+      {% if owner and document.status == "uploaded" or {% trans 'retry' %}able %}
         <form method="post" class="action">
           {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
-          {% if document.status == "uploaded" %}<button name="action" value="process">Process PDF</button>
-          {% else %}<button name="action" value="retry" class="secondary">Retry extraction</button>{% endif %}
+          {% if document.status == "uploaded" %}<button name="action" value="process">{% trans 'Process PDF' %}</button>
+          {% else %}<button name="action" value="{% trans 'retry' %}" class="secondary">{% trans 'Retry extraction' %}</button>{% endif %}
         </form>
       {% endif %}
-      {% if editable %}<p class="muted">Select the fields you checked or corrected and add a review note.</p>
-      <form method="post" action="{% url 'detail' document.pk %}#review-fields" aria-label="Save corrections">
+      {% if editable %}<p class="muted">{% trans 'Select the fields you checked or corrected and add a review note.' %}</p>
+      <form method="post" action="{% url 'detail' document.pk %}#review-fields" aria-label="{% trans 'Save corrections' %}">
         {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">{% endif %}
         {% for field in fields %}
         <div class="field">
           <div class="field-title">
             {% if editable %}<label for="field-{{ field.key }}">{{ field.label }}</label>
-            <label class="confirm"><input type="checkbox" name="confirm_{{ field.key }}"{% if field.selected %} checked{% endif %}> Include {{ field.label }}</label>
+            <label class="confirm"><input type="checkbox" name="confirm_{{ field.key }}"{% if field.selected %} checked{% endif %}> {% trans 'Include' %} {{ field.label }}</label>
             {% else %}<strong>{{ field.label }}</strong>{% endif %}
           </div>
           {% if editable %}<input id="field-{{ field.key }}" name="{{ field.key }}" value="{{ field.value }}" maxlength="200">
           {% else %}<p class="value">{{ field.value|default:"—" }}</p>{% endif %}
           {% for source in field.sources %}
-            <small class="evidence">“{{ source.raw }}” · <a href="#source-page-{{ source.page }}">Page {{ source.page }}<span class="visually-hidden"> source for {{ field.label }}</span></a> · {{ source.method }}{% if source.confidence != None %} · confidence {{ source.confidence }}{% endif %}</small>
-          {% empty %}<small class="muted">No extracted value</small>{% endfor %}
+            <small class="evidence">“{{ source.raw }}” · <a href="#source-page-{{ source.page }}">{% trans 'Page' %} {{ source.page }}<span class="visually-hidden"> {% trans 'source for' %} {{ field.label }}</span></a> · {{ source.method }}{% if source.{% trans 'confidence' %} != None %} · {% trans 'confidence' %} {{ source.{% trans 'confidence' %} }}{% endif %}</small>
+          {% empty %}<small class="muted">{% trans 'No extracted value' %}</small>{% endfor %}
         </div>
         {% endfor %}
         {% if editable %}
-        <label for="reason">Review note</label>
+        <label for="reason">{% trans 'Review note' %}</label>
         <textarea name="reason" id="reason" rows="2" minlength="3" maxlength="400" required>
 {{ draft_reason }}</textarea>
-        <button name="action" value="correct" class="secondary">Save corrections</button>
+        <button name="action" value="correct" class="secondary">{% trans 'Save corrections' %}</button>
       </form>{% endif %}
       {% if can_approve %}
       <form method="post" class="action" aria-label="Approve order">
         {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
-        <button name="action" value="approve">Approve for export</button>
+        <button name="action" value="approve">{% trans 'Approve for export' %}</button>
       </form>
       {% endif %}
       {% if can_assign %}
       <form method="post" class="action" aria-label="Assign independent review">
         {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
-        <label for="reviewer">Reviewer username</label>
+        <label for="reviewer">{% trans 'Reviewer username' %}</label>
         <input id="reviewer" name="reviewer" maxlength="150" required>
-        <p class="muted">The assigned operator can see the source preview and field evidence.</p>
-        <button name="action" value="assign" class="secondary">{% if pending %}Reassign review{% elif returned %}Resubmit for review{% else %}Send for independent review{% endif %}</button>
+        <p class="muted">{% trans 'The assigned operator can see the source preview and field evidence.' %}</p>
+        <button name="action" value="assign" class="secondary">{% if pending %}{% trans 'Reassign review' %}{% elif returned %}{% trans 'Resubmit for review' %}{% else %}{% trans 'Send for independent review' %}{% endif %}</button>
       </form>
       {% endif %}
       {% if can_return %}
       <form method="post" class="action" aria-label="Return order for correction">
         {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
-        <label for="return-reason">Return reason</label>
+        <label for="return-reason">{% trans 'Return reason' %}</label>
         <textarea name="reason" id="return-reason" rows="2" minlength="3" maxlength="400" required></textarea>
-        <button name="action" value="return" class="secondary">Return for correction</button>
+        <button name="action" value="return" class="secondary">{% trans 'Return for correction' %}</button>
       </form>
       {% endif %}
       {% if can_export %}
       <div class="action downloads">
-        <a class="button" href="{% url 'export' document.pk %}?format=csv">Download CSV</a>
-        <a class="button secondary" href="{% url 'export' document.pk %}?format=json">Download JSON</a>
+        <a class="button" href="{% url 'export' document.pk %}?format=csv">{% trans '{% trans 'Download' %} CSV' %}</a>
+        <a class="button secondary" href="{% url 'export' document.pk %}?format=json">{% trans '{% trans 'Download' %} JSON' %}</a>
       </div>
       {% endif %}
     </section>
   </div>
   <section class="card">
-    <h2>Audit history</h2>
+    <h2>{% trans 'Audit history' %}</h2>
     <ol class="audit">{% for item in audit %}
       <li><strong>{{ item.label }}</strong> · {{ item.actor }} · <time datetime="{{ item.at|date:'c' }}">{{ item.at|date:"Y-m-d H:i:s" }} UTC</time>
         {% if item.details.reason %}<p>{{ item.details.reason }}</p>{% endif %}
@@ -104,7 +105,7 @@
         {% if item.details.changes %}<ul>{% for field, change in item.details.changes.items %}
           <li>{{ field }} · {{ change.from|default_if_none:"—" }} → {{ change.to }}</li>
         {% endfor %}</ul>{% endif %}
-        {% if item.details.run_id %}<p class="muted">Extraction run {{ item.details.run_id }} · {{ item.details.status }}{% if item.details.retry %} · retry{% endif %}</p>{% endif %}
+        {% if item.details.run_id %}<p class="muted">{% trans 'Extraction run' %} {{ item.details.run_id }} · {{ item.details.status }}{% if item.details.{% trans 'retry' %} %} · {% trans 'retry' %}{% endif %}</p>{% endif %}
       </li>
     {% endfor %}</ol>
   </section>
