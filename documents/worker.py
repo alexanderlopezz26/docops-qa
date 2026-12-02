@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 from time import monotonic
 
-from .domain import FIELD_BY_LABEL, MAX_PAGES, MAX_POINTS, MAX_TEXT, normalize, parse
+from .domain import (ALLOWED_OCR_LANGUAGES, MAX_PAGES, MAX_POINTS, MAX_TEXT, field_lookup,\n                    normalize_label, normalize_value, parse, schema_fields)
 from .limits import limit_worker
 
 OCR_SECONDS = 8
@@ -21,7 +21,7 @@ class ProcessingError(Exception):
     pass
 
 
-def ocr_lines(page, page_number, folder, deadline, *, recover_orientation):
+def ocr_lines(page, page_number, folder, deadline, *, recover_orientation, schema=None):
     command = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")
     if not command:
         raise ProcessingError("ocr_unavailable")
@@ -38,10 +38,10 @@ def ocr_lines(page, page_number, folder, deadline, *, recover_orientation):
     finally:
         bitmap.close()
     image.save(raster)
-    primary = read_ocr(command, raster, page_number, deadline)
+    primary = read_ocr(command, raster, page_number, deadline, schema=schema)
     if not recover_orientation:
         return primary
-    _, evidence, _ = parse(primary)
+    _, evidence, _ = parse(primary, schema=schema)
     darkest, lightest = image.getextrema()
     # Keep the first reading if it found any field evidence, including invalid values.
     if any(evidence.values()) or darkest == lightest:
@@ -56,17 +56,17 @@ def ocr_lines(page, page_number, folder, deadline, *, recover_orientation):
             break
         image.transpose(operation).save(raster)
         try:
-            rotated = read_ocr(command, raster, page_number, deadline)
+            rotated = read_ocr(command, raster, page_number, deadline, schema=schema)
         except ProcessingError:
             break
-        _, _, issues = parse(rotated)
+        _, _, issues = parse(rotated, schema=schema)
         if not issues:
             # A retry must produce one coherent order within the original OCR budget.
             return [dict(line, rotation_degrees=angle) for line in rotated]
     return primary
 
 
-def read_ocr(command, raster, page_number, deadline):
+def read_ocr(command, raster, page_number, deadline, *, schema=None):
     remaining = deadline - monotonic()
     if remaining <= 0:
         raise ProcessingError("ocr_timeout")
@@ -75,7 +75,7 @@ def read_ocr(command, raster, page_number, deadline):
     try:
         with output.open("wb") as stream:
             subprocess.run(
-                [command, str(raster), "stdout", "-l", "eng", "--psm", "6", "tsv"],
+                [command, str(raster), "stdout", "-l", languages, "--psm", "6", "tsv"],
                 stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.DEVNULL,
                 check=True, timeout=remaining,
             )
@@ -103,19 +103,19 @@ def read_ocr(command, raster, page_number, deadline):
         for words in entries.values()
     ]
     positions = [(key[0], boxes.get(key)) for key in entries]
-    return join_stacked_fields(lines, positions)
+    return join_stacked_fields(lines, positions, schema)
 
 
-def join_stacked_fields(lines, positions):
+def join_stacked_fields(lines, positions, schema=None):
     matches = {}
     fields = set()
     for index, (label_line, value_line) in enumerate(zip(lines, lines[1:])):
         label = label_line["text"].rstrip()
         if not label.endswith(":"):
             continue
-        field = FIELD_BY_LABEL.get(label[:-1].strip().casefold())
+        field = lookup.get(normalize_label(label[:-1]))
         # A free-form supplier or an isolated number is too weak to establish a layout.
-        if field is None or field == "supplier" or normalize(field, value_line["text"]) is None:
+        if (field is None or field == "supplier"\n                or normalize_value(field, value_line["text"], specs[field].get("data_type")) is None):
             continue
         block, label_box = positions[index]
         next_block, value_box = positions[index + 1]
@@ -138,7 +138,7 @@ def join_stacked_fields(lines, positions):
     return [matches.get(index, line) for index, line in enumerate(lines)]
 
 
-def examine(folder, mode, page_number):
+def examine(folder, mode, page_number, schema=None):
     import pypdfium2 as pdfium
     import pypdfium2.raw as raw
 
@@ -150,12 +150,12 @@ def examine(folder, mode, page_number):
     try:
         if raw.FPDF_GetSecurityHandlerRevision(pdf) >= 0:
             return {"error": "encrypted_pdf"}
-        return read_pages(pdf, folder, mode, page_number)
+        return read_pages(pdf, folder, mode, page_number, schema)
     finally:
         pdf.close()
 
 
-def read_pages(pdf, folder, mode, selected):
+def read_pages(pdf, folder, mode, selected, schema=None):
     count = len(pdf)
     if not 1 <= count <= MAX_PAGES:
         return {"error": "page_limit"}
@@ -217,7 +217,7 @@ def main():
         result = {"error": "worker_limits_unavailable"}
     else:
         try:
-            result = examine(folder, sys.argv[2], int(sys.argv[3]))
+            schema_path = folder / "template-schema.json"\n            schema = json.loads(schema_path.read_text(encoding="utf-8")) if schema_path.is_file() else None\n            result = examine(folder, sys.argv[2], int(sys.argv[3]), schema)
         except MemoryError:
             result = {"error": "memory_limit"}
         except Exception:
