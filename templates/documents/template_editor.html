@@ -44,6 +44,7 @@
           </fieldset>
         {% endfor %}
       </div>
+      {% if formset.total_form_count < 15 %}<button class="secondary add-template-fields" type="submit" name="add_fields" value="1">Add three more fields</button>{% endif %}
     </section>
     <div class="template-actions">
       <a class="button secondary" href="{% url 'template-list' %}">Cancel</a>
