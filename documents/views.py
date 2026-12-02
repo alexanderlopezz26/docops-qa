@@ -13,7 +13,7 @@ from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect, render, reverse
 from django.utils import translation
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
@@ -199,7 +199,7 @@ def as_document(document):
         "revision": document.revision, "values": document.values, "issues": document.issues,
         "review_state": document.review_state,
         "reviewer": document.reviewer.get_username() if document.reviewer_id else None,
-        "review_assigned_at": document.review_assigned_at,
+        "review_assigned_at": document.review_assigned_at, "template": document.template_snapshot,
     }
 
 
@@ -209,7 +209,7 @@ def run_data(run):
     return {
         "version": run.version, "method": run.method, "duration_ms": run.duration_ms,
         "error_code": run.error_code, "ocr_error": run.ocr_error, "at": run.created_at,
-        "evidence": run.evidence, "values": run.values, "issues": run.issues,
+        "evidence": run.evidence, "values": run.values, "issues": run.issues,\n        "template": run.template_snapshot,
     }
 
 
@@ -226,9 +226,19 @@ def history(document):
 @require_http_methods(["GET", "POST"])
 def queue(request):
     error = None
+    default_template = ensure_default_template(request.user)
+    available_templates = DocumentTemplate.objects.filter(owner=request.user, is_active=True)
+    selected_template = default_template
     if request.method == "POST":
         try:
-            document, created = services.upload(request.user, request.FILES.get("pdf"))
+            selected_id = request.POST.get("template_id")
+            if selected_id:
+                selected_template = owned_template(request.user, selected_id)
+                if selected_template is None:
+                    raise services.WorkflowError("invalid_template", 404)
+            document, created = services.upload(
+                request.user, request.FILES.get("pdf"), template=selected_template,
+            )
             services.process(document, request.user)
             target = redirect("detail", pk=document.pk)
             if not created:
@@ -257,6 +267,9 @@ def queue(request):
         "queue_counts": counts,
         "queue_options": [(key, label, counts[key]) for key, (label, _) in OWNER_QUEUE_STATES.items()],
         "error": ERROR_TEXT.get(error.code, error.code) if error else "",
+        "templates": available_templates,
+        "selected_template": selected_template,
+        "default_template": default_template,
     }, status=error.status if error else 200)
 
 
@@ -276,13 +289,16 @@ def detail(request, pk):
     document = visible(request, pk)
     error = None
     draft = {}
+    field_definitions = schema_fields(document.template_snapshot or None)
+    field_keys = [item["key"] for item in field_definitions]
+    field_labels = {item["key"]: item.get("label", item["key"]) for item in field_definitions}
     if request.method == "POST":
         revision = request.POST.get("revision", "")
         revision = int(revision) if revision.isascii() and revision.isdigit() and len(revision) < 10 else None
         action = request.POST.get("action")
         try:
             if action == "correct":
-                fields = {field: request.POST[field] for field in FIELDS
+                fields = {field: request.POST[field] for field in field_keys
                           if field in request.POST and request.POST.get(f"confirm_{field}")}
                 services.correct(document, request.user, revision, fields, request.POST.get("reason"))
             elif action == "approve":
@@ -307,11 +323,16 @@ def detail(request, pk):
         else:
             return redirect("detail", pk=pk)
     run = document.runs.first()
-    fields = [{"key": field, "label": label, "value": draft.get(field, document.values.get(field, "")),
-               "selected": bool(draft.get(f"confirm_{field}")),
-               "sources": run.evidence.get(field, []) if run else []}
-              for field, label in LABELS.items()]
-    issues = [dict(entry, label=LABELS.get(entry["field"], "Document"),
+    fields = [{
+        "key": item["key"],
+        "label": item.get("label", item["key"]),
+        "value": draft.get(item["key"], document.values.get(item["key"], "")),
+        "selected": bool(draft.get(f"confirm_{item['key']}")),
+        "sources": run.evidence.get(item["key"], []) if run else [],
+        "data_type": item.get("data_type", "text"),
+        "required": item.get("required", True),
+    } for item in field_definitions]
+    issues = [dict(entry, label=field_labels.get(entry["field"], "Document"),
                    message=ISSUE_TEXT.get(entry["code"], entry["code"]))
               for entry in document.issues]
     audit = [dict(item, label=item["action"].replace("_", " ").capitalize())
@@ -380,10 +401,19 @@ def approved_records(actor):
 
 
 def csv_download(records, filename):
+    records = list(records)
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
-    writer.writerow(FIELDS)
-    writer.writerows([csv_cell(record.values[field]) for field in FIELDS] for record in records)
+    fields = []
+    for record in records:
+        snapshot = getattr(record, "template_snapshot", None) or {}
+        for item in schema_fields(snapshot):
+            key = item["key"]
+            if key not in fields:
+                fields.append(key)
+    writer.writerow(fields or list(FIELDS))
+    writer.writerows([csv_cell(record.values.get(field, "")) for field in (fields or list(FIELDS))]
+                     for record in records)
     response = HttpResponse(stream.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     return response
@@ -495,7 +525,7 @@ def listing(request, *, scope="owned"):
 def api_documents(request):
     if request.method == "GET":
         return listing(request)
-    document, created = services.upload(request.user, request.FILES.get("pdf"))
+    template = owned_template(request.user, request.POST.get("template_id")) if request.POST.get("template_id") else ensure_default_template(request.user)\n    if template is None:\n        raise services.WorkflowError("invalid_template", 404)\n    document, created = services.upload(request.user, request.FILES.get("pdf"), template=template)
     document = services.process(document, request.user)
     return JsonResponse(dict(as_document(document), duplicate=not created),
                         status=201 if created else 200)
