@@ -50,7 +50,6 @@ DEFAULT_TEMPLATE_FIELDS = [
 def normalize_label(value):
     value = unicodedata.normalize("NFKD", str(value).casefold())
     value = "".join(character for character in value if not unicodedata.combining(character))
-    value = re.sub(r"(?i)\b(?:MXN|USD|EUR)\b", "", value)
     return " ".join(value.split()).strip()
 
 
@@ -77,7 +76,7 @@ def field_lookup(schema=None):
 
 def parse_amount(value):
     value = value.strip().replace("\u00a0", "").replace(" ", "")
-    value = re.sub(r"(?i)\\b(?:MXN|USD|EUR)\\b", "", value)
+    value = re.sub(r"(?i)(MXN|USD|EUR)", "", value)
     value = value.replace("$", "").replace("€", "").replace("£", "")
     value = value.strip()
     if not re.fullmatch(r"[0-9][0-9.,]{0,18}", value):
