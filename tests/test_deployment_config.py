@@ -1,4 +1,5 @@
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -139,7 +140,7 @@ def test_deploy_check_is_quiet_for_local_mode():
 def test_runtime_database_role_audit_reports_restricted_permissions(monkeypatch, capsys):
     from documents.management.commands import check_runtime_db_role
 
-    cursor = pytest.importorskip("unittest.mock").MagicMock()
+    cursor = MagicMock()
     cursor.fetchone.return_value = (False,) * 15
     context = pytest.importorskip("unittest.mock").MagicMock()
     context.__enter__.return_value = cursor
