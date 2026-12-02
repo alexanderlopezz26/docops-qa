@@ -106,5 +106,6 @@ TemplateFieldFormSet = inlineformset_factory(
     extra=3,
     can_delete=True,
     max_num=15,
+    absolute_max=15,
     validate_max=True,
 )
