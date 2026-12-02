@@ -216,6 +216,14 @@ def documents_page(request, *, scope="owned"):
     return Paginator(documents, 25).get_page(request.GET.get("page"))
 
 
+def summary_fields_for(snapshot, values, *, limit=2):
+    definitions = schema_fields(snapshot if isinstance(snapshot, dict) and snapshot.get("fields") else None)
+    return [
+        {"label": item.get("label", item.get("key", "")), "value": values.get(item.get("key"))}
+        for item in definitions
+        if isinstance(item, dict) and item.get("key") and values.get(item.get("key")) not in (None, "")
+    ][:limit]
+
 def as_document(document):
     return {
         "id": str(document.pk), "source_name": document.source_name, "status": document.status,
@@ -286,13 +294,8 @@ def queue(request):
     page = Paginator(documents, 25).get_page(request.GET.get("page"))
     for document in page.object_list:
         snapshot = document.template_snapshot if isinstance(document.template_snapshot, dict) else {}
-        definitions = snapshot.get("fields") if isinstance(snapshot.get("fields"), list) else schema_fields(None)
         document.template_name = snapshot.get("name") or _("Standard purchase order")
-        document.summary_fields = [
-            {"label": item.get("label", item.get("key", "")), "value": document.values.get(item.get("key"))}
-            for item in definitions
-            if isinstance(item, dict) and item.get("key") and document.values.get(item.get("key")) is not None
-        ][:2]
+        document.summary_fields = summary_fields_for(snapshot, document.values)
     return render(request, "documents/queue.html", {
         "documents": page,
         "query": query,
@@ -486,6 +489,10 @@ def export_orders(request):
             Q(values_search_text__icontains=query) | Q(document__source_name__icontains=query)
         )
     page = Paginator(results, EXPORT_PAGE_SIZE).get_page(request.GET.get("page"))
+    for record in page.object_list:
+        snapshot = record.template_snapshot or getattr(record.document, "template_snapshot", {}) or {}
+        record.template_name = snapshot.get("name") or _("Standard purchase order")
+        record.summary_fields = summary_fields_for(snapshot, record.values)
     return render(request, "documents/export_orders.html", {
         "documents": page,
         "query": query,
