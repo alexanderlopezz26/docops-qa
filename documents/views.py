@@ -14,14 +14,17 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import translation
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import services
-from .domain import FIELDS, LABELS
+from .domain import DEFAULT_TEMPLATE_FIELDS, FIELDS, LABELS, schema_fields
 from .extraction import run_worker
-from .models import ApprovedRecord, Document
+from .models import ApprovedRecord, Document, DocumentTemplate, UserPreference
 from .reviewers import is_reviewer
+from .template_services import ensure_default_template, owned_template, template_field_labels
 
 Status = Document.Status
 ReviewState = Document.ReviewState
@@ -56,9 +59,11 @@ ISSUE_TEXT = {
     "worker_failed": "PDF processing stopped early",
     "worker_limits_unavailable": "Worker resource limits could not be applied",
     "memory_limit": "PDF processing exceeded its memory limit",
-    "ocr_unavailable": "English OCR is unavailable",
-    "ocr_timeout": "English OCR timed out",
-    "ocr_failed": "English OCR reported an error",
+    "ocr_unavailable": "OCR engine is unavailable",
+    "ocr_timeout": "OCR exceeded its time limit",
+    "ocr_failed": "OCR reported an error",
+    "ocr_language_unsupported": "The selected OCR languages are not supported.",
+    "ocr_language_missing": "Install the language data selected in this template.",
 }
 ERROR_TEXT = {
     "pdf_extension_required": "Choose a file with the .pdf extension.",
@@ -77,6 +82,7 @@ ERROR_TEXT = {
     "review_is_pending": "The assigned reviewer must return the order before you can edit it.",
     "independent_review_required": "The assigned reviewer must approve this order.",
     "not_found": "This review action is unavailable.",
+    "invalid_template": "Choose an active template that belongs to your account.",
 }
 
 logger = logging.getLogger(__name__)
@@ -86,7 +92,16 @@ logger = logging.getLogger(__name__)
 def sign_in(request):
     if not get_user_model().objects.exists():
         return redirect("register")
-    return LoginView.as_view(template_name="registration/login.html")(request)
+    response = LoginView.as_view(template_name="registration/login.html")(request)
+    if request.user.is_authenticated:
+        preference, _ = UserPreference.objects.get_or_create(
+            user=request.user,
+            defaults={"language": request.session.get("docops_language", "en")},
+        )
+        request.session["docops_language"] = preference.language
+        translation.activate(preference.language)
+        request.LANGUAGE_CODE = preference.language
+    return response
 
 
 @never_cache
@@ -108,6 +123,8 @@ def register(request):
         try:
             with transaction.atomic():
                 user = form.save()
+                language = request.session.get("docops_language", "en")
+                UserPreference.objects.get_or_create(user=user, defaults={"language": language})
                 if request.POST.get("load_demo") == "1":
                     from .demo import seed_demo
 
@@ -120,9 +137,30 @@ def register(request):
             )
         else:
             auth_login(request, user)
+            request.session["docops_language"] = language
+            translation.activate(language)
+            request.LANGUAGE_CODE = language
             return redirect("queue")
 
     return render(request, "registration/register.html", {"form": form})
+
+
+@never_cache
+@login_required
+@require_POST
+def set_language(request):
+    language = request.POST.get("language", "")
+    if language not in {"en", "es"}:
+        return HttpResponse("Unsupported language.", status=400)
+    UserPreference.objects.update_or_create(user=request.user, defaults={"language": language})
+    request.session["docops_language"] = language
+    request.session.modified = True
+    translation.activate(language)
+    request.LANGUAGE_CODE = language
+    target = request.POST.get("next") or request.META.get("HTTP_REFERER", "")
+    if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        target = reverse("queue")
+    return redirect(target)
 
 
 def owned(request, pk):
