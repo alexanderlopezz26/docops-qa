@@ -46,7 +46,7 @@
       {% if query or queue_status != "all" %}<a href="{% url 'queue' %}">{% trans 'Clear filters' %}</a>{% endif %}
     </form>
     {% if documents.object_list %}
-      <p class="muted">{{ documents.paginator.count }} {% trans 'matching order' %}{{ documents.paginator.count|pluralize }}</p>
+      <p class="muted">{% blocktrans count total=documents.paginator.count %}{{ total }} matching order{% plural %}{{ total }} matching orders{% endblocktrans %}</p>
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">{% trans 'File' %}</th><th scope="col">{% trans 'Status' %}</th><th scope="col">{% trans 'Uploaded (UTC)' %}</th></tr></thead>
         <tbody>{% for doc in documents %}<tr>
