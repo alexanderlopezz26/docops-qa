@@ -29,33 +29,23 @@ def template_editor(request, pk=None):
         template = get_object_or_404(DocumentTemplate, pk=pk, owner=request.user)
         initial = None
 
-    form = DocumentTemplateForm(request.POST or None, instance=template)
-    formset = TemplateFieldFormSet(
-        request.POST or None,
-        instance=template,
-        prefix="fields",
-        initial=initial,
-    )
-
-    if request.method == "POST" and "add_fields" in request.POST:
-        data = request.POST.copy()
+    data = request.POST.copy() if request.method == "POST" else None
+    if data is not None and "add_fields" in data:
         try:
             current_total = int(data.get("fields-TOTAL_FORMS", "0"))
-        except ValueError:
+        except (TypeError, ValueError):
             current_total = 0
-        data["fields-TOTAL_FORMS"] = str(min(current_total + 3, 15))
-        form = DocumentTemplateForm(data, instance=template)
-        formset = TemplateFieldFormSet(data, instance=template, prefix="fields", initial=initial)
+        data["fields-TOTAL_FORMS"] = str(min(max(current_total, 0) + 3, 15))
 
-    if request.method == "POST" and form.is_valid() and formset.is_valid():
+    form = DocumentTemplateForm(data, instance=template)
+    formset = TemplateFieldFormSet(data, instance=template, prefix="fields", initial=initial)
+
+    if request.method == "POST" and "add_fields" not in request.POST and form.is_valid() and formset.is_valid():
         try:
             with transaction.atomic():
                 template = form.save(commit=False)
                 template.owner = request.user
-                if not template.pk:
-                    template.revision = 1
-                else:
-                    template.revision += 1
+                template.revision = 1 if not template.pk else template.revision + 1
                 if form.cleaned_data["is_default"]:
                     other_templates = DocumentTemplate.objects.filter(owner=request.user)
                     if template.pk:
