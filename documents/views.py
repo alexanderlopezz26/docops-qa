@@ -147,20 +147,20 @@ def register(request):
 
 
 @never_cache
-@login_required
 @require_POST
 def set_language(request):
     language = request.POST.get("language", "")
     if language not in {"en", "es"}:
         return HttpResponse(_("Unsupported language."), status=400)
-    UserPreference.objects.update_or_create(user=request.user, defaults={"language": language})
+    if request.user.is_authenticated:
+        UserPreference.objects.update_or_create(user=request.user, defaults={"language": language})
     request.session["docops_language"] = language
     request.session.modified = True
     translation.activate(language)
     request.LANGUAGE_CODE = language
     target = request.POST.get("next") or request.META.get("HTTP_REFERER", "")
     if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-        target = reverse("queue")
+        target = reverse("queue") if request.user.is_authenticated else reverse("login")
     return redirect(target)
 
 
