@@ -19,7 +19,7 @@ class DocumentTemplate(models.Model):
     class OCRLanguages(models.TextChoices):
         ENGLISH = "eng", _("English")
         SPANISH = "spa", _("Español")
-        BILINGUAL = "spa+eng", "Español e inglés"
+        BILINGUAL = "spa+eng", _("Spanish and English")
 
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="document_templates")
     name = models.CharField(max_length=100)
