@@ -73,3 +73,21 @@ def test_registration_rejects_weak_passwords_without_creating_user(client):
 
     assert response.status_code == 200
     assert not get_user_model().objects.filter(username="weak-password-user").exists()
+
+
+
+@pytest.mark.django_db
+def test_server_mode_disables_public_registration_and_empty_install_setup(client, django_user_model):
+    from django.test import override_settings
+
+    with override_settings(DOCOPS_DEPLOYMENT_MODE="server"):
+        login_response = client.get(reverse("login"))
+        registration_response = client.post(reverse("register"), {
+            "username": "uninvited",
+            "password1": PASSWORD,
+            "password2": PASSWORD,
+        })
+
+    assert login_response.status_code == 503
+    assert registration_response.status_code == 403
+    assert not django_user_model.objects.filter(username="uninvited").exists()
