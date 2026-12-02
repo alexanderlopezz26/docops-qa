@@ -69,7 +69,10 @@ def owned_template(owner, template_id):
     from .models import DocumentTemplate
 
     if template_id:
-        return DocumentTemplate.objects.filter(owner=owner, pk=template_id, is_active=True).first()
+        try:
+            return DocumentTemplate.objects.filter(owner=owner, pk=template_id, is_active=True).first()
+        except (TypeError, ValueError):
+            return None
     return ensure_default_template(owner)
 
 
