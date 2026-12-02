@@ -136,7 +136,7 @@ def join_stacked_fields(lines, positions, schema=None):
         field = lookup.get(normalize_label(label[:-1]))
         # A free-form supplier or an isolated number is too weak to establish a layout.
         if (field is None or field == "supplier"
-                or normalize_value(field, value_line["text"], specs[field].get("data_type")) is None):
+                or normalize_value(\n                    field, value_line["text"], specs[field].get("data_type"),\n                    date_order=(schema.get("date_order", "dmy") if isinstance(schema, dict) else "dmy"),\n                ) is None):
             continue
         block, label_box = positions[index]
         next_block, value_box = positions[index + 1]
