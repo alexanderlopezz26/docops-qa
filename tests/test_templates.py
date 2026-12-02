@@ -94,7 +94,7 @@ def test_new_template_editor_preloads_bilingual_default_fields(client, django_us
         assert f'id="id_fields-{index}-key"'.encode() in response.content
     assert b"Supplier" in response.content
     assert b"Proveedor" in response.content
-    assert b"RazÃ³n social" in response.content
+    assert b"Raz\xc3\xb3n social" in response.content
     assert b"Day / month / year" in response.content
     assert b"Detect when unambiguous" in response.content
 
