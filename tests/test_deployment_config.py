@@ -116,6 +116,13 @@ def test_deploy_check_rejects_insecure_shared_server_settings():
         CSRF_TRUSTED_ORIGINS=["http://docops.example.test"],
         SESSION_COOKIE_SECURE=False,
         CSRF_COOKIE_SECURE=False,
+        SESSION_COOKIE_HTTPONLY=False,
+        CSRF_COOKIE_HTTPONLY=False,
+        SESSION_COOKIE_SAMESITE="None",
+        CSRF_COOKIE_SAMESITE="None",
+        SECURE_CONTENT_TYPE_NOSNIFF=False,
+        X_FRAME_OPTIONS="SAMEORIGIN",
+        SECURE_REFERRER_POLICY="unsafe-url",
         SECURE_SSL_REDIRECT=False,
         SECURE_HSTS_SECONDS=0,
         SECURE_PROXY_SSL_HEADER=None,
@@ -127,7 +134,7 @@ def test_deploy_check_rejects_insecure_shared_server_settings():
     assert {error.id for error in errors} == {
         "docops.E001", "docops.E002", "docops.E003", "docops.E004",
         "docops.E005", "docops.E006", "docops.E007", "docops.E008", "docops.E009",
-        "docops.E010",
+        "docops.E010", "docops.E011", "docops.E012", "docops.E013", "docops.E014",
     }
 
 
