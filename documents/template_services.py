@@ -21,7 +21,6 @@ def template_snapshot(template):
         "version": template.revision,
         "ocr_languages": template.ocr_languages,
         "date_order": template.date_order,
-        "date_order": template.date_order,
         "fields": fields,
     }
 
