@@ -16,6 +16,7 @@
       <div class="account">
         {% if user.is_authenticated %}
           <a class="nav-link" href="{% url 'template-list' %}">{% trans "Templates" %}</a>
+          <a class="nav-link" href="{% url 'database-settings' %}">{% trans "Database" %}</a>
           <a class="nav-link" href="{% url 'assigned-reviews' %}">{% trans "Assigned reviews" %}</a>
           <span>{{ user.get_username }}</span>
           <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet">{% trans "Sign out" %}</button></form>
