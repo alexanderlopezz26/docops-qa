@@ -1,0 +1,68 @@
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
+
+from .domain import DEFAULT_TEMPLATE_FIELDS
+from .models import DocumentTemplate
+from .template_forms import DocumentTemplateForm, TemplateFieldFormSet
+
+
+@login_required
+@never_cache
+@require_GET
+def template_list(request):
+    templates = DocumentTemplate.objects.filter(owner=request.user)
+    return render(request, "documents/template_list.html", {"templates": templates})
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def template_editor(request, pk=None):
+    if pk is None:
+        template = DocumentTemplate(owner=request.user)
+        initial = DEFAULT_TEMPLATE_FIELDS
+    else:
+        template = get_object_or_404(DocumentTemplate, pk=pk, owner=request.user)
+        initial = None
+
+    form = DocumentTemplateForm(request.POST or None, instance=template)
+    formset = TemplateFieldFormSet(
+        request.POST or None,
+        instance=template,
+        prefix="fields",
+        initial=initial,
+    )
+
+    if request.method == "POST" and form.is_valid() and formset.is_valid():
+        try:
+            with transaction.atomic():
+                template = form.save(commit=False)
+                template.owner = request.user
+                if not template.pk:
+                    template.revision = 1
+                else:
+                    template.revision += 1
+                if form.cleaned_data["is_default"]:
+                    DocumentTemplate.objects.filter(owner=request.user).exclude(pk=template.pk).update(
+                        is_default=False,
+                    )
+                template.save()
+                formset.instance = template
+                formset.save()
+                if not template.is_active and template.is_default:
+                    template.is_default = False
+                    template.save(update_fields=["is_default", "updated_at"])
+        except Exception:
+            form.add_error(None, "The template could not be saved. Check its name and field labels, then try again.")
+        else:
+            return redirect("template-list")
+
+    return render(request, "documents/template_editor.html", {
+        "form": form,
+        "formset": formset,
+        "template": template,
+        "is_new": pk is None,
+    })
