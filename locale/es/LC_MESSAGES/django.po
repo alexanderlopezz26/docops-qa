@@ -679,3 +679,12 @@ msgstr "Este servidor DocOps no permite el registro público. Solicita al admini
 
 msgid "Return to sign in"
 msgstr "Volver a iniciar sesión"
+
+msgid "Managed by server administrator"
+msgstr "Administrada por el administrador del servidor"
+
+msgid "Private server connection"
+msgstr "Conexión privada del servidor"
+
+msgid "Hidden"
+msgstr "Oculto"
