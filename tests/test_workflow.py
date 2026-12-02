@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import io
 import os
 import random
@@ -142,7 +143,7 @@ def test_upgrade_flags_open_stacked_orders_without_changing_approved_history(cli
             document = OldDocument.objects.create(
                 owner=owner,
                 source_name=name + ".pdf",
-                checksum=__import__("hashlib").sha256(document_content).hexdigest(),
+                checksum=hashlib.sha256(document_content).hexdigest(),
                 status=status,
                 values=values,
                 revision=3,
