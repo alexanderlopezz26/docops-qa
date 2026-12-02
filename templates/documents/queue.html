@@ -7,6 +7,18 @@
     {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
     <form method="post" action="{% url 'queue' %}" enctype="multipart/form-data" class="upload">
       {% csrf_token %}
+      <div class="template-choice">
+        <label for="template-id">Document template</label>
+        <select name="template_id" id="template-id" required>
+          {% for item in templates %}
+            <option value="{{ item.pk }}"{% if selected_template.pk == item.pk %} selected{% endif %}>
+              {{ item.name }}{% if item.is_default %} · Default{% endif %}
+            </option>
+          {% endfor %}
+        </select>
+        <small>Each template controls OCR languages, field labels and validation.</small>
+        <a href="{% url 'template-list' %}">Manage templates</a>
+      </div>
       <div><label for="pdf">PDF file</label><input type="file" name="pdf" id="pdf" accept=".pdf,application/pdf" required aria-describedby="upload-limit"><small id="upload-limit">Up to 8 MiB and 8 pages.</small></div>
       <button>Upload and extract</button>
     </form>
