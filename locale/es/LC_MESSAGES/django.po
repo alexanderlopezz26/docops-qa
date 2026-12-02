@@ -1,0 +1,632 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: es\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "A processing retry is unavailable for this revision."
+msgstr "No se puede reintentar el procesamiento de esta versión."
+
+msgid "Access your purchase orders and review history."
+msgstr "Accede a tus órdenes de compra y al historial de revisión."
+
+msgid "Action"
+msgstr "Acción"
+
+msgid "Active"
+msgstr "Activa"
+
+msgid "Active and available for uploads"
+msgstr "Activa y disponible para nuevas cargas"
+
+msgid "Add at least one field to the template."
+msgstr "Añade al menos un campo a la plantilla."
+
+msgid "Add three fictional purchase orders to your own queue: one ready to approve and two that need attention. No real documents are used."
+msgstr "Añade tres órdenes de compra ficticias a tu bandeja: una lista para aprobar y dos que requieren atención. No se utilizan documentos reales."
+
+msgid "Add three more fields"
+msgstr "Añadir tres campos más"
+
+msgid "All statuses"
+msgstr "Todos los estados"
+
+msgid "Already have an account?"
+msgstr "¿Ya tienes una cuenta?"
+
+msgid "Amount"
+msgstr "Importe"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Apply filters"
+msgstr "Aplicar filtros"
+
+msgid "Approve for export"
+msgstr "Aprobar para exportar"
+
+msgid "Approve order"
+msgstr "Aprobar orden"
+
+msgid "Approved"
+msgstr "Aprobada"
+
+msgid "Approved (UTC)"
+msgstr "Aprobado (UTC)"
+
+msgid "Approved orders will appear here."
+msgstr "Las órdenes aprobadas aparecerán aquí."
+
+msgid "Assign independent review"
+msgstr "Asignar revisión independiente"
+
+msgid "Assigned (UTC)"
+msgstr "Asignado (UTC)"
+
+msgid "Assigned reviews"
+msgstr "Revisiones asignadas"
+
+msgid "Assigned to"
+msgstr "Asignada a"
+
+msgid "At least one selection is unavailable. Select approved orders from this page."
+msgstr "Al menos una selección no está disponible. Selecciona órdenes aprobadas de esta página."
+
+msgid "Audit history"
+msgstr "Historial de auditoría"
+
+msgid "Awaiting extraction"
+msgstr "Pendiente de extracción"
+
+msgid "Awaiting independent review"
+msgstr "Pendiente de revisión independiente"
+
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "Check connection again"
+msgstr "Volver a comprobar la conexión"
+
+msgid "Check the format of the selected values."
+msgstr "Comprueba el formato de los valores seleccionados."
+
+msgid "Check the private PostgreSQL connection used to store your templates, documents and review history."
+msgstr "Comprueba la conexión privada de PostgreSQL que almacena tus plantillas, documentos e historial de revisión."
+
+msgid "Choose a PDF between 1 byte and 8 MiB."
+msgstr "Elige un PDF de entre 1 byte y 8 MiB."
+
+msgid "Choose a PDF upload."
+msgstr "Selecciona un archivo PDF."
+
+msgid "Choose a file with the .pdf extension."
+msgstr "Elige un archivo con extensión .pdf."
+
+msgid "Choose an active template that belongs to your account."
+msgstr "Elige una plantilla activa que pertenezca a tu cuenta."
+
+msgid "Choose the languages actually present in scanned documents."
+msgstr "Elige los idiomas que aparecen realmente en los documentos escaneados."
+
+msgid "Clear filters"
+msgstr "Borrar filtros"
+
+msgid "Clear search"
+msgstr "Borrar búsqueda"
+
+msgid "Configure"
+msgstr "Configurar"
+
+msgid "Configure template"
+msgstr "Configurar plantilla"
+
+msgid "Configure the languages, labels and fields used to read your documents."
+msgstr "Configura los idiomas, las etiquetas y los campos que se utilizan para leer tus documentos."
+
+msgid "Conflicting values were found"
+msgstr "Se encontraron valores contradictorios"
+
+msgid "Connected"
+msgstr "Conectada"
+
+msgid "Connection status"
+msgstr "Estado de conexión"
+
+msgid "Controls normalization and validation, not the OCR language."
+msgstr "Controla la normalización y validación, no el idioma del OCR."
+
+msgid "Create a document template"
+msgstr "Crear una plantilla de documento"
+
+msgid "Create a local account"
+msgstr "Crear una cuenta local"
+
+msgid "Create a local operator account to manage your own purchase orders."
+msgstr "Crea una cuenta de operador local para administrar tus propias órdenes de compra."
+
+msgid "Create account"
+msgstr "Crear cuenta"
+
+msgid "Create template"
+msgstr "Crear plantilla"
+
+msgid "Create your account"
+msgstr "Crea tu cuenta"
+
+msgid "Currency"
+msgstr "Moneda"
+
+msgid "Data type"
+msgstr "Tipo de dato"
+
+msgid "Database"
+msgstr "Base de datos"
+
+msgid "Database connection"
+msgstr "Conexión a la base de datos"
+
+msgid "Database engine"
+msgstr "Motor de base de datos"
+
+msgid "Database name"
+msgstr "Nombre de la base de datos"
+
+msgid "Date"
+msgstr "Fecha"
+
+msgid "Default"
+msgstr "Predeterminada"
+
+msgid "Define what the extractor should look for. Labels and aliases may be in Spanish, English or both."
+msgstr "Define qué debe buscar el extractor. Las etiquetas y los alias pueden estar en español, inglés o ambos idiomas."
+
+msgid "Description"
+msgstr "Descripción"
+
+msgid "Display label"
+msgstr "Etiqueta visible"
+
+msgid "DocOps could not verify the database connection. Check the local PostgreSQL service and your private runtime configuration, then retry."
+msgstr "DocOps no pudo verificar la conexión. Comprueba el servicio PostgreSQL local y la configuración privada del entorno, y vuelve a intentarlo."
+
+msgid "Document"
+msgstr "Documento"
+
+msgid "Document template"
+msgstr "Plantilla del documento"
+
+msgid "Document templates"
+msgstr "Plantillas de documentos"
+
+msgid "Download"
+msgstr "Descargar"
+
+msgid "Download CSV"
+msgstr "Descargar CSV"
+
+msgid "Download JSON"
+msgstr "Descargar JSON"
+
+msgid "Each configured field needs both a stable key and a display label."
+msgstr "Cada campo configurado necesita una clave estable y una etiqueta visible."
+
+msgid "Each field key must be unique within this template."
+msgstr "Cada clave de campo debe ser única dentro de esta plantilla."
+
+msgid "Each template controls OCR languages, field labels and validation."
+msgstr "Cada plantilla define los idiomas del OCR, las etiquetas de los campos y sus validaciones."
+
+msgid "Encrypted PDF"
+msgstr "PDF cifrado"
+
+msgid "Enter a name for this template."
+msgstr "Escribe un nombre para esta plantilla."
+
+msgid "Enter a review note between 3 and 400 characters."
+msgstr "Escribe una nota de revisión de entre 3 y 400 caracteres."
+
+msgid "Enter the username of another active operator with the reviewer role."
+msgstr "Introduce el usuario de otro operador activo con permisos de revisor."
+
+msgid "Export approved orders"
+msgstr "Exportar órdenes aprobadas"
+
+msgid "Export order"
+msgstr "Orden de exportación"
+
+msgid "Extracted text exceeds the supported limit"
+msgstr "El texto extraído supera el límite admitido"
+
+msgid "Extraction run"
+msgstr "Ejecución de extracción"
+
+msgid "Field"
+msgstr "Campo"
+
+msgid "Field labels cannot be blank."
+msgstr "Las etiquetas de los campos no pueden estar vacías."
+
+msgid "Fields"
+msgstr "Campos"
+
+msgid "Fields to extract"
+msgstr "Campos que se extraerán"
+
+msgid "File"
+msgstr "Archivo"
+
+msgid "For safety, database passwords and secret keys are not displayed or editable in the browser. DocOps uses its own local PostgreSQL instance and credentials stored outside the repository."
+msgstr "Por seguridad, las contraseñas de base de datos y las claves secretas no se muestran ni se pueden editar en el navegador. DocOps utiliza su propia instancia local de PostgreSQL y credenciales almacenadas fuera del repositorio."
+
+msgid "Host"
+msgstr "Host"
+
+msgid "Identifier"
+msgstr "Identificador"
+
+msgid "Inactive"
+msgstr "Inactiva"
+
+msgid "Include"
+msgstr "Incluir"
+
+msgid "Independently approved"
+msgstr "Aprobada de forma independiente"
+
+msgid "Install the language data selected in this template."
+msgstr "Instala los datos de idioma seleccionados en esta plantilla."
+
+msgid "Interface language"
+msgstr "Idioma de la interfaz"
+
+msgid "Load synthetic demo orders"
+msgstr "Cargar órdenes de demostración sintéticas"
+
+msgid "Main navigation"
+msgstr "Navegación principal"
+
+msgid "Manage templates"
+msgstr "Administrar plantillas"
+
+msgid "Needs review"
+msgstr "Requiere revisión"
+
+msgid "New to DocOps QA?"
+msgstr "¿Primera vez en DocOps QA?"
+
+msgid "No approved orders match your search."
+msgstr "Ninguna orden aprobada coincide con la búsqueda."
+
+msgid "No documents match your filters."
+msgstr "Ningún documento coincide con los filtros."
+
+msgid "No extracted value"
+msgstr "No se extrajo ningún valor"
+
+msgid "No templates yet. Create one to define the fields and languages for your documents."
+msgstr "Todavía no hay plantillas. Crea una para definir los campos y los idiomas de tus documentos."
+
+msgid "Number"
+msgstr "Número"
+
+msgid "OCR engine is unavailable"
+msgstr "El motor de OCR no está disponible"
+
+msgid "OCR exceeded its time limit"
+msgstr "El OCR superó el tiempo límite"
+
+msgid "OCR languages"
+msgstr "Idiomas del OCR"
+
+msgid "OCR linked separate lines. Check the source and save the confirmed field"
+msgstr "El OCR relacionó líneas separadas. Verifica el documento y guarda el campo confirmado"
+
+msgid "OCR reported an error"
+msgstr "El OCR informó un error"
+
+msgid "Order"
+msgstr "Orden"
+
+msgid "Order number"
+msgstr "Número de orden"
+
+msgid "Order number, supplier or filename"
+msgstr "Número de orden, proveedor o nombre del archivo"
+
+msgid "Other labels the document may use"
+msgstr "Otras etiquetas que puede utilizar el documento"
+
+msgid "PDF could not be opened"
+msgstr "No se pudo abrir el PDF"
+
+msgid "PDF file"
+msgstr "Archivo PDF"
+
+msgid "PDF must have between 1 and 8 pages"
+msgstr "El PDF debe tener entre 1 y 8 páginas"
+
+msgid "PDF page dimensions exceed the supported limit"
+msgstr "Las dimensiones de la página superan el límite admitido"
+
+msgid "PDF processing exceeded its memory limit"
+msgstr "El procesamiento del PDF superó el límite de memoria"
+
+msgid "PDF processing exceeded its time limit"
+msgstr "El procesamiento del PDF superó el tiempo límite"
+
+msgid "PDF processing stopped early"
+msgstr "El procesamiento del PDF se interrumpió"
+
+msgid "Page"
+msgstr "Página"
+
+msgid "Page preview is unavailable."
+msgstr "La vista previa de la página no está disponible."
+
+msgid "Personal"
+msgstr "Personal"
+
+msgid "Port"
+msgstr "Puerto"
+
+msgid "Prepared by"
+msgstr "Preparada por"
+
+msgid "Preview temporarily unavailable. Reload to retry."
+msgstr "La vista previa no está disponible temporalmente. Recarga para volver a intentarlo."
+
+msgid "Previously processed documents keep the template snapshot used at the time of extraction. Editing a template only affects future uploads."
+msgstr "Los documentos procesados conservan una copia de la plantilla utilizada en su extracción. Los cambios en una plantilla solo afectan a las cargas futuras."
+
+msgid "Process PDF"
+msgstr "Procesar PDF"
+
+msgid "Processing failed"
+msgstr "Error de procesamiento"
+
+msgid "Purchase orders"
+msgstr "Órdenes de compra"
+
+msgid "Ready for approval"
+msgstr "Lista para aprobar"
+
+msgid "Reassign review"
+msgstr "Reasignar revisión"
+
+msgid "Remove this field"
+msgstr "Eliminar este campo"
+
+msgid "Required field"
+msgstr "Campo obligatorio"
+
+msgid "Required value is missing"
+msgstr "Falta un valor obligatorio"
+
+msgid "Resolve the listed issues before approving."
+msgstr "Resuelve los problemas indicados antes de aprobar."
+
+msgid "Resubmit for review"
+msgstr "Volver a enviar a revisión"
+
+msgid "Retry extraction"
+msgstr "Reintentar extracción"
+
+msgid "Return for correction"
+msgstr "Devolver para corregir"
+
+msgid "Return order for correction"
+msgstr "Devolver orden para corrección"
+
+msgid "Return reason"
+msgstr "Motivo de devolución"
+
+msgid "Returned by"
+msgstr "Devuelta por"
+
+msgid "Returned for correction"
+msgstr "Devuelta para corregir"
+
+msgid "Review fields"
+msgstr "Revisar campos"
+
+msgid "Review note"
+msgstr "Nota de revisión"
+
+msgid "Reviewer username"
+msgstr "Usuario del revisor"
+
+msgid "Save corrections"
+msgstr "Guardar correcciones"
+
+msgid "Save template"
+msgstr "Guardar plantilla"
+
+msgid "Search"
+msgstr "Buscar"
+
+msgid "Search by order number, supplier or filename"
+msgstr "Buscar por número de orden, proveedor o nombre del archivo"
+
+msgid "Select"
+msgstr "Seleccionar"
+
+msgid "Select 1 to 20 distinct orders from this page."
+msgstr "Selecciona entre 1 y 20 órdenes distintas de esta página."
+
+msgid "Select at least one field to save."
+msgstr "Selecciona al menos un campo para guardar."
+
+msgid "Select orders on this page to download one CSV."
+msgstr "Selecciona las órdenes de esta página para descargarlas en un solo CSV."
+
+msgid "Select the fields you checked or corrected and add a review note."
+msgstr "Selecciona los campos que verificaste o corregiste y añade una nota de revisión."
+
+msgid "Send for independent review"
+msgstr "Enviar a revisión independiente"
+
+msgid "Separate alternate labels with commas or put one on each line."
+msgstr "Separa las etiquetas alternativas con comas o escribe una en cada línea."
+
+msgid "Sign in"
+msgstr "Iniciar sesión"
+
+msgid "Sign out"
+msgstr "Cerrar sesión"
+
+msgid "Skip to content"
+msgstr "Saltar al contenido"
+
+msgid "Someone saved a newer revision. Review the latest values before saving."
+msgstr "Alguien guardó una versión más reciente. Revisa los valores actuales antes de guardar."
+
+msgid "Source PDF"
+msgstr "PDF original"
+
+msgid "Spanish and English"
+msgstr "Español e inglés"
+
+msgid "Stable key"
+msgstr "Clave estable"
+
+msgid "Stable key used in exports, e.g. order_number or delivery_address."
+msgstr "Clave estable utilizada en las exportaciones; por ejemplo, order_number o delivery_address."
+
+msgid "Status"
+msgstr "Estado"
+
+msgid "Supplier"
+msgstr "Proveedor"
+
+msgid "Template name"
+msgstr "Nombre de la plantilla"
+
+msgid "Template setup"
+msgstr "Configuración de la plantilla"
+
+msgid "Templates"
+msgstr "Plantillas"
+
+msgid "Tesseract reported low confidence. Verify against the source"
+msgstr "Tesseract indicó baja confianza. Verifica el dato en el documento original"
+
+msgid "Text"
+msgstr "Texto"
+
+msgid "The account could not be created. If you selected demo data, try again without it."
+msgstr "No se pudo crear la cuenta. Si seleccionaste los datos de demostración, inténtalo de nuevo sin ellos."
+
+msgid "The assigned operator can see the source preview and field evidence."
+msgstr "El operador asignado puede ver la vista previa original y la evidencia de los campos."
+
+msgid "The assigned reviewer must approve this order."
+msgstr "El revisor asignado debe aprobar esta orden."
+
+msgid "The assigned reviewer must return the order before you can edit it."
+msgstr "El revisor asignado debe devolver la orden antes de que puedas editarla."
+
+msgid "The database responded to a read-only health check."
+msgstr "La base de datos respondió a una comprobación de solo lectura."
+
+msgid "The file does not have a valid PDF header."
+msgstr "El archivo no tiene una cabecera PDF válida."
+
+msgid "The same label cannot point to two different fields. Change one of the aliases."
+msgstr "La misma etiqueta no puede apuntar a dos campos distintos. Cambia uno de los alias."
+
+msgid "The selected OCR languages are not supported."
+msgstr "Los idiomas de OCR seleccionados no son compatibles."
+
+msgid "The template could not be saved. Check its name and field labels, then try again."
+msgstr "No se pudo guardar la plantilla. Revisa su nombre y las etiquetas de los campos e inténtalo de nuevo."
+
+msgid "This PDF matches a previous upload. Its existing record is shown below."
+msgstr "Este PDF coincide con una carga anterior. A continuación se muestra el registro existente."
+
+msgid "This document cannot be edited or approved in its current state."
+msgstr "Este documento no se puede editar ni aprobar en su estado actual."
+
+msgid "This review action is unavailable."
+msgstr "Esta acción de revisión no está disponible."
+
+msgid "This reviewer already has the order."
+msgstr "Este revisor ya tiene asignada la orden."
+
+msgid "Total differs from subtotal plus tax by more than one cent"
+msgstr "El total difiere del subtotal más los impuestos por más de un centavo"
+
+msgid "Unavailable"
+msgstr "No disponible"
+
+msgid "Unsupported language."
+msgstr "Idioma no compatible."
+
+msgid "Up to 15 fields"
+msgstr "Hasta 15 campos"
+
+msgid "Up to 8 MiB and 8 pages."
+msgstr "Hasta 8 MiB y 8 páginas."
+
+msgid "Upload a purchase order"
+msgstr "Cargar una orden de compra"
+
+msgid "Upload a synthetic PDF, review the extracted fields, and approve it for export."
+msgstr "Carga un PDF, revisa los campos extraídos y apruébalo para exportar."
+
+msgid "Upload and extract"
+msgstr "Cargar y extraer"
+
+msgid "Uploaded (UTC)"
+msgstr "Cargado (UTC)"
+
+msgid "Uploaded PDFs will appear here."
+msgstr "Los archivos PDF que cargues aparecerán aquí."
+
+msgid "Use a stable key for exports, a label for the review screen, and aliases for words printed on source documents. Avoid using the same alias for two fields."
+msgstr "Usa una clave estable para las exportaciones, una etiqueta para la pantalla de revisión y alias para las palabras impresas en los documentos. No utilices el mismo alias en dos campos."
+
+msgid "Use as my default template"
+msgstr "Usar como mi plantilla predeterminada"
+
+msgid "Use no more than 20 alternate labels, each up to 80 characters."
+msgstr "Utiliza como máximo 20 etiquetas alternativas de hasta 80 caracteres cada una."
+
+msgid "Value does not match a supported format"
+msgstr "El valor no coincide con un formato admitido"
+
+msgid "Worker resource limits could not be applied"
+msgstr "No se pudieron aplicar los límites de recursos del proceso"
+
+msgid "You have no pending review assignments."
+msgstr "No tienes revisiones pendientes asignadas."
+
+msgid "Your documents"
+msgstr "Tus documentos"
+
+msgid "Your templates"
+msgstr "Tus plantillas"
+
+msgid "confidence"
+msgstr "confianza"
+
+msgid "documents"
+msgstr "documentos"
+
+msgid "for independent review."
+msgstr "para revisión independiente."
+
+msgid "matching documents"
+msgstr "documentos coincidentes"
+
+msgid "matching order"
+msgid_plural "matching orders"
+msgstr[0] "orden coincidente"
+msgstr[1] "órdenes coincidentes"
+
+msgid "of"
+msgstr "de"
+
+msgid "source for"
+msgstr "fuente para"
