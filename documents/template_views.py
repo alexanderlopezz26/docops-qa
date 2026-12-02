@@ -3,6 +3,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
+from django.utils.translation import gettext_lazy as _
 
 from .domain import DEFAULT_TEMPLATE_FIELDS
 from .models import DocumentTemplate
@@ -67,7 +68,7 @@ def template_editor(request, pk=None):
                     template.is_default = False
                     template.save(update_fields=["is_default", "updated_at"])
         except Exception:
-            form.add_error(None, "The template could not be saved. Check its name and field labels, then try again.")
+            form.add_error(None, _("The template could not be saved. Check its name and field labels, then try again."))
         else:
             return redirect("template-list")
 
