@@ -76,7 +76,7 @@ def field_lookup(schema=None):
 
 def parse_amount(value):
     value = value.strip().replace("\u00a0", "").replace(" ", "")
-    value = re.sub(r"(?i)(MXN|USD|EUR)", "", value)
+    value = re.sub(r"(?i)^(?:MXN|USD|EUR)|(?:MXN|USD|EUR)$", "", value)
     value = value.replace("$", "").replace("€", "").replace("£", "")
     value = value.strip()
     if not re.fullmatch(r"[0-9][0-9.,]{0,18}", value):
