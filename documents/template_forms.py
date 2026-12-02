@@ -41,10 +41,26 @@ class TemplateFieldForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields["position"].required = False
         if self.instance and self.instance.pk:
-            self.fields["aliases_text"].initial = "\n".join(self.instance.aliases or [])
+            aliases = self.instance.aliases or []
+        else:
+            aliases = self.initial.get("aliases", [])
+        if aliases and not self.initial.get("aliases_text"):
+            self.initial["aliases_text"] = "\n".join(aliases)
         self.fields["key"].help_text = _("Stable key used in exports, e.g. order_number or delivery_address.")
         self.fields["data_type"].help_text = _("Controls normalization and validation, not the OCR language.")
+
+    def clean_position(self):
+        value = self.cleaned_data.get("position")
+        if value in (None, ""):
+            try:
+                value = int(self.prefix.rsplit("-", 1)[-1])
+            except (AttributeError, ValueError):
+                value = 0
+        if not 0 <= value <= 99:
+            raise forms.ValidationError(_("Export order must be between 0 and 99."))
+        return value
 
     def clean_aliases_text(self):
         raw = self.cleaned_data.get("aliases_text", "")
