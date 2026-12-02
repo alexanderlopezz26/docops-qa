@@ -38,7 +38,7 @@ def validate_allowed_hosts(hosts):
             or "*" in host
             or "/" in host
             or ":" in host
-            or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*", host)
+            or not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*", host)
         ):
             raise ImproperlyConfigured("DOCOPS_ALLOWED_HOSTS must contain valid exact hostnames without schemes, ports or wildcards.")
     return hosts
