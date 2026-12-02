@@ -11,7 +11,7 @@
     {% else %}<span class="status {{ document.status }}">{{ document.get_status_display }}</span>{% endif %}
     {% if run %}<span class="muted metadata">{{ run.method|default:"Extraction" }} · {{ run.duration_ms }} ms</span>{% endif %}
   </div>
-  {% if {% trans 'duplicate' %} %}<p class="notice" role="status">{% trans 'This PDF matches a previous upload. Its existing record is shown below.' %}</p>{% endif %}
+  {% if duplicate %}<p class="notice" role="status">{% trans 'This PDF matches a previous upload. Its existing record is shown below.' %}</p>{% endif %}
   {% if returned %}<p class="notice"><strong>{% trans 'Returned by' %} {{ document.reviewer.get_username }}</strong> · {{ return_reason }}</p>
   {% elif pending and owner %}<p class="notice">{% trans 'Assigned to' %} <strong>{{ document.reviewer.get_username }}</strong> {% trans 'for independent review.' %}</p>
   {% elif not owner %}<p class="notice">{% trans 'Prepared by' %} <strong>{{ document.owner.get_username }}</strong>.</p>{% endif %}
@@ -21,11 +21,11 @@
       {% if document.page_count %}
         {% for page in pages %}
           <figure id="source-page-{{ page }}" tabindex="-1">
-            <img loading="lazy" src="{% url 'preview' document.pk page %}" alt="Raster preview of PDF page {{ page }}">
-            <figcaption>{% trans 'Page' %} {{ page }} of {{ document.page_count }} · <a href="#review-fields">{% trans 'Review fields' %}</a></figcaption>
+            <img loading="lazy" src="{% url 'preview' document.pk page %}" alt="Raster preview {% trans 'of' %} PDF page {{ page }}">
+            <figcaption>{% trans 'Page' %} {{ page }} {% trans 'of' %} {{ document.page_count }} · <a href="#review-fields">{% trans 'Review fields' %}</a></figcaption>
           </figure>
         {% endfor %}
-      {% else %}<p class="muted">{% trans 'A page preview is unavailable.' %}</p>{% endif %}
+      {% else %}<p class="muted">A page preview is unavailable.</p>{% endif %}
     </section>
     <section class="card">
       <h2 id="review-fields" tabindex="-1">{% trans 'Review fields' %}</h2>
@@ -64,13 +64,13 @@
         <button name="action" value="correct" class="secondary">{% trans 'Save corrections' %}</button>
       </form>{% endif %}
       {% if can_approve %}
-      <form method="post" class="action" aria-label="Approve order">
+      <form method="post" class="action" aria-label="{% trans 'Approve order' %}">
         {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
         <button name="action" value="approve">{% trans 'Approve for export' %}</button>
       </form>
       {% endif %}
       {% if can_assign %}
-      <form method="post" class="action" aria-label="Assign independent review">
+      <form method="post" class="action" aria-label="{% trans 'Assign independent review' %}">
         {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
         <label for="reviewer">{% trans 'Reviewer username' %}</label>
         <input id="reviewer" name="reviewer" maxlength="150" required>
@@ -79,7 +79,7 @@
       </form>
       {% endif %}
       {% if can_return %}
-      <form method="post" class="action" aria-label="Return order for correction">
+      <form method="post" class="action" aria-label="{% trans 'Return order for correction' %}">
         {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">
         <label for="return-reason">{% trans 'Return reason' %}</label>
         <textarea name="reason" id="return-reason" rows="2" minlength="3" maxlength="400" required></textarea>
@@ -88,8 +88,8 @@
       {% endif %}
       {% if can_export %}
       <div class="action downloads">
-        <a class="button" href="{% url 'export' document.pk %}?format=csv">{% trans '{% trans 'Download' %} CSV' %}</a>
-        <a class="button secondary" href="{% url 'export' document.pk %}?format=json">{% trans '{% trans 'Download' %} JSON' %}</a>
+        <a class="button" href="{% url 'export' document.pk %}?format=csv">{% trans 'Download CSV' %}</a>
+        <a class="button secondary" href="{% url 'export' document.pk %}?format=json">{% trans 'Download JSON' %}</a>
       </div>
       {% endif %}
     </section>
