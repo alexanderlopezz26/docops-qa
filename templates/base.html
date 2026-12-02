@@ -1,6 +1,6 @@
 {% load static %}
 <!doctype html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -15,6 +15,16 @@
       <a class="brand" href="{% url 'queue' %}"><span aria-hidden="true">D</span> DocOps QA</a>
       {% if user.is_authenticated %}
       <div class="account">
+        <a class="nav-link" href="{% url 'template-list' %}">Templates</a>
+        <form method="post" action="{% url 'set-language' %}" class="language-picker">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <label class="visually-hidden" for="ui-language">Interface language</label>
+          <select id="ui-language" name="language" aria-label="Interface language">
+            <option value="en"{% if LANGUAGE_CODE == "en" %} selected{% endif %}>English</option>
+            <option value="es"{% if LANGUAGE_CODE == "es" %} selected{% endif %}>Español</option>
+          </select>
+          <button class="quiet" type="submit">Apply</button>
+        </form>
         <a class="nav-link" href="{% url 'assigned-reviews' %}">Assigned reviews</a>
         <span>{{ user.get_username }}</span>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet">Sign out</button></form>
