@@ -6,7 +6,8 @@ from django.utils import timezone
 
 from .domain import EXTRACTOR_VERSION, PDF_LIMIT, normalize_value, schema_fields, stacked_review_issues, validate
 from .extraction import extract
-from .models import ApprovedRecord, AuditEvent, Document, ExtractionRun, RejectedUpload, SourcePDF\nfrom .template_services import ensure_default_template, template_snapshot
+from .models import ApprovedRecord, AuditEvent, Document, ExtractionRun, RejectedUpload, SourcePDF
+from .template_services import ensure_default_template, template_snapshot
 from .reviewers import eligible_reviewers, is_reviewer
 
 Status = Document.Status
@@ -40,12 +41,12 @@ def upload(actor, pdf, template=None):
     content = pdf.read(PDF_LIMIT + 1)
     if len(content) > PDF_LIMIT:
         reject_upload(actor, "file_size_limit", 413)
-    if not re.match(rb"%PDF-[12]\\.[0-9](?:\\r|\\n)", content[:12]):
+    if not re.match(rb"%PDF-[12]\.[0-9](?:\r|\n)", content[:12]):
         reject_upload(actor, "pdf_signature_required")
     template = template or ensure_default_template(actor)
     if template.owner_id != actor.pk or not template.is_active:
         raise WorkflowError("invalid_template", 404)
-    name = pdf.name.replace("\\\\", "/").split("/")[-1]
+    name = pdf.name.replace("\\", "/").split("/")[-1]
     name = "".join(character for character in name if character.isprintable())[:200] or "upload.pdf"
     return store_pdf(actor, name, content, template=template)
 
