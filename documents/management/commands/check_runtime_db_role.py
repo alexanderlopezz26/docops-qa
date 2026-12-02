@@ -14,26 +14,26 @@ class Command(BaseCommand):
             cursor.execute(
                 """
                 SELECT
-                    role.rolsuper,
-                    role.rolcreatedb,
-                    role.rolcreaterole,
-                    role.rolreplication,
-                    role.rolbypassrls,
+                    runtime_role.rolsuper,
+                    runtime_role.rolcreatedb,
+                    runtime_role.rolcreaterole,
+                    runtime_role.rolreplication,
+                    runtime_role.rolbypassrls,
                     db.datdba = runtime_role.oid AS owns_database,
                     has_schema_privilege(current_user, current_schema(), 'CREATE') AS can_create_schema,
                     has_database_privilege(current_user, current_database(), 'CREATE') AS can_create_database,
                     EXISTS (
                         SELECT 1
-                        FROM pg_class AS object
-                        JOIN pg_namespace AS schema ON schema.oid = object.relnamespace
-                        WHERE object.relowner = runtime_role.oid
-                          AND schema.nspname NOT IN ('pg_catalog', 'information_schema')
+                        FROM pg_class AS obj
+                        JOIN pg_namespace AS ns ON ns.oid = obj.relnamespace
+                        WHERE obj.relowner = runtime_role.oid
+                          AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
                           AND schema.nspname NOT LIKE 'pg_toast%'
                     ) AS owns_application_objects,
                     EXISTS (
                         SELECT 1
                         FROM pg_roles AS privileged_role
-                        WHERE privileged_role.rolname IN ('docops_migrator', 'docops_owner', 'docops_admin')
+                        WHERE privileged_runtime_role.rolname IN ('docops_migrator', 'docops_owner', 'docops_admin')
                           AND pg_has_role(current_user, privileged_role.oid, 'MEMBER')
                     ) AS member_of_privileged_role,
                     pg_has_role(current_user, 'pg_read_all_data', 'MEMBER') AS can_read_all_data,
@@ -43,7 +43,7 @@ class Command(BaseCommand):
                     pg_has_role(current_user, 'pg_write_server_files', 'MEMBER') AS can_write_server_files
                 FROM pg_roles AS runtime_role
                 JOIN pg_database AS db ON db.datname = current_database()
-                WHERE runtime_role.rolname = current_user
+                WHERE runtime_runtime_role.rolname = current_user
                 """
             )
             row = cursor.fetchone()
