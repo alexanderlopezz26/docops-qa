@@ -147,15 +147,19 @@ def issue(field, code):
 
 def validate(values, schema=None):
     fields = schema_fields(schema)
+    specs = {item["key"]: item for item in fields}
     issues = [issue(item["key"], "missing") for item in fields
               if item.get("required", True) and not values.get(item["key"])]
-    if all(values.get(field) for field in AMOUNTS):
-        try:
-            subtotal, tax, total = (Decimal(values[field]) for field in AMOUNTS)
-            if abs(subtotal + tax - total) > CENT:
-                issues.append(issue("total", "inconsistent_total"))
-        except (InvalidOperation, TypeError):
-            issues.append(issue("total", "invalid"))
+    # Arithmetic checks apply only when the template explicitly marks all three fields as amounts.
+    monetary_fields = ("subtotal", "tax", "total")
+    if all(field in specs and specs[field].get("data_type") == "amount" for field in monetary_fields):
+        if all(values.get(field) for field in monetary_fields):
+            try:
+                subtotal, tax, total = (Decimal(values[field]) for field in monetary_fields)
+                if abs(subtotal + tax - total) > CENT:
+                    issues.append(issue("total", "inconsistent_total"))
+            except (InvalidOperation, TypeError):
+                issues.append(issue("total", "invalid"))
     return issues
 
 
