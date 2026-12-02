@@ -50,6 +50,7 @@ DEFAULT_TEMPLATE_FIELDS = [
 def normalize_label(value):
     value = unicodedata.normalize("NFKD", str(value).casefold())
     value = "".join(character for character in value if not unicodedata.combining(character))
+    value = re.sub(r"[^a-z0-9]+", " ", value)
     return " ".join(value.split()).strip()
 
 
