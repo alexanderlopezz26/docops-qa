@@ -52,3 +52,65 @@ def test_stacked_review_requires_independent_field_evidence(other, expected_valu
         [expected_issue] if expected_issue else []
     )
     assert len(evidence["tax"]) == len(lines)
+
+
+
+def test_custom_template_parses_spanish_labels_dates_and_mexican_amounts():
+    schema = {
+        "ocr_languages": "spa",
+        "fields": [
+            {"key": "po", "label": "Número de pedido", "aliases": ["Orden de compra", "PO Number"],
+             "data_type": "order_number", "required": True},
+            {"key": "vendor", "label": "Proveedor", "aliases": ["Razón social", "Supplier"],
+             "data_type": "supplier", "required": True},
+            {"key": "date", "label": "Fecha de emisión", "aliases": ["Fecha de pedido"],
+             "data_type": "date", "required": True},
+            {"key": "currency", "label": "Moneda", "aliases": ["Divisa"],
+             "data_type": "currency", "required": True},
+            {"key": "subtotal", "label": "Subtotal", "aliases": ["Importe antes de impuestos"],
+             "data_type": "amount", "required": True},
+            {"key": "tax", "label": "IVA", "aliases": ["Impuesto"],
+             "data_type": "amount", "required": True},
+            {"key": "total", "label": "Total a pagar", "aliases": ["Importe total"],
+             "data_type": "amount", "required": True},
+            {"key": "cost_center", "label": "Centro de costos", "aliases": ["Cost center"],
+             "data_type": "text", "required": False},
+        ],
+    }
+    lines = [
+        {"text": "Orden de compra: oc-2026-041", "page": 1, "method": "native"},
+        {"text": "Razón social: Suministros del Pacífico", "page": 1, "method": "native"},
+        {"text": "Fecha de emisión: 31/12/2026", "page": 1, "method": "native"},
+        {"text": "Moneda: MXN", "page": 1, "method": "native"},
+        {"text": "Subtotal: 1.000,00", "page": 1, "method": "native"},
+        {"text": "IVA: 160,00", "page": 1, "method": "native"},
+        {"text": "Total a pagar: 1.160,00", "page": 1, "method": "native"},
+        {"text": "Centro de costos: Planta Norte", "page": 1, "method": "native"},
+    ]
+    values, evidence, issues = parse(lines, schema=schema)
+    assert values == {
+        "po": "OC-2026-041",
+        "vendor": "Suministros del Pacífico",
+        "date": "2026-12-31",
+        "currency": "MXN",
+        "subtotal": "1000.00",
+        "tax": "160.00",
+        "total": "1160.00",
+        "cost_center": "Planta Norte",
+    }
+    assert issues == []
+    assert evidence["vendor"][0]["raw"] == "Suministros del Pacífico"
+
+
+def test_custom_template_validates_only_required_fields_and_declared_money_rules():
+    schema = {
+        "fields": [
+            {"key": "supplier", "label": "Supplier", "aliases": [], "data_type": "supplier", "required": True},
+            {"key": "delivery_address", "label": "Delivery address", "aliases": [], "data_type": "text", "required": False},
+        ],
+    }
+    values, evidence, issues = parse([
+        {"text": "Supplier: Demo Supply", "page": 1, "method": "native"},
+    ], schema=schema)
+    assert values == {"supplier": "Demo Supply"}
+    assert issues == []
