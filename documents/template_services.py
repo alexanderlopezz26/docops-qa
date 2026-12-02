@@ -37,6 +37,9 @@ def ensure_default_template(owner):
 
     try:
         with transaction.atomic():
+            DocumentTemplate.objects.filter(owner=owner, is_default=True, is_active=False).update(
+                is_default=False,
+            )
             existing = DocumentTemplate.objects.filter(owner=owner, is_active=True).first()
             if existing:
                 DocumentTemplate.objects.filter(owner=owner).update(is_default=False)
