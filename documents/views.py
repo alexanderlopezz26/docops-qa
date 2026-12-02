@@ -30,11 +30,11 @@ from .template_services import ensure_default_template, owned_template, template
 Status = Document.Status
 ReviewState = Document.ReviewState
 OWNER_QUEUE_STATES = {
-    "all": (_(_("All statuses")), Q()),
+    "all": (_("All statuses"), Q()),
     ReviewState.RETURNED: (ReviewState.RETURNED.label, Q(review_state=ReviewState.RETURNED)),
     Status.REVIEW: (Status.REVIEW.label, Q(status=Status.REVIEW, review_state=ReviewState.PERSONAL)),
     Status.FAILED: (Status.FAILED.label, Q(status=Status.FAILED)),
-    Status.UPLOADED: ("Awaiting extraction", Q(status=Status.UPLOADED)),
+    Status.UPLOADED: (_("Awaiting extraction"), Q(status=Status.UPLOADED)),
     Status.READY: (Status.READY.label, Q(status=Status.READY, review_state=ReviewState.PERSONAL)),
     ReviewState.PENDING: (ReviewState.PENDING.label, Q(review_state=ReviewState.PENDING)),
     Status.APPROVED: (Status.APPROVED.label, Q(status=Status.APPROVED)),
@@ -134,7 +134,7 @@ def register(request):
             logger.exception("DocOps account registration failed.")
             form.add_error(
                 None,
-                "The account could not be created. If you selected demo data, try again without it.",
+                _("The account could not be created. If you selected demo data, try again without it."),
             )
         else:
             auth_login(request, user)
@@ -152,7 +152,7 @@ def register(request):
 def set_language(request):
     language = request.POST.get("language", "")
     if language not in {"en", "es"}:
-        return HttpResponse("Unsupported language.", status=400)
+        return HttpResponse(_("Unsupported language."), status=400)
     UserPreference.objects.update_or_create(user=request.user, defaults={"language": language})
     request.session["docops_language"] = language
     request.session.modified = True
