@@ -16,6 +16,7 @@
         <div><label for="{{ form.name.id_for_label }}">{% trans "Template name" %}</label>{{ form.name }}{{ form.name.errors }}</div>
         <div><label for="{{ form.description.id_for_label }}">{% trans "Description" %}</label>{{ form.description }}{{ form.description.errors }}</div>
         <div><label for="{{ form.ocr_languages.id_for_label }}">{% trans "OCR languages" %}</label>{{ form.ocr_languages }}<small>{% trans "Choose the languages actually present in scanned documents." %}</small>{{ form.ocr_languages.errors }}</div>
+        <div><label for="{{ form.date_order.id_for_label }}">{% trans "Date format" %}</label>{{ form.date_order }}<small>{{ form.date_order.help_text }}</small>{{ form.date_order.errors }}</div>
       </div>
       <div class="template-flags">
         <label>{{ form.is_default }} {% trans "Use as my default template" %}</label>
