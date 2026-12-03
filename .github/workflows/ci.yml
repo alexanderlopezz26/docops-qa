@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 20
     env:
       DOCOPS_TESSERACT: /usr/bin/tesseract
+      DJANGO_SETTINGS_MODULE: config.test_settings
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
       - name: Check out source
@@ -98,6 +99,7 @@ jobs:
       DOCOPS_DB_USER: docops_ci
       DOCOPS_DB_PASSWORD: ci-only-docops-password
       DOCOPS_TESSERACT: /usr/bin/tesseract
+      DJANGO_SETTINGS_MODULE: config.test_settings
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
     steps:
       - name: Check out source
