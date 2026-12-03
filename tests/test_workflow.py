@@ -4,6 +4,7 @@ import io
 import os
 import random
 import shutil
+import subprocess
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
