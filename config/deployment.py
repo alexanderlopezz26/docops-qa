@@ -170,6 +170,7 @@ def deployment_config(environ=None):
             "allowed_hosts": ["127.0.0.1", "localhost", "[::1]"],
             "csrf_trusted_origins": [],
             "database": {
+                "ENGINE": "django.db.backends.postgresql",
                 "NAME": db_name,
                 "USER": db_user,
                 "PASSWORD": db_password,
@@ -223,7 +224,8 @@ def deployment_config(environ=None):
         "allowed_hosts": list(hosts),
         "csrf_trusted_origins": list(origins),
         "database": {
-            "NAME": db_name,
+            "ENGINE": "django.db.backends.postgresql",
+                "NAME": db_name,
             "USER": db_user,
             "PASSWORD": db_password,
             "HOST": db_host,
