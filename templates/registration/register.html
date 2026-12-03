@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans 'Create account' %} · DocOps QA{% endblock %}
+{% block content %}
+  <section class="card login">
+    <h1>{% trans 'Create your account' %}</h1>
+    <p class="muted">{% trans 'Create a local operator account to manage your own purchase orders.' %}</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <label class="demo-choice">
+        <input type="checkbox" name="load_demo" value="1">
+        <span>
+          {% trans 'Load synthetic demo orders' %}
+          <small>Adds three fictional purchase orders to your own queue: one ready to approve and two that need attention. No real documents are used.</small>
+        </span>
+      </label>
+      <button type="submit">{% trans 'Create account' %}</button>
+    </form>
+    <p class="account-prompt">{% trans 'Already have an account?' %} <a href="{% url 'login' %}">{% trans 'Sign in' %}</a>.</p>
+  </section>
+{% endblock %}

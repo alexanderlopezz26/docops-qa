@@ -2,24 +2,100 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+
+class UserPreference(models.Model):
+    class Language(models.TextChoices):
+        ENGLISH = "en", _("English")
+        SPANISH = "es", _("Español")
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="docops_preferences")
+    language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class DocumentTemplate(models.Model):
+    class OCRLanguages(models.TextChoices):
+        ENGLISH = "eng", _("English")
+        SPANISH = "spa", _("Español")
+        BILINGUAL = "spa+eng", _("Spanish and English")
+
+    class DateOrder(models.TextChoices):
+        AUTO = "auto", _("Detect when unambiguous")
+        DMY = "dmy", _("Day / month / year")
+        MDY = "mdy", _("Month / day / year")
+        YMD = "ymd", _("Year / month / day")
+
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="document_templates")
+    name = models.CharField(max_length=100)
+    description = models.CharField(max_length=240, blank=True)
+    ocr_languages = models.CharField(max_length=7, choices=OCRLanguages, default=OCRLanguages.BILINGUAL)
+    date_order = models.CharField(max_length=4, choices=DateOrder, default=DateOrder.AUTO)
+    is_default = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+    revision = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-is_default", "name", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "name"], name="unique_owner_template_name"),
+            models.UniqueConstraint(fields=["owner"], condition=models.Q(is_default=True), name="one_default_template_per_owner"),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class TemplateField(models.Model):
+    class DataType(models.TextChoices):
+        ORDER_NUMBER = "order_number", _("Order number")
+        SUPPLIER = "supplier", _("Supplier")
+        DATE = "date", _("Date")
+        CURRENCY = "currency", _("Currency")
+        AMOUNT = "amount", _("Amount")
+        TEXT = "text", _("Text")
+        IDENTIFIER = "identifier", _("Identifier")
+        NUMBER = "number", _("Number")
+
+    template = models.ForeignKey(DocumentTemplate, on_delete=models.CASCADE, related_name="fields")
+    key = models.SlugField(max_length=40)
+    label = models.CharField(max_length=80)
+    aliases = models.JSONField(default=list)
+    data_type = models.CharField(max_length=20, choices=DataType, default=DataType.TEXT)
+    required = models.BooleanField(default=True)
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["template", "key"], name="unique_template_field_key"),
+        ]
+
+    def __str__(self):
+        return f"{self.template.name}: {self.label}"
 
 
 class Document(models.Model):
     class Status(models.TextChoices):
-        UPLOADED = "uploaded", "Uploaded"
-        READY = "ready", "Ready for approval"
-        REVIEW = "needs_review", "Needs review"
-        FAILED = "failed", "Processing failed"
-        APPROVED = "approved", "Approved"
+        UPLOADED = "uploaded", _("Uploaded")
+        READY = "ready", _("Ready for approval")
+        REVIEW = "needs_review", _("Needs review")
+        FAILED = "failed", _("Processing failed")
+        APPROVED = "approved", _("Approved")
 
     class ReviewState(models.TextChoices):
-        PERSONAL = "personal", "Personal"
-        PENDING = "pending", "Awaiting independent review"
-        RETURNED = "returned", "Returned for correction"
-        COMPLETED = "completed", "Independently approved"
+        PERSONAL = "personal", _("Personal")
+        PENDING = "pending", _("Awaiting independent review")
+        RETURNED = "returned", _("Returned for correction")
+        COMPLETED = "completed", _("Independently approved")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    template = models.ForeignKey(DocumentTemplate, null=True, blank=True, on_delete=models.SET_NULL, related_name="documents")
+    template_snapshot = models.JSONField(default=dict)
     source_name = models.CharField(max_length=200)
     checksum = models.CharField(max_length=64)
     status = models.CharField(max_length=20, choices=Status, default=Status.UPLOADED)
@@ -39,6 +115,7 @@ class Document(models.Model):
         ordering = ["-created_at", "-id"]
         indexes = [
             models.Index(fields=["reviewer", "review_state", "review_assigned_at"], name="reviewer_queue_idx"),
+            models.Index(fields=["owner", "template", "created_at"], name="owner_template_created_idx"),
         ]
         constraints = [
             models.UniqueConstraint(fields=["owner", "checksum"], name="unique_owner_pdf"),
@@ -82,6 +159,7 @@ class ExtractionRun(models.Model):
     evidence = models.JSONField(default=dict)
     values = models.JSONField(default=dict)
     issues = models.JSONField(default=list)
+    template_snapshot = models.JSONField(default=dict)
 
     class Meta:
         ordering = ["-id"]
@@ -103,3 +181,4 @@ class ApprovedRecord(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     at = models.DateTimeField(auto_now_add=True)
     values = models.JSONField()
+    template_snapshot = models.JSONField(default=dict)

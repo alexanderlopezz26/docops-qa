@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% if is_new %}{% trans "Create template" %}{% else %}{% trans "Configure template" %}{% endif %} · DocOps QA{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'template-list' %}">← {% trans "Document templates" %}</a>
+  <div class="heading">
+    <h1>{% if is_new %}{% trans "Create a document template" %}{% else %}{% trans "Configure template" %}{% endif %}</h1>
+    <p class="muted">{% trans "Define what the extractor should look for. Labels and aliases may be in Spanish, English or both." %}</p>
+  </div>
+  <form method="post" class="template-editor">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <section class="card">
+      <h2>{% trans "Template setup" %}</h2>
+      <div class="form-grid">
+        <div><label for="{{ form.name.id_for_label }}">{% trans "Template name" %}</label>{{ form.name }}{{ form.name.errors }}</div>
+        <div><label for="{{ form.description.id_for_label }}">{% trans "Description" %}</label>{{ form.description }}{{ form.description.errors }}</div>
+        <div><label for="{{ form.ocr_languages.id_for_label }}">{% trans "OCR languages" %}</label>{{ form.ocr_languages }}<small>{% trans "Choose the languages actually present in scanned documents." %}</small>{{ form.ocr_languages.errors }}</div>
+        <div><label for="{{ form.date_order.id_for_label }}">{% trans "Date format" %}</label>{{ form.date_order }}<small>{{ form.date_order.help_text }}</small>{{ form.date_order.errors }}</div>
+      </div>
+      <div class="template-flags">
+        <label>{{ form.is_default }} {% trans "Use as my default template" %}</label>
+        <label>{{ form.is_active }} {% trans "Active and available for uploads" %}</label>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-title"><h2>{% trans "Fields to extract" %}</h2><span class="muted">{% trans "Up to 15 fields" %}</span></div>
+      <p class="muted">{% trans "Use a stable key for exports, a label for the review screen, and aliases for words printed on source documents. Avoid using the same alias for two fields." %}</p>
+      {{ formset.management_form }}
+      {% if formset.non_form_errors %}<div class="notice error" role="alert">{{ formset.non_form_errors }}</div>{% endif %}
+      <div class="template-fields">
+        {% for field_form in formset %}
+          <fieldset class="template-field">
+            <legend>{% trans "Field" %} {{ forloop.counter }}</legend>
+            {% for hidden in field_form.hidden_fields %}{{ hidden }}{% endfor %}
+            <div class="field-grid">
+              <div><label for="{{ field_form.key.id_for_label }}">{% trans "Stable key" %}</label>{{ field_form.key }}{{ field_form.key.errors }}<small>{{ field_form.key.help_text }}</small></div>
+              <div><label for="{{ field_form.label.id_for_label }}">{% trans "Display label" %}</label>{{ field_form.label }}{{ field_form.label.errors }}</div>
+              <div><label for="{{ field_form.data_type.id_for_label }}">{% trans "Data type" %}</label>{{ field_form.data_type }}{{ field_form.data_type.errors }}<small>{{ field_form.data_type.help_text }}</small></div>
+              <div><label for="{{ field_form.aliases_text.id_for_label }}">{% trans "Other labels the document may use" %}</label>{{ field_form.aliases_text }}{{ field_form.aliases_text.errors }}<small>{{ field_form.aliases_text.help_text }}</small></div>
+              <div><label>{{ field_form.required }} {% trans "Required field" %}</label></div>
+              <div><label for="{{ field_form.position.id_for_label }}">{% trans "Export order" %}</label>{{ field_form.position }}{{ field_form.position.errors }}</div>
+              {% if field_form.instance.pk %}<div><label>{{ field_form.DELETE }} {% trans "Remove this field" %}</label></div>{% endif %}
+            </div>
+            {% if field_form.non_field_errors %}<div class="notice error">{{ field_form.non_field_errors }}</div>{% endif %}
+          </fieldset>
+        {% endfor %}
+      </div>
+      {% if formset.total_form_count < 15 %}<button class="secondary add-template-fields" type="submit" name="add_fields" value="1">{% trans "Add three more fields" %}</button>{% endif %}
+    </section>
+    <div class="template-actions">
+      <a class="button secondary" href="{% url 'template-list' %}">{% trans "Cancel" %}</a>
+      <button type="submit">{% trans "Save template" %}</button>
+    </div>
+  </form>
+{% endblock %}

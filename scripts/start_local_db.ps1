@@ -40,9 +40,10 @@ if (-not (Test-Path $config)) {
             '-X', '-q', '-v', 'ON_ERROR_STOP=1')
         # Read SQL on stdin so the generated password stays out of process arguments.
         @"
-SELECT 'CREATE ROLE docops_qa LOGIN CREATEDB'
+SELECT 'CREATE ROLE docops_qa LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'docops_qa') \gexec
 ALTER ROLE docops_qa PASSWORD '$dbPassword';
+ALTER ROLE docops_qa NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 SELECT 'CREATE DATABASE docops_qa OWNER docops_qa'
 WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'docops_qa') \gexec
 "@ | & (Join-Path $PostgresBin 'psql.exe') @server
@@ -59,5 +60,23 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'docops_qa') \gexec
 `$env:DOCOPS_DEBUG = '1'
 "@
     [IO.File]::WriteAllText($config, $settings)
+}
+
+if ((Test-Path $config) -and (Test-Path $adminConfig)) {
+    . $config
+    $previousPassword = $env:PGPASSWORD
+    try {
+        $env:PGPASSWORD = [IO.File]::ReadAllText($adminConfig)
+        $server = @('-h', '127.0.0.1', '-p', "$Port", '-U', 'docops_local_admin', '-d', 'postgres',
+            '-X', '-q', '-v', 'ON_ERROR_STOP=1')
+        "ALTER ROLE docops_qa NOCREATEDB;" |
+            & (Join-Path $PostgresBin 'psql.exe') @server
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Failed to remove database-creation privileges from the application role.'
+        }
+    }
+    finally {
+        $env:PGPASSWORD = $previousPassword
+    }
 }
 Write-Output 'Load .runtime/local-env.ps1 into the application shell.'

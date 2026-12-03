@@ -1,12 +1,13 @@
 {% extends "base.html" %}
-{% block title %}Assigned reviews · DocOps QA{% endblock %}
+{% load i18n %}
+{% block title %}{% trans 'Assigned reviews' %} · DocOps QA{% endblock %}
 {% block content %}
-  <a class="back" href="{% url 'queue' %}">← Purchase orders</a>
-  <div class="heading"><h1>Assigned reviews</h1></div>
-  <section class="card" aria-label="Pending assignments">
+  <a class="back" href="{% url 'queue' %}">← {% trans 'Purchase orders' %}</a>
+  <div class="heading"><h1>{% trans 'Assigned reviews' %}</h1></div>
+  <section class="card" aria-label="{% trans 'Pending assignments' %}">
     {% if documents.object_list %}
       <div class="table-scroll"><table>
-        <thead><tr><th scope="col">File</th><th scope="col">Prepared by</th><th scope="col">Assigned (UTC)</th></tr></thead>
+        <thead><tr><th scope="col">{% trans 'File' %}</th><th scope="col">{% trans 'Prepared by' %}</th><th scope="col">{% trans 'Assigned (UTC)' %}</th></tr></thead>
         <tbody>{% for doc in documents %}<tr>
           <td><a href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a></td>
           <td>{{ doc.owner.get_username }}</td>
@@ -14,6 +15,6 @@
         </tr>{% endfor %}</tbody>
       </table></div>
       {% include "documents/pagination.html" %}
-    {% else %}<p class="muted">You have no pending review assignments.</p>{% endif %}
+    {% else %}<p class="muted">{% trans 'You have no pending review assignments.' %}</p>{% endif %}
   </section>
 {% endblock %}

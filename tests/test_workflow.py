@@ -1,8 +1,10 @@
 import csv
+import hashlib
 import io
 import os
 import random
 import shutil
+import subprocess
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -32,6 +34,17 @@ def order(scenario="native"):
     return values, make_pdf(values, 0, scenario, rng)
 
 
+@pytest.fixture
+def bilingual_ocr():
+    command = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")
+    if not command:
+        pytest.skip("Tesseract with English and Spanish language data is required")
+    result = subprocess.run([command, "--list-langs"], capture_output=True, text=True, check=True)
+    installed = set(result.stdout.splitlines())
+    if not {"eng", "spa"}.issubset(installed):
+        pytest.skip("The default bilingual template requires eng and spa Tesseract data")
+
+
 def upload(client, data, name="order.pdf", content_type="application/pdf"):
     url = reverse("api-documents")
     return client.post(url, {"pdf": SimpleUploadedFile(name, data, content_type)})
@@ -42,9 +55,7 @@ def action(client, route, pk, **body):
 
 
 @pytest.mark.django_db
-def test_aligned_reference_requires_confirmation_even_when_amounts_balance(client, operator):
-    if not (os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")):
-        pytest.skip("English Tesseract executable is required")
+def test_aligned_reference_requires_confirmation_even_when_amounts_balance(client, operator, bilingual_ocr):
     rng = random.Random(630)
     values = expected(14002, rng)
     response = upload(client, layout_pdf(values, 0, "development", "aligned_reference", rng))
@@ -63,9 +74,7 @@ def test_aligned_reference_requires_confirmation_even_when_amounts_balance(clien
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("scenario", ("rotated", "stacked"))
-def test_scan_persists_recovered_evidence_and_exports_only_after_approval(client, operator, scenario):
-    if not (os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")):
-        pytest.skip("English Tesseract executable is required")
+def test_scan_persists_recovered_evidence_and_exports_only_after_approval(client, operator, scenario, bilingual_ocr):
     rng = random.Random(630)
     values = expected(14002, rng)
     if scenario == "rotated":
@@ -106,53 +115,94 @@ def test_upgrade_flags_open_stacked_orders_without_changing_approved_history(cli
     from django.utils import timezone
 
     before = [("documents", "0003_independent_review")]
-    after = [("documents", "0004_confirm_stacked_evidence")]
+    after = [("documents", "0007_template_date_order")]
     MigrationExecutor(connection).migrate(before)
     try:
+        historical_apps = MigrationExecutor(connection).loader.project_state(before).apps
+        OldDocument = historical_apps.get_model("documents", "Document")
+        OldSourcePDF = historical_apps.get_model("documents", "SourcePDF")
+        OldExtractionRun = historical_apps.get_model("documents", "ExtractionRun")
+        OldAuditEvent = historical_apps.get_model("documents", "AuditEvent")
+        OldApprovedRecord = historical_apps.get_model("documents", "ApprovedRecord")
+
         owner = django_user_model.objects.create_user(username="preparer")
         assignee = reviewer(django_user_model)
         values, content = order()
         warning = {"field": "tax", "code": "confirm_stacked_value"}
-        documents = {}
+        old_documents = {}
+
         for name in ("open", "confirmed", "pending", "approved", "inline_corroborated"):
+            document_content = content + name.encode()
             options = {}
+            status = "approved" if name == "approved" else "ready"
             if name == "pending":
-                options.update(review_state="pending", reviewer=assignee, review_assigned_at=timezone.now())
-            document, _ = services.store_pdf(owner, name + ".pdf", content + name.encode())
-            Document.objects.filter(pk=document.pk).update(
-                status="approved" if name == "approved" else "ready", values=values, revision=3, **options,
+                options.update(
+                    review_state="pending",
+                    reviewer_id=assignee.pk,
+                    review_assigned_at=timezone.now(),
+                )
+            document = OldDocument.objects.create(
+                owner_id=owner.pk,
+                source_name=name + ".pdf",
+                checksum=hashlib.sha256(document_content).hexdigest(),
+                status=status,
+                values=values,
+                revision=3,
+                **options,
             )
-            evidence = {"tax": [{"value": values["tax"], "layout": "stacked", "confidence": 98}]}
+            OldSourcePDF.objects.create(document=document, content=document_content)
+            evidence = {
+                "tax": [{"value": values["tax"], "layout": "stacked", "confidence": 98}],
+            }
             if name == "inline_corroborated":
                 evidence["tax"].append({"value": values["tax"], "confidence": 90})
-            ExtractionRun.objects.create(
-                document=document, version="3", method="ocr", duration_ms=1, evidence=evidence, values=values,
+            run = OldExtractionRun.objects.create(
+                document=document,
+                version="3",
+                method="ocr",
+                duration_ms=1,
+                evidence=evidence,
+                values=values,
             )
             if name == "confirmed":
-                AuditEvent.objects.create(
-                    document=document, actor=owner, action="corrected",
+                OldAuditEvent.objects.create(
+                    document=document,
+                    actor_id=owner.pk,
+                    action="corrected",
                     details={"changes": {"tax": {"from": values["tax"], "to": values["tax"]}}},
                 )
             if name == "approved":
-                ApprovedRecord.objects.create(document=document, actor=owner, values=values)
-            documents[name] = document
+                OldApprovedRecord.objects.create(document=document, actor_id=owner.pk, values=values)
+            old_documents[name] = document.pk
+
         MigrationExecutor(connection).migrate(after)
-        for document in documents.values():
-            document.refresh_from_db()
+        documents = {
+            name: Document.objects.get(pk=pk)
+            for name, pk in old_documents.items()
+        }
         assert (documents["open"].status, documents["open"].revision) == ("needs_review", 4)
         assert documents["open"].issues == [warning]
         assert documents["confirmed"].issues == documents["inline_corroborated"].issues == []
         assert documents["confirmed"].revision == 3
-        assert documents["approved"].status == "approved" and documents["approved"].record.values == values
+        assert documents["approved"].status == "approved"
+        assert documents["approved"].record.values == values
+        assert documents["approved"].template_snapshot == {}
         pending = documents["pending"]
         assert (pending.status, pending.review_state, pending.issues) == ("ready", "pending", [warning])
         client.force_login(assignee)
         assert action(client, "api-approve", pending.pk, revision=pending.revision).status_code == 409
-        returned = action(client, "api-return", pending.pk, revision=pending.revision,
-                          reason="Confirm the tax against the source").json()
+        returned = action(
+            client,
+            "api-return",
+            pending.pk,
+            revision=pending.revision,
+            reason="Confirm the tax against the source",
+        ).json()
         assert (returned["status"], returned["review_state"]) == ("needs_review", "returned")
     finally:
-        MigrationExecutor(connection).migrate(after)
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
 
 
 @pytest.mark.django_db
@@ -298,7 +348,7 @@ def test_failed_ocr_can_be_retried_without_losing_audit(client, operator, monkey
     monkeypatch.setenv("DOCOPS_TESSERACT", "/missing/docops-tesseract")
     result = upload(client, content).json()
     assert any(issue["code"] == "ocr_unavailable" for issue in result["issues"])
-    monkeypatch.setattr(services, "extract", lambda _: {
+    monkeypatch.setattr(services, "extract", lambda _, **kwargs: {
         "values": expected_values, "method": "ocr", "duration_ms": 1, "page_count": 1,
     })
     retry = action(client, "api-process", result["id"], revision=1)
@@ -310,7 +360,7 @@ def test_failed_ocr_can_be_retried_without_losing_audit(client, operator, monkey
 def test_recovers_committed_upload_after_interrupted_processing(client, operator, monkeypatch):
     values, content = order()
 
-    def interrupted(_):
+    def interrupted(_, **kwargs):
         raise RuntimeError("Synthetic interruption")
 
     with monkeypatch.context() as patch:

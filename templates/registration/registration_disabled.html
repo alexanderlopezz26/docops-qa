@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Account setup unavailable" %} · DocOps QA{% endblock %}
+{% block content %}
+  <section class="card auth-card" role="status">
+    <h1>{% trans "Account setup is restricted" %}</h1>
+    <p>{% trans "This DocOps server does not allow public self-registration. Ask your organization administrator to provision or invite your account." %}</p>
+    <p><a href="{% url 'login' %}">{% trans "Return to sign in" %}</a></p>
+  </section>
+{% endblock %}

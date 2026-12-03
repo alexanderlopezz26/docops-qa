@@ -9,7 +9,7 @@ import pytest
 from reportlab.pdfgen.canvas import Canvas
 
 from documents import extraction
-from documents.domain import parse
+from documents.domain import DEFAULT_TEMPLATE_FIELDS, parse
 from documents.extraction import extract, run_worker
 from documents.worker import join_stacked_fields
 from scripts.evaluate_layout import layout_pdf
@@ -88,6 +88,39 @@ def test_real_english_ocr(scenario, english_ocr):
     result = extract(make_pdf(values, 0, scenario, rng))
     assert result["values"] == values
     assert "ocr" in result["method"]
+
+
+@pytest.fixture
+def spanish_ocr():
+    command = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")
+    if not command:
+        pytest.skip("Tesseract with Spanish and English language data is required")
+    result = subprocess.run([command, "--list-langs"], capture_output=True, text=True, check=True)
+    installed = set(result.stdout.splitlines())
+    if not {"eng", "spa"}.issubset(installed):
+        pytest.skip("Spanish and English Tesseract language data are required")
+
+
+@pytest.mark.parametrize("ocr_languages", ("spa", "spa+eng"))
+def test_real_spanish_ocr_with_configured_template(ocr_languages, spanish_ocr):
+    rng = random.Random(2026)
+    values = expected(31, rng)
+    values["supplier"] = "Suministros del Pacífico"
+    content = make_pdf(values, 0, "scan", rng, language="es")
+    template = {
+        "ocr_languages": ocr_languages,
+        "date_order": "auto",
+        "fields": DEFAULT_TEMPLATE_FIELDS,
+    }
+    result = extract(content, template=template)
+
+    assert "error" not in result
+    assert "ocr" in result["method"]
+    assert result["values"] == values
+    assert result["issues"] == []
+    for field, matches in result["evidence"].items():
+        assert matches
+        assert matches[0]["method"] == "ocr"
 
 
 @pytest.mark.parametrize("angle", (90, 180, 270))

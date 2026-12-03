@@ -1,6 +1,6 @@
-{% load static %}
+{% load static i18n %}
 <!doctype html>
-<html lang="en">
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,17 +9,28 @@
   <link rel="stylesheet" href="{% static 'app.css' %}">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main">{% trans "Skip to content" %}</a>
   <header class="top">
-    <nav class="wrap nav" aria-label="Main navigation">
-      <a class="brand" href="{% url 'queue' %}"><span aria-hidden="true">D</span> DocOps QA</a>
-      {% if user.is_authenticated %}
+    <nav class="wrap nav" aria-label="{% trans 'Main navigation' %}">
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'queue' %}{% else %}{% url 'login' %}{% endif %}"><span aria-hidden="true">D</span> DocOps QA</a>
       <div class="account">
-        <a class="nav-link" href="{% url 'assigned-reviews' %}">Assigned reviews</a>
-        <span>{{ user.get_username }}</span>
-        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet">Sign out</button></form>
+        {% if user.is_authenticated %}
+          <a class="nav-link" href="{% url 'template-list' %}">{% trans "Templates" %}</a>
+          <a class="nav-link" href="{% url 'database-settings' %}">{% trans "Database" %}</a>
+          <a class="nav-link" href="{% url 'assigned-reviews' %}">{% trans "Assigned reviews" %}</a>
+          <span>{{ user.get_username }}</span>
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet">{% trans "Sign out" %}</button></form>
+        {% endif %}
+        <form method="post" action="{% url 'set-language' %}" class="language-picker">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <label class="visually-hidden" for="ui-language">{% trans "Interface language" %}</label>
+          <select id="ui-language" name="language" aria-label="{% trans 'Interface language' %}">
+            <option value="en"{% if LANGUAGE_CODE == "en" %} selected{% endif %}>English</option>
+            <option value="es"{% if LANGUAGE_CODE == "es" %} selected{% endif %}>Español</option>
+          </select>
+          <button class="quiet" type="submit">{% trans "Apply" %}</button>
+        </form>
       </div>
-      {% endif %}
     </nav>
   </header>
   <main id="main" class="wrap">{% block content %}{% endblock %}</main>

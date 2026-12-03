@@ -36,33 +36,64 @@ def expected(number, rng):
     }
 
 
-def order_lines(values, template, scenario):
+def spanish_value(field, raw):
+    if field == "issue_date":
+        parsed = date.fromisoformat(raw)
+        month = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")[parsed.month - 1]
+        return f"{parsed.day} de {month} de {parsed.year}"
+    if field == "currency":
+        return {"MXN": "Pesos mexicanos", "USD": "Dólares estadounidenses", "EUR": "Euros"}[raw]
+    if field in ("subtotal", "tax", "total"):
+        whole, cents = raw.split(".")
+        return f"{int(whole):,}".replace(",", ".") + "," + cents
+    return raw
+
+
+def order_lines(values, template, scenario, language="en"):
+    spanish_labels = {
+        "order_number": "Número de orden",
+        "supplier": "Proveedor",
+        "issue_date": "Fecha de emisión",
+        "currency": "Moneda",
+        "subtotal": "Subtotal",
+        "tax": "IVA",
+        "total": "Total a pagar",
+    }
     lines = []
     for field, aliases in FIELDS.items():
         if scenario == "missing" and field == "tax":
             continue
-        value = values[field]
+        raw = values[field]
         if scenario == "inconsistent" and field == "total":
-            value = f"{Decimal(value) + 5:.2f}"
-        if field == "issue_date" and template == 1:
-            value = date.fromisoformat(value).strftime("%d/%m/%Y")
-        if field == "issue_date" and template == 2:
-            value = value.replace("-", "/")
-        if field in ("subtotal", "tax", "total") and template == 2:
-            value = value.replace(".", ",")
-        label = "Synthetic item " + field if scenario == "unsupported" else aliases[template]
+            raw = f"{Decimal(raw) + 5:.2f}"
+        if language == "es":
+            label = spanish_labels[field]
+            value = spanish_value(field, raw)
+        else:
+            label = aliases[template]
+            value = raw
+            if field == "issue_date" and template == 1:
+                value = date.fromisoformat(value).strftime("%d/%m/%Y")
+            if field == "issue_date" and template == 2:
+                value = value.replace("-", "/")
+            if field in ("subtotal", "tax", "total") and template == 2:
+                value = value.replace(".", ",")
+        if scenario == "unsupported":
+            label = "Synthetic item " + field
         lines.append(f"{label}: {value}")
         if scenario == "ambiguous" and field == "total":
-            duplicate = f"{Decimal(values[field]) + 9:.2f}"
+            duplicate_raw = f"{Decimal(values[field]) + 9:.2f}"
+            duplicate = spanish_value(field, duplicate_raw) if language == "es" else duplicate_raw
             lines.append(f"{label}: {duplicate}")
     return lines
 
 
-def native_pdf(lines, template):
+def native_pdf(lines, template, language="en"):
     stream = io.BytesIO()
     pdf = Canvas(stream, pagesize=(540, 480), invariant=1)
     pdf.setFont("Helvetica-Bold", 22)
-    pdf.drawString(44, 421, ("PURCHASE ORDER", "PROCUREMENT FORM", "ORDER SUMMARY")[template])
+    title = ("ORDEN DE COMPRA", "FORMATO DE COMPRAS", "RESUMEN DE PEDIDO")[template] if language == "es" else ("PURCHASE ORDER", "PROCUREMENT FORM", "ORDER SUMMARY")[template]
+    pdf.drawString(44, 421, title)
     pdf.setStrokeColorRGB(0.2, 0.3, 0.45)
     pdf.line(44, 402, 496, 402)
     pdf.setFont(("Helvetica", "Courier", "Times-Roman")[template], 17)
@@ -73,8 +104,8 @@ def native_pdf(lines, template):
     return stream.getvalue()
 
 
-def scan(lines, template, degraded, rng):
-    with pdfium.PdfDocument(native_pdf(lines, template)) as source:
+def scan(lines, template, degraded, rng, language="en"):
+    with pdfium.PdfDocument(native_pdf(lines, template, language)) as source:
         with closing(source[0]) as page:
             with closing(page.render(scale=2.5 if not degraded else 1.4, grayscale=True)) as bitmap:
                 image = bitmap.to_pil().copy()
@@ -86,12 +117,12 @@ def scan(lines, template, degraded, rng):
     return image
 
 
-def make_pdf(values, template, scenario, rng):
+def make_pdf(values, template, scenario, rng, *, language="en"):
     if scenario == "corrupt":
         return f"%PDF-1.7\nSynthetic broken file {values['order_number']}\n".encode()
-    lines = order_lines(values, template, scenario)
+    lines = order_lines(values, template, scenario, language=language)
     if scenario not in {"scan", "degraded", "mixed"}:
-        return native_pdf(lines, template)
+        return native_pdf(lines, template, language=language)
     stream = io.BytesIO()
     pdf = Canvas(stream, pagesize=(540, 480), invariant=1)
     if scenario == "mixed":
@@ -100,7 +131,7 @@ def make_pdf(values, template, scenario, rng):
             pdf.drawString(55, 370 - index * 34, line)
         pdf.showPage()
         lines = lines[3:]
-    image = scan(lines, template, scenario == "degraded", rng)
+    image = scan(lines, template, scenario == "degraded", rng, language=language)
     pdf.drawImage(ImageReader(image), 0, 0, 540, 480)
     pdf.showPage()
     pdf.save()

@@ -1,14 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Sign in · DocOps QA{% endblock %}
+{% load i18n %}
+{% block title %}{% trans 'Sign in' %} · DocOps QA{% endblock %}
 {% block content %}
   <section class="card login">
-    <h1>Sign in</h1>
-    <p class="muted">Access your purchase orders and review history.</p>
+    <h1>{% trans 'Sign in' %}</h1>
+    <p class="muted">{% trans 'Access your purchase orders and review history.' %}</p>
     <form method="post">
       {% csrf_token %}
       {{ form.as_p }}
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
-      <button>Sign in</button>
+      <button type="submit">{% trans 'Sign in' %}</button>
     </form>
+    <p class="account-prompt">{% trans 'New to DocOps QA?' %} <a href="{% url 'register' %}">{% trans 'Create a local account' %}</a>.</p>
   </section>
 {% endblock %}

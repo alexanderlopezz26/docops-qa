@@ -1,78 +1,197 @@
 import csv
 import io
 import json
+import logging
 from functools import wraps
 from uuid import UUID
 
+from django.conf import settings
+from django.contrib.auth import get_user_model, login as auth_login
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.views import LoginView
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db import connection, transaction
+from django.db.models import CharField, Count, Q
+from django.db.models.functions import Cast
 from django.http import Http404, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, redirect, render, reverse
+from django.utils import translation
+from django.utils.translation import gettext_lazy as _
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import services
-from .domain import FIELDS, LABELS
+from .domain import DEFAULT_TEMPLATE_FIELDS, FIELDS, LABELS, schema_fields
 from .extraction import run_worker
-from .models import ApprovedRecord, Document
+from .models import ApprovedRecord, Document, DocumentTemplate, UserPreference
 from .reviewers import is_reviewer
+from .template_services import ensure_default_template, owned_template, template_field_labels
 
 Status = Document.Status
 ReviewState = Document.ReviewState
 OWNER_QUEUE_STATES = {
-    "all": ("All statuses", Q()),
+    "all": (_("All statuses"), Q()),
     ReviewState.RETURNED: (ReviewState.RETURNED.label, Q(review_state=ReviewState.RETURNED)),
     Status.REVIEW: (Status.REVIEW.label, Q(status=Status.REVIEW, review_state=ReviewState.PERSONAL)),
     Status.FAILED: (Status.FAILED.label, Q(status=Status.FAILED)),
-    Status.UPLOADED: ("Awaiting extraction", Q(status=Status.UPLOADED)),
+    Status.UPLOADED: (_("Awaiting extraction"), Q(status=Status.UPLOADED)),
     Status.READY: (Status.READY.label, Q(status=Status.READY, review_state=ReviewState.PERSONAL)),
     ReviewState.PENDING: (ReviewState.PENDING.label, Q(review_state=ReviewState.PENDING)),
     Status.APPROVED: (Status.APPROVED.label, Q(status=Status.APPROVED)),
 }
 EXPORT_PAGE_SIZE = 20
 EXPORT_ERRORS = {
-    "invalid_export_selection": "Select 1 to 20 distinct orders from this page.",
-    "export_selection_unavailable": "At least one selection is unavailable. Select approved orders from this page.",
+    "invalid_export_selection": _("Select 1 to 20 distinct orders from this page."),
+    "export_selection_unavailable": _("At least one selection is unavailable. Select approved orders from this page."),
 }
 ISSUE_TEXT = {
-    "missing": "Required value is missing",
-    "ambiguous": "Conflicting values were found",
-    "invalid": "Value does not match a supported format",
-    "inconsistent_total": "Total differs from subtotal plus tax by more than one cent",
-    "low_ocr_confidence": "Tesseract reported low confidence. Verify against the source",
-    "confirm_stacked_value": "OCR linked separate lines. Check the source and save the confirmed field",
-    "invalid_pdf": "PDF could not be opened",
-    "encrypted_pdf": "Encrypted PDF",
-    "page_limit": "PDF must have between 1 and 8 pages",
-    "dimension_limit": "PDF page dimensions exceed the supported limit",
-    "text_limit": "Extracted text exceeds the supported limit",
-    "worker_timeout": "PDF processing exceeded its time limit",
-    "worker_failed": "PDF processing stopped early",
-    "worker_limits_unavailable": "Worker resource limits could not be applied",
-    "memory_limit": "PDF processing exceeded its memory limit",
-    "ocr_unavailable": "English OCR is unavailable",
-    "ocr_timeout": "English OCR timed out",
-    "ocr_failed": "English OCR reported an error",
+    "missing": _("Required value is missing"),
+    "ambiguous": _("Conflicting values were found"),
+    "invalid": _("Value does not match a supported format"),
+    "ambiguous_date": _("Date could mean either day/month/year or month/day/year. Set the template format or correct it manually."),
+    "inconsistent_total": _("Total differs from subtotal plus tax by more than one cent"),
+    "low_ocr_confidence": _("Tesseract reported low confidence. Verify against the source"),
+    "confirm_stacked_value": _("OCR linked separate lines. Check the source and save the confirmed field"),
+    "invalid_pdf": _("PDF could not be opened"),
+    "encrypted_pdf": _("Encrypted PDF"),
+    "page_limit": _("PDF must have between 1 and 8 pages"),
+    "dimension_limit": _("PDF page dimensions exceed the supported limit"),
+    "text_limit": _("Extracted text exceeds the supported limit"),
+    "worker_timeout": _("PDF processing exceeded its time limit"),
+    "worker_failed": _("PDF processing stopped early"),
+    "worker_limits_unavailable": _("Worker resource limits could not be applied"),
+    "memory_limit": _("PDF processing exceeded its memory limit"),
+    "ocr_unavailable": _("OCR engine is unavailable"),
+    "ocr_timeout": _("OCR exceeded its time limit"),
+    "ocr_failed": _("OCR reported an error"),
+    "ocr_language_unsupported": _("The selected OCR languages are not supported."),
+    "ocr_language_missing": _("Install the language data selected in this template."),
 }
 ERROR_TEXT = {
-    "pdf_extension_required": "Choose a file with the .pdf extension.",
-    "pdf_media_type_required": "Choose a PDF upload.",
-    "pdf_signature_required": "The file does not have a valid PDF header.",
-    "file_size_limit": "Choose a PDF between 1 byte and 8 MiB.",
-    "review_reason_required": "Enter a review note between 3 and 400 characters.",
-    "invalid_fields": "Select at least one field to save.",
-    "invalid_field_value": "Check the format of the selected values.",
-    "stale_revision": "Someone saved a newer revision. Review the latest values before saving.",
-    "invalid_document_state": "This document cannot be edited or approved in its current state.",
-    "unresolved_review_issues": "Resolve the listed issues before approving.",
-    "processing_already_complete": "A processing retry is unavailable for this revision.",
-    "invalid_reviewer": "Enter the username of another active operator with the reviewer role.",
-    "reviewer_already_assigned": "This reviewer already has the order.",
-    "review_is_pending": "The assigned reviewer must return the order before you can edit it.",
-    "independent_review_required": "The assigned reviewer must approve this order.",
-    "not_found": "This review action is unavailable.",
+    "pdf_extension_required": _("Choose a file with the .pdf extension."),
+    "pdf_media_type_required": _("Choose a PDF upload."),
+    "pdf_signature_required": _("The file does not have a valid PDF header."),
+    "file_size_limit": _("Choose a PDF between 1 byte and 8 MiB."),
+    "review_reason_required": _("Enter a review note between 3 and 400 characters."),
+    "invalid_fields": _("Select at least one field to save."),
+    "invalid_field_value": _("Check the format of the selected values."),
+    "stale_revision": _("Someone saved a newer revision. Review the latest values before saving."),
+    "invalid_document_state": _("This document cannot be edited or approved in its current state."),
+    "unresolved_review_issues": _("Resolve the listed issues before approving."),
+    "processing_already_complete": _("A processing retry is unavailable for this revision."),
+    "invalid_reviewer": _("Enter the username of another active operator with the reviewer role."),
+    "reviewer_already_assigned": _("This reviewer already has the order."),
+    "review_is_pending": _("The assigned reviewer must return the order before you can edit it."),
+    "independent_review_required": _("The assigned reviewer must approve this order."),
+    "not_found": _("This review action is unavailable."),
+    "invalid_template": _("Choose an active template that belongs to your account."),
 }
+
+logger = logging.getLogger(__name__)
+
+
+@never_cache
+@login_required
+@require_GET
+def database_status(request):
+    db_settings = connection.settings_dict
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            connected = cursor.fetchone() == (1,)
+    except Exception:
+        # Never expose database exception details or connection credentials in the UI.
+        logger.warning("DocOps database health check failed.")
+        connected = False
+    shared_server = settings.DOCOPS_DEPLOYMENT_MODE == "server"
+    return render(request, "documents/database_status.html", {
+        "connected": connected,
+        "database_name": _("Managed by server administrator") if shared_server else db_settings.get("NAME", ""),
+        "database_host": _("Private server connection") if shared_server else db_settings.get("HOST") or "localhost",
+        "database_port": _("Hidden") if shared_server else db_settings.get("PORT") or "",
+        "database_engine": "PostgreSQL" if "postgresql" in db_settings.get("ENGINE", "") else "Database",
+    })
+
+
+@never_cache
+def sign_in(request):
+    if not get_user_model().objects.exists():
+        if settings.DOCOPS_DEPLOYMENT_MODE == "server":
+            return render(request, "registration/registration_disabled.html", status=503)
+        return redirect("register")
+    response = LoginView.as_view(template_name="registration/login.html")(request)
+    if request.user.is_authenticated:
+        preference, _ = UserPreference.objects.get_or_create(
+            user=request.user,
+            defaults={"language": request.session.get("docops_language", "en")},
+        )
+        request.session["docops_language"] = preference.language
+        translation.activate(preference.language)
+        request.LANGUAGE_CODE = preference.language
+    return response
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def register(request):
+    if settings.DOCOPS_DEPLOYMENT_MODE == "server":
+        return render(request, "registration/registration_disabled.html", status=403)
+    if request.user.is_authenticated:
+        return redirect("queue")
+
+    form = UserCreationForm(request.POST or None)
+    form.fields["username"].widget.attrs.update({
+        "autocomplete": "username",
+        "autocapitalize": "none",
+        "spellcheck": "false",
+    })
+    form.fields["password1"].widget.attrs["autocomplete"] = "new-password"
+    form.fields["password2"].widget.attrs["autocomplete"] = "new-password"
+
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                user = form.save()
+                language = request.session.get("docops_language", "en")
+                UserPreference.objects.get_or_create(user=user, defaults={"language": language})
+                if request.POST.get("load_demo") == "1":
+                    from .demo import seed_demo
+
+                    seed_demo(user)
+        except Exception:
+            logger.exception("DocOps account registration failed.")
+            form.add_error(
+                None,
+                _("The account could not be created. If you selected demo data, try again without it."),
+            )
+        else:
+            auth_login(request, user)
+            request.session["docops_language"] = language
+            translation.activate(language)
+            request.LANGUAGE_CODE = language
+            return redirect("queue")
+
+    return render(request, "registration/register.html", {"form": form})
+
+
+@never_cache
+@require_POST
+def set_language(request):
+    language = request.POST.get("language", "")
+    if language not in {"en", "es"}:
+        return HttpResponse(_("Unsupported language."), status=400)
+    if request.user.is_authenticated:
+        UserPreference.objects.update_or_create(user=request.user, defaults={"language": language})
+    request.session["docops_language"] = language
+    request.session.modified = True
+    translation.activate(language)
+    request.LANGUAGE_CODE = language
+    target = request.POST.get("next") or request.META.get("HTTP_REFERER", "")
+    if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        target = reverse("queue") if request.user.is_authenticated else reverse("login")
+    return redirect(target)
 
 
 def owned(request, pk):
@@ -104,6 +223,14 @@ def documents_page(request, *, scope="owned"):
     return Paginator(documents, 25).get_page(request.GET.get("page"))
 
 
+def summary_fields_for(snapshot, values, *, limit=2):
+    definitions = schema_fields(snapshot if isinstance(snapshot, dict) and snapshot.get("fields") else None)
+    return [
+        {"key": item.get("key"), "data_type": item.get("data_type", "text"), "label": item.get("label", item.get("key", "")), "value": values.get(item.get("key"))}
+        for item in definitions
+        if isinstance(item, dict) and item.get("key") and values.get(item.get("key")) not in (None, "")
+    ][:limit]
+
 def as_document(document):
     return {
         "id": str(document.pk), "source_name": document.source_name, "status": document.status,
@@ -111,7 +238,7 @@ def as_document(document):
         "revision": document.revision, "values": document.values, "issues": document.issues,
         "review_state": document.review_state,
         "reviewer": document.reviewer.get_username() if document.reviewer_id else None,
-        "review_assigned_at": document.review_assigned_at,
+        "review_assigned_at": document.review_assigned_at, "template": document.template_snapshot,
     }
 
 
@@ -122,8 +249,8 @@ def run_data(run):
         "version": run.version, "method": run.method, "duration_ms": run.duration_ms,
         "error_code": run.error_code, "ocr_error": run.ocr_error, "at": run.created_at,
         "evidence": run.evidence, "values": run.values, "issues": run.issues,
+        "template": run.template_snapshot,
     }
-
 
 def history(document):
     return [
@@ -138,9 +265,19 @@ def history(document):
 @require_http_methods(["GET", "POST"])
 def queue(request):
     error = None
+    default_template = ensure_default_template(request.user)
+    available_templates = DocumentTemplate.objects.filter(owner=request.user, is_active=True)
+    selected_template = default_template
     if request.method == "POST":
         try:
-            document, created = services.upload(request.user, request.FILES.get("pdf"))
+            selected_id = request.POST.get("template_id")
+            if selected_id:
+                selected_template = owned_template(request.user, selected_id)
+                if selected_template is None:
+                    raise services.WorkflowError("invalid_template", 404)
+            document, created = services.upload(
+                request.user, request.FILES.get("pdf"), template=selected_template,
+            )
             services.process(document, request.user)
             target = redirect("detail", pk=document.pk)
             if not created:
@@ -149,11 +286,10 @@ def queue(request):
         except services.WorkflowError as failure:
             error = failure
     documents = Document.objects.filter(owner=request.user).select_related("reviewer").defer("issues")
-    query = request.GET.get("q", "").strip()
+    query = request.GET.get("q", "").strip()[:100]
     if query:
-        documents = documents.filter(
-            Q(source_name__icontains=query) | Q(values__order_number__icontains=query)
-            | Q(values__supplier__icontains=query)
+        documents = documents.annotate(values_search_text=Cast("values", output_field=CharField())).filter(
+            Q(source_name__icontains=query) | Q(values_search_text__icontains=query)
         )
     status = request.GET.get("status", "all")
     if status not in OWNER_QUEUE_STATES:
@@ -162,15 +298,22 @@ def queue(request):
         key: Count("pk", filter=condition) for key, (_, condition) in OWNER_QUEUE_STATES.items()
     })
     documents = documents.filter(OWNER_QUEUE_STATES[status][1])
+    page = Paginator(documents, 25).get_page(request.GET.get("page"))
+    for document in page.object_list:
+        snapshot = document.template_snapshot if isinstance(document.template_snapshot, dict) else {}
+        document.template_name = snapshot.get("name") or _("Standard purchase order")
+        document.summary_fields = summary_fields_for(snapshot, document.values)
     return render(request, "documents/queue.html", {
-        "documents": Paginator(documents, 25).get_page(request.GET.get("page")),
+        "documents": page,
         "query": query,
         "queue_status": status,
         "queue_counts": counts,
         "queue_options": [(key, label, counts[key]) for key, (label, _) in OWNER_QUEUE_STATES.items()],
         "error": ERROR_TEXT.get(error.code, error.code) if error else "",
+        "templates": available_templates,
+        "selected_template": selected_template,
+        "default_template": default_template,
     }, status=error.status if error else 200)
-
 
 @login_required
 @never_cache
@@ -188,13 +331,16 @@ def detail(request, pk):
     document = visible(request, pk)
     error = None
     draft = {}
+    field_definitions = schema_fields(document.template_snapshot or None)
+    field_keys = [item["key"] for item in field_definitions]
+    field_labels = {item["key"]: item.get("label", item["key"]) for item in field_definitions}
     if request.method == "POST":
         revision = request.POST.get("revision", "")
         revision = int(revision) if revision.isascii() and revision.isdigit() and len(revision) < 10 else None
         action = request.POST.get("action")
         try:
             if action == "correct":
-                fields = {field: request.POST[field] for field in FIELDS
+                fields = {field: request.POST[field] for field in field_keys
                           if field in request.POST and request.POST.get(f"confirm_{field}")}
                 services.correct(document, request.user, revision, fields, request.POST.get("reason"))
             elif action == "approve":
@@ -219,11 +365,16 @@ def detail(request, pk):
         else:
             return redirect("detail", pk=pk)
     run = document.runs.first()
-    fields = [{"key": field, "label": label, "value": draft.get(field, document.values.get(field, "")),
-               "selected": bool(draft.get(f"confirm_{field}")),
-               "sources": run.evidence.get(field, []) if run else []}
-              for field, label in LABELS.items()]
-    issues = [dict(entry, label=LABELS.get(entry["field"], "Document"),
+    fields = [{
+        "key": item["key"],
+        "label": item.get("label", item["key"]),
+        "value": draft.get(item["key"], document.values.get(item["key"], "")),
+        "selected": bool(draft.get(f"confirm_{item['key']}")),
+        "sources": run.evidence.get(item["key"], []) if run else [],
+        "data_type": item.get("data_type", "text"),
+        "required": item.get("required", True),
+    } for item in field_definitions]
+    issues = [dict(entry, label=field_labels.get(entry["field"], "Document"),
                    message=ISSUE_TEXT.get(entry["code"], entry["code"]))
               for entry in document.issues]
     audit = [dict(item, label=item["action"].replace("_", " ").capitalize())
@@ -292,10 +443,19 @@ def approved_records(actor):
 
 
 def csv_download(records, filename):
+    records = list(records)
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
-    writer.writerow(FIELDS)
-    writer.writerows([csv_cell(record.values[field]) for field in FIELDS] for record in records)
+    fields = []
+    for record in records:
+        snapshot = getattr(record, "template_snapshot", None) or {}
+        for item in schema_fields(snapshot):
+            key = item["key"]
+            if key not in fields:
+                fields.append(key)
+    writer.writerow(fields or list(FIELDS))
+    writer.writerows([csv_cell(record.values.get(field, "")) for field in (fields or list(FIELDS))]
+                     for record in records)
     response = HttpResponse(stream.getvalue(), content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{filename}"'
     return response
@@ -330,20 +490,65 @@ def export_orders(request):
         except services.WorkflowError as error:
             failure = error
     results = approved_records(request.user).select_related("document").order_by("-at", "document_id")
-    query = request.GET.get("q", "").strip()
+    query = request.GET.get("q", "").strip()[:100]
     if query:
-        results = results.filter(
-            Q(values__order_number__icontains=query) | Q(values__supplier__icontains=query)
-            | Q(document__source_name__icontains=query)
+        results = results.annotate(values_search_text=Cast("values", output_field=CharField())).filter(
+            Q(values_search_text__icontains=query) | Q(document__source_name__icontains=query)
         )
     page = Paginator(results, EXPORT_PAGE_SIZE).get_page(request.GET.get("page"))
+    for record in page.object_list:
+        snapshot = record.template_snapshot or getattr(record.document, "template_snapshot", {}) or {}
+        record.template_name = snapshot.get("name") or _("Standard purchase order")
+        all_fields = summary_fields_for(snapshot, record.values, limit=None)
+        order_field = next(
+            (field for field in all_fields
+             if field["key"] == "order_number" or field["data_type"] == "order_number"),
+            None,
+        )
+        supplier_field = next(
+            (field for field in all_fields
+             if field["key"] == "supplier" or field["data_type"] == "supplier"),
+            None,
+        )
+        record.order_number = order_field["value"] if order_field else ""
+        record.supplier_name = supplier_field["value"] if supplier_field else ""
+        identity_keys = {
+            field["key"] for field in (order_field, supplier_field) if field
+        }
+        record.summary_fields = [
+            field for field in all_fields if field["key"] not in identity_keys
+        ][:2]
+
+        has_order = record.order_number not in (None, "")
+        has_supplier = record.supplier_name not in (None, "")
+        filename = record.document.source_name
+
+        if has_order and has_supplier:
+            record.selection_label = _("Select %(order)s for %(supplier)s from %(filename)s") % {
+                "order": record.order_number,
+                "supplier": record.supplier_name,
+                "filename": filename,
+            }
+        elif has_order:
+            record.selection_label = _("Select order %(order)s from %(filename)s") % {
+                "order": record.order_number,
+                "filename": filename,
+            }
+        elif has_supplier:
+            record.selection_label = _("Select approved document for %(supplier)s from %(filename)s") % {
+                "supplier": record.supplier_name,
+                "filename": filename,
+            }
+        else:
+            record.selection_label = _("Select approved document from %(filename)s") % {
+                "filename": filename,
+            }
     return render(request, "documents/export_orders.html", {
         "documents": page,
         "query": query,
         "selected": set(selection),
         "error": EXPORT_ERRORS[failure.code] if failure else "",
     }, status=failure.status if failure else 200)
-
 
 def api(view):
     @wraps(view)
@@ -407,11 +612,14 @@ def listing(request, *, scope="owned"):
 def api_documents(request):
     if request.method == "GET":
         return listing(request)
-    document, created = services.upload(request.user, request.FILES.get("pdf"))
+    template_id = request.POST.get("template_id")
+    template = owned_template(request.user, template_id) if template_id else ensure_default_template(request.user)
+    if template is None:
+        raise services.WorkflowError("invalid_template", 404)
+    document, created = services.upload(request.user, request.FILES.get("pdf"), template=template)
     document = services.process(document, request.user)
     return JsonResponse(dict(as_document(document), duplicate=not created),
                         status=201 if created else 200)
-
 
 @api
 @require_GET

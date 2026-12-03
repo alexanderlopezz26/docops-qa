@@ -2,22 +2,22 @@
 
 DocOps QA turns synthetic purchase-order PDFs into reviewed records that a purchasing operator can hand off as CSV or JSON. Django and PostgreSQL track the source, field evidence and decisions. PDFium reads native text and renders previews. Tesseract reads scanned pages locally. Operators resolve flagged values, assign an independent reviewer when required, and export an approved snapshot with an audit trail.
 
-[Run the demo](#demo-with-two-accounts) · [OCR results](#evaluation) · [Architecture tour](docs/architecture-tour.html) · [Interview guide in Spanish](PORTFOLIO_GUIDE.md)
+[Run the demo](#demo-with-two-accounts) · [OCR results](#evaluation) · [Shared-server plan](docs/shared-server-architecture.md) · [Architecture tour](docs/architecture-tour.html) · [Interview guide in Spanish](PORTFOLIO_GUIDE.md)
 
 ## Run locally on Windows
 
-Use CPython **3.15.2** (x64), PowerShell 7, PostgreSQL 18 binaries, and Tesseract 5.5.5 with the English model. The application binds to localhost. The database helper initializes a new PostgreSQL cluster inside `.runtime`, with a separate database, login, and generated credentials.
+Use CPython **3.15.2** (x64), PowerShell 7, PostgreSQL 18 binaries, and Tesseract 5.5.5 with both English (`eng`) and Spanish (`spa`) language data. The application binds to localhost. The database helper initializes a new PostgreSQL cluster inside `.runtime`, with a separate database, login, and generated credentials. The browser interface is available in English and Spanish; the selected interface language is saved to the operator account.
 
-CPython **3.15.2 on Windows x64** is the recommended, tested setup. Django 6.1.3 sets the declared minimum at **3.12**. The applicable pins have matching wheels for standard CPython **3.12–3.15** on Windows x64 and Linux x86-64 with glibc 2.28 or newer. The other Python series and Linux still need application-level testing. Linux needs a separately configured local PostgreSQL server and Tesseract with English data because the database bootstrap script targets Windows. [Compatibility and extraction evidence](docs/extraction-evidence.md#runtime-and-reproducibility)
+CPython **3.15.2 on Windows x64** is the recommended, tested setup. Django 6.1.3 sets the declared minimum at **3.12**. The applicable pins have matching wheels for standard CPython **3.12–3.15** on Windows x64 and Linux x86-64 with glibc 2.28 or newer. The other Python series and Linux still need application-level testing. Linux needs a separately configured local PostgreSQL server and Tesseract with the language data selected by each template because the database bootstrap script targets Windows. [Compatibility and extraction evidence](docs/extraction-evidence.md#runtime-and-reproducibility)
 
 For the tested portable OCR setup, download the [MSYS2 x86-64 release archive](https://github.com/msys2/msys2-installer/releases/tag/2026-11-20), verify its published SHA-256, and extract `msys64` into `.runtime`. From the repository root, install the signed engine and model packages.
 
 ```powershell
 $env:MSYSTEM = "UCRT64"
-& .\.runtime\msys64\usr\bin\bash.exe -lc 'pacman -Sy --needed mingw-w64-ucrt-x86_64-tesseract-ocr mingw-w64-ucrt-x86_64-tesseract-data-eng'
+& .\.runtime\msys64\usr\bin\bash.exe -lc 'pacman -Sy --needed mingw-w64-ucrt-x86_64-tesseract-ocr mingw-w64-ucrt-x86_64-tesseract-data-eng mingw-w64-ucrt-x86_64-tesseract-data-spa'
 ```
 
-The verified package versions were `tesseract-ocr 5.5.5-1` and `tesseract-data-eng 4.1.0-3`. MSYS2 publishes the [engine](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-ocr) and [model](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-data-eng) metadata. If Tesseract is already installed, set `DOCOPS_TESSERACT` to its absolute executable path in the following block.
+The verified package versions were `tesseract-ocr 5.5.5-1` and `tesseract-data-eng 4.1.0-3`; install the matching Spanish `tesseract-data-spa` package as well. MSYS2 publishes the [engine](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-ocr), [English model](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-data-eng), and [Spanish model](https://packages.msys2.org/packages/mingw-w64-ucrt-x86_64-tesseract-data-spa) metadata. If Tesseract is already installed, set `DOCOPS_TESSERACT` to its absolute executable path in the following block.
 
 ```powershell
 py -3.15 -m venv .venv
@@ -28,16 +28,34 @@ $python = ".\.venv\Scripts\python.exe"
 .\scripts\start_local_db.ps1
 . .\.runtime\local-env.ps1
 $env:DOCOPS_TESSERACT = (Resolve-Path ".runtime/msys64/ucrt64/bin/tesseract.exe").Path
-& $env:DOCOPS_TESSERACT --list-langs
+& $env:DOCOPS_TESSERACT --list-langs  # Confirm that eng and spa are listed
 
 & $python manage.py migrate
-& $python manage.py create_operator demo
 & $python -m scripts.generate_documents
 & $python manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
-Sign in to [the local queue](http://127.0.0.1:8000/) with the password you entered.
+Open [the local queue](http://127.0.0.1:8000/). On a new database, DocOps QA opens account creation automatically. Create a local operator account and optionally select **Load synthetic demo orders** to add three fictional purchase orders to that account. The form applies Django's configured password validators and signs you in after registration. The login page also offers account creation later, so you can add another local operator without using a terminal command.
 
+### Interface language and document templates
+
+Choose **English** or **Español** from the language selector in the header, including on the sign-in and registration pages. Before authentication the selection is kept in the session; after sign-in it is saved to the operator's `UserPreference` record and restored on future visits.
+
+Use **Templates** to create or configure document profiles. The date setting can follow day/month/year, month/day/year, year/month/day, or **Detect when unambiguous**. In automatic mode, a numeric date such as `03/04/2026` is deliberately left for human review because it could represent either 3 April or 4 March. Each template defines its OCR language (`eng`, `spa` or `spa+eng`), field keys, labels and alternate labels/synonyms, data types, required fields and export order. The built-in **Purchase order** template is bilingual and includes common Spanish and English labels for supplier, order number, dates, currency, subtotal, tax/IVA and total. Select a template when uploading a PDF. Add your own labels when a supplier uses different wording.
+
+The chosen template and its field definitions are snapshotted on the document and extraction run. Editing a template affects future uploads; it does not reinterpret documents already processed. Extracted values, review changes, audit events and approved snapshots remain in the project's PostgreSQL database. Values are stored under the stable field keys defined by the chosen template, so custom templates can produce different field sets.
+
+Tesseract is called with the language allowlist selected by the template. A scanned PDF requires the corresponding `.traineddata` pack to be installed; if one is missing, DocOps flags the OCR problem for review instead of silently changing languages. Native PDF text extraction does not require OCR language packs. OCR language selection is not a guarantee that an arbitrary form can be understood: configure aliases to match the document, verify extracted evidence against its source page and keep uncertain values in human review.
+
+### Shared-server deployment for teams
+
+The supported setup described above is **Local mode**. A self-hosted shared-server design is being developed for teams: one central Django application and one private PostgreSQL database, with workstation browsers connecting over HTTPS (and an approved VPN where needed). PostgreSQL credentials stay on the server; workstations never connect directly to the database.
+
+The development branch includes an initial, opt-in deployment configuration parser, Django security checks and server-mode rejection of public self-registration. It does **not** yet implement shared workspaces, invitation acceptance, the administrator member panel, workspace-wide document access, or the asynchronous job queue needed for safe multi-worker OCR. Do not set `DOCOPS_DEPLOYMENT_MODE=server` for team operation until those remaining components and the release gates have been implemented and verified.
+
+See the [shared-server architecture](docs/shared-server-architecture.md), [administrator/workstation setup guide](docs/shared-server-runbook.md) and [shared-server UI/UX specification](docs/shared-server-ux.md) for the target topology, database-role separation, invitation model, permissions and rollout checklist. These documents describe the target design, not a currently available production deployment.
+
+Use **Database** in the header for a read-only connection health check. It shows the engine, host, port and database name, but never displays passwords, secret keys or connection strings. The local bootstrap stores random credentials under the ignored `.runtime` directory and gives the application role no database-creation privilege. Do not copy `.runtime/local-env.ps1` or `postgres-admin.txt` into Git or share their contents.
 The database helper defaults to PostgreSQL binaries in `C:\Program Files\PostgreSQL\18\bin` and port `56438`. On first use, pass `-PostgresBin` or `-Port` to override them. For a dedicated database you already provisioned, set the shell variables listed in [.env.example](.env.example). To stop the helper's database cluster, run `pg_ctl.exe stop -D .runtime/postgres -m fast` using your PostgreSQL binary path.
 
 ## Triage the document queue
@@ -55,10 +73,10 @@ Use the same settings as the application shell. Existing installs can run `manag
 & $python manage.py set_reviewer demo-reviewer
 ```
 
-1. Sign in as `demo`, upload `data/generated/po-00064.pdf` and change **Total** from `797.07` to `792.07`. Check **Include Total**, write a note and save. The corrected total equals the printed subtotal plus tax.
-2. Enter `demo-reviewer` in **Reviewer username** and click **Send for independent review**. The order awaits a decision and its fields are locked.
+1. Sign in with the operator account you created in the browser, upload `data/generated/po-00064.pdf` and change **Total** from `797.07` to `792.07`. Check **Include Total**, write a note and save. The corrected total equals the printed subtotal plus tax.
+2. With the reviewer account created by the commands above, enter `demo-reviewer` in **Reviewer username** and click **Send for independent review**. The order awaits a decision and its fields are locked.
 3. Sign in as `demo-reviewer` in a second browser profile. Open **Assigned reviews**, inspect the preview and return the order with a reason such as “Please confirm the supplier name against the source.”
-4. As `demo`, verify the supplier, record your confirmation with **Save corrections**, and resubmit. As the reviewer, open the assignment again and approve it. As `demo`, download CSV and JSON and inspect the two actors in **Audit history**.
+4. Sign in again with the original operator account, verify the supplier, record your confirmation with **Save corrections**, and resubmit. As the reviewer, open the assignment again and approve it. As the owner, download CSV and JSON and inspect the two actors in **Audit history**.
 
 An order can use personal approval until its first assignment. From then on it needs independent approval, even if returned. The owner can reassign a pending order to another active reviewer. The assigned reviewer can read the preview, fields and audit while the order is pending or after approving it. The owner downloads the source PDF and approved exports. Run `manage.py set_reviewer USERNAME --revoke` to remove review access for an account.
 

@@ -4,9 +4,10 @@ import re
 from django.db import transaction
 from django.utils import timezone
 
-from .domain import EXTRACTOR_VERSION, FIELDS, PDF_LIMIT, normalize, stacked_review_issues, validate
+from .domain import EXTRACTOR_VERSION, PDF_LIMIT, normalize_value, schema_fields, stacked_review_issues, validate
 from .extraction import extract
 from .models import ApprovedRecord, AuditEvent, Document, ExtractionRun, RejectedUpload, SourcePDF
+from .template_services import ensure_default_template, template_snapshot
 from .reviewers import eligible_reviewers, is_reviewer
 
 Status = Document.Status
@@ -30,7 +31,7 @@ def reject_upload(actor, code, status=400):
     raise WorkflowError(code, status)
 
 
-def upload(actor, pdf):
+def upload(actor, pdf, template=None):
     if pdf is None or not pdf.name.lower().endswith(".pdf"):
         reject_upload(actor, "pdf_extension_required")
     if pdf.content_type not in {"application/pdf", "application/octet-stream"}:
@@ -42,20 +43,27 @@ def upload(actor, pdf):
         reject_upload(actor, "file_size_limit", 413)
     if not re.match(rb"%PDF-[12]\.[0-9](?:\r|\n)", content[:12]):
         reject_upload(actor, "pdf_signature_required")
+    template = template or ensure_default_template(actor)
+    if template.owner_id != actor.pk or not template.is_active:
+        raise WorkflowError("invalid_template", 404)
     name = pdf.name.replace("\\", "/").split("/")[-1]
     name = "".join(character for character in name if character.isprintable())[:200] or "upload.pdf"
-    return store_pdf(actor, name, content)
+    return store_pdf(actor, name, content, template=template)
 
 
 @transaction.atomic
-def store_pdf(actor, name, content):
+def store_pdf(actor, name, content, *, template=None):
+    defaults = {"source_name": name}
+    if template is not None:
+        if template.owner_id != actor.pk or not template.is_active:
+            raise WorkflowError("invalid_template", 404)
+        defaults.update(template=template, template_snapshot=template_snapshot(template))
     document, created = Document.objects.get_or_create(
-        owner=actor, checksum=hashlib.sha256(content).hexdigest(),
-        defaults={"source_name": name},
+        owner=actor, checksum=hashlib.sha256(content).hexdigest(), defaults=defaults,
     )
     if created:
         SourcePDF.objects.create(document=document, content=content)
-        event(document, actor, "uploaded")
+        event(document, actor, "uploaded", template_id=str(template.pk) if template else None)
     else:
         event(document, actor, "duplicate_upload")
     return document, created
@@ -98,7 +106,8 @@ def process(document, actor, *, retry=False, revision=None):
     elif document.status != Status.UPLOADED:
         return document
 
-    result = extract(bytes(document.source.content))
+    schema = document.template_snapshot or None
+    result = extract(bytes(document.source.content), template=schema)
     error = result.get("error", "")
     values = result.get("values", {})
     issues = [*result.get("issues", []), *stacked_review_issues(values, result.get("evidence", {}))]
@@ -114,6 +123,7 @@ def process(document, actor, *, retry=False, revision=None):
         document=document, version=EXTRACTOR_VERSION, method=result.get("method", ""),
         duration_ms=result["duration_ms"], error_code=error, ocr_error=result.get("ocr_error", ""),
         evidence=result.get("evidence", {}), values=values, issues=issues,
+        template_snapshot=schema or {},
     )
     event(document, actor, "extracted", run_id=run.id, status=document.status, retry=retry)
     return document
@@ -137,7 +147,7 @@ def review_reason(reason):
 
 
 def require_valid_values(document):
-    issues = document.issues or validate(document.values)
+    issues = document.issues or validate(document.values, document.template_snapshot or None)
     if issues:
         raise WorkflowError("unresolved_review_issues", 409, issues)
 
@@ -192,26 +202,30 @@ def correct(document, actor, revision, corrections, reason):
     if document.review_state == ReviewState.PENDING:
         raise WorkflowError("review_is_pending", 409)
     reason = review_reason(reason)
-    if not isinstance(corrections, dict) or not corrections or corrections.keys() - FIELDS.keys():
+    field_specs = {item["key"]: item for item in schema_fields(document.template_snapshot or None)}
+    if not isinstance(corrections, dict) or not corrections or corrections.keys() - field_specs.keys():
         raise WorkflowError("invalid_fields")
     values = document.values.copy()
     changes = {}
     for field, raw in corrections.items():
         if not isinstance(raw, str) or len(raw) > 200:
             raise WorkflowError("invalid_field_value")
-        value = normalize(field, raw)
+        value = normalize_value(
+            field, raw, field_specs[field].get("data_type"),
+            date_order=document.template_snapshot.get("date_order", "dmy"),
+        )
         if value is None:
             raise WorkflowError("invalid_field_value", issues=[{"field": field, "code": "invalid"}])
         values[field] = value
         changes[field] = {"from": document.values.get(field), "to": value}
 
-    issues = validate(values)
+    issues = validate(values, document.template_snapshot or None)
     issues.extend(
         entry for entry in document.issues
-        if entry["code"] in {"low_ocr_confidence", "ambiguous", "invalid", "confirm_stacked_value"}
+        if entry["code"] in {"low_ocr_confidence", "ambiguous", "ambiguous_date", "invalid", "confirm_stacked_value"}
         and entry["field"] not in changes
     )
-    unresolved = {entry["field"] for entry in issues if entry["code"] in {"ambiguous", "invalid"}}
+    unresolved = {entry["field"] for entry in issues if entry["code"] in {"ambiguous", "ambiguous_date", "invalid"}}
     issues = [entry for entry in issues if entry["code"] != "missing" or entry["field"] not in unresolved]
     document.values = values
     document.issues = issues
@@ -233,7 +247,10 @@ def approve(document, actor, revision):
         raise WorkflowError("independent_review_required", 409)
     require_valid_values(document)
     # Freeze the approved values in the same transaction as the status and audit event.
-    ApprovedRecord.objects.create(document=document, actor=actor, values=document.values)
+    ApprovedRecord.objects.create(
+        document=document, actor=actor, values=document.values,
+        template_snapshot=document.template_snapshot,
+    )
     document.status = Status.APPROVED
     if not owner:
         document.review_state = ReviewState.COMPLETED

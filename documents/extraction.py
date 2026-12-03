@@ -7,22 +7,30 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from .domain import PDF_LIMIT, parse
+from .domain import ALLOWED_OCR_LANGUAGES, PDF_LIMIT, parse
 
 WORKER_SECONDS = 35
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def run_worker(content, mode, *, page=1):
+def run_worker(content, mode, *, page=1, schema=None):
     if len(content) > PDF_LIMIT:
         return {"error": "file_too_large"}, None
     allowed = {"path", "systemroot", "windir", "temp", "tmp", "tmpdir",
-               "docops_tesseract", "tessdata_prefix", "ld_library_path"}
+               "docops_tesseract", "docops_ocr_langs", "tessdata_prefix", "ld_library_path"}
     env = {key: value for key, value in os.environ.items() if key.lower() in allowed}
     env["OMP_THREAD_LIMIT"] = "1"
+    languages = schema.get("ocr_languages", "eng") if isinstance(schema, dict) else "eng"
+    if languages not in ALLOWED_OCR_LANGUAGES:
+        return {"error": "ocr_language_unsupported"}, None
+    env["DOCOPS_OCR_LANGS"] = languages
     with TemporaryDirectory(prefix="docops-") as directory:
         folder = Path(directory)
         (folder / "source.pdf").write_bytes(content)
+        if schema is not None:
+            (folder / "template-schema.json").write_text(
+                json.dumps(schema, ensure_ascii=False, separators=(",", ":")), encoding="utf-8",
+            )
         with subprocess.Popen(
             [sys.executable, "-m", "documents.worker", directory, mode, str(page)],
             cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -48,15 +56,15 @@ def run_worker(content, mode, *, page=1):
         return result, image.read_bytes() if mode == "preview" and image.is_file() else None
 
 
-def extract(content, *, ocr=True, confidence_floor=None):
+def extract(content, *, ocr=True, confidence_floor=None, template=None):
     started = monotonic()
     try:
-        result, _ = run_worker(content, "extract" if ocr else "native")
+        result, _ = run_worker(content, "extract" if ocr else "native", schema=template)
     except (OSError, ValueError):
         result = {"error": "worker_failed"}
     if "error" not in result:
         arguments = {} if confidence_floor is None else {"confidence_floor": confidence_floor}
-        values, evidence, issues = parse(result.pop("lines"), **arguments)
+        values, evidence, issues = parse(result.pop("lines"), schema=template, **arguments)
         if result.get("ocr_error"):
             issues.append({"field": "", "code": result["ocr_error"]})
         result.update(values=values, evidence=evidence, issues=issues)

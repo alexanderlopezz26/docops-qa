@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Document templates" %} · DocOps QA{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'queue' %}">← {% trans "Purchase orders" %}</a>
+  <div class="heading">
+    <h1>{% trans "Document templates" %}</h1>
+    <p class="muted">{% trans "Configure the languages, labels and fields used to read your documents." %}</p>
+  </div>
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans "Your templates" %}</h2>
+      <a class="button" href="{% url 'template-create' %}">{% trans "Create template" %}</a>
+    </div>
+    {% if templates %}
+      <div class="table-scroll"><table>
+        <thead><tr><th scope="col">{% trans "Name" %}</th><th scope="col">{% trans "OCR languages" %}</th><th scope="col">{% trans "Fields" %}</th><th scope="col">{% trans "Status" %}</th><th scope="col">{% trans "Action" %}</th></tr></thead>
+        <tbody>{% for item in templates %}
+          <tr>
+            <td><strong>{{ item.name }}</strong>{% if item.is_default %}<small>{% trans "Default for new uploads" %}</small>{% endif %}<small>{{ item.description }}</small></td>
+            <td>{{ item.get_ocr_languages_display }}</td>
+            <td>{{ item.fields.count }}</td>
+            <td>{% if item.is_active %}<span class="status ready">{% trans "Active" %}</span>{% else %}<span class="status">{% trans "Inactive" %}</span>{% endif %}</td>
+            <td><a href="{% url 'template-edit' item.pk %}">{% trans "Configure" %}</a></td>
+          </tr>
+        {% endfor %}</tbody>
+      </table></div>
+    {% else %}
+      <p class="muted">{% trans "No templates yet. Create one to define the fields and languages for your documents." %}</p>
+    {% endif %}
+  </section>
+  <p class="muted">{% trans "Previously processed documents keep the template snapshot used at the time of extraction. Editing a template only affects future uploads." %}</p>
+{% endblock %}

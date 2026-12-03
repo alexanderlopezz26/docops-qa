@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Database connection" %} · DocOps QA{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'queue' %}">← {% trans "Purchase orders" %}</a>
+  <div class="heading">
+    <h1>{% trans "Database connection" %}</h1>
+    <p class="muted">{% trans "Check the private PostgreSQL connection used to store your templates, documents and review history." %}</p>
+  </div>
+  <section class="card database-card">
+    <div class="card-title">
+      <h2>{% trans "Connection status" %}</h2>
+      {% if connected %}<span class="status approved">{% trans "Connected" %}</span>
+      {% else %}<span class="status failed">{% trans "Unavailable" %}</span>{% endif %}
+    </div>
+    {% if connected %}
+      <p>{% trans "The database responded to a read-only health check." %}</p>
+    {% else %}
+      <p class="notice error" role="alert">{% trans "DocOps could not verify the database connection. Check the local PostgreSQL service and your private runtime configuration, then retry." %}</p>
+    {% endif %}
+    <dl class="database-details">
+      <div><dt>{% trans "Database engine" %}</dt><dd>{{ database_engine }}</dd></div>
+      <div><dt>{% trans "Database name" %}</dt><dd>{{ database_name }}</dd></div>
+      <div><dt>{% trans "Host" %}</dt><dd>{{ database_host }}</dd></div>
+      <div><dt>{% trans "Port" %}</dt><dd>{{ database_port }}</dd></div>
+    </dl>
+    <p class="muted">{% trans "For safety, database passwords and secret keys are not displayed or editable in the browser. DocOps uses its own local PostgreSQL instance and credentials stored outside the repository." %}</p>
+    <a class="button secondary" href="{% url 'database-settings' %}">{% trans "Check connection again" %}</a>
+  </section>
+{% endblock %}
