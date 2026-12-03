@@ -22,7 +22,7 @@ The PostgreSQL job sets `DOCOPS_TEST_POSTGRES=1` and uses an isolated, disposabl
 From the repository root, with the project virtual environment and Tesseract language packs installed:
 
 ```powershell
-$python = ".\\.venv\\Scripts\\python.exe"
+$python = ".\.venv\Scripts\python.exe"
 & $python -m pip install -r requirements.txt
 & $python -m pip check
 & $python manage.py check
