@@ -34,6 +34,7 @@ def test_local_mode_remains_loopback_only_and_preserves_existing_defaults():
     assert config["mode"] == "local"
     assert config["allowed_hosts"] == ["127.0.0.1", "localhost", "[::1]"]
     assert config["database"]["HOST"] == "127.0.0.1"
+    assert config["database"]["ENGINE"] == "django.db.backends.postgresql"
     assert config["database"]["USER"] == "docops_qa"
     assert config["debug"] is False
     assert config["trusted_proxy"] is False
@@ -139,6 +140,7 @@ def test_server_mode_forces_secure_defaults_and_exact_origins():
     assert config["allowed_hosts"] == ["docops.example.test", "docs.example.test"]
     assert config["csrf_trusted_origins"] == ["https://docops.example.test"]
     assert config["trusted_proxy"] is True
+    assert config["database"]["ENGINE"] == "django.db.backends.postgresql"
     assert config["database"]["OPTIONS"]["connect_timeout"] == 5
 
 
