@@ -4,6 +4,10 @@ DocOps QA turns synthetic purchase-order PDFs into reviewed records that a purch
 
 [Run the demo](#demo-with-two-accounts) · [OCR results](#evaluation) · [Shared-server plan](docs/shared-server-architecture.md) · [Architecture tour](docs/architecture-tour.html) · [Interview guide in Spanish](PORTFOLIO_GUIDE.md)
 
+## Releases
+
+See [GitHub Releases](https://github.com/alexanderlopezz26/docops-qa/releases) for published versions and the [tag list](https://github.com/alexanderlopezz26/docops-qa/tags). Release history is summarized in [CHANGELOG.md](CHANGELOG.md); the current release notes are [v0.5.0](docs/releases/v0.5.0.md).
+
 ## Run locally on Windows
 
 Use CPython **3.15.2** (x64), PowerShell 7, PostgreSQL 18 binaries, and Tesseract 5.5.5 with both English (`eng`) and Spanish (`spa`) language data. The application binds to localhost. The database helper initializes a new PostgreSQL cluster inside `.runtime`, with a separate database, login, and generated credentials. The browser interface is available in English and Spanish; the selected interface language is saved to the operator account.
