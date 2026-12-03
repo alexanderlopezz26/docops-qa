@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The CI pipeline is the quality gate for changes proposed to `main`. It runs against pull requests and branch pushes. The repository remains private, and application deployment is deliberately not automated yet.
+The CI pipeline is the quality gate for changes proposed to `main`. It runs for pull requests targeting `main` and after commits land in `main`. The repository remains private, and application deployment is deliberately not automated yet.
 
 ## Continuous integration
 
