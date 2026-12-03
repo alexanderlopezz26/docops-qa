@@ -1,5 +1,5 @@
-{% load i18n %}
 {% extends "base.html" %}
+{% load i18n %}
 {% block title %}{% trans 'Export approved orders' %} · DocOps QA{% endblock %}
 {% block content %}
   <a class="back" href="{% url 'queue' %}">← {% trans 'Purchase orders' %}</a>
@@ -24,9 +24,11 @@
             {% with id=record.document_id|stringformat:"s" %}
             <tr>
               <td><input type="checkbox" name="document_ids" value="{{ id }}"
-                   aria-label="{% trans 'Select approved document' %}: {{ record.template_name }} — {{ record.document.source_name }}"
+                   aria-label="{{ record.selection_label }}"
                    {% if id in selected %}checked{% endif %}></td>
               <td><a href="{% url 'detail' record.document_id %}">{{ record.template_name }}</a>
+                {% if record.order_number %}<small>{{ record.order_number }}</small>{% endif %}
+                {% if record.supplier_name %}<small>{{ record.supplier_name }}</small>{% endif %}
                 {% for field in record.summary_fields %}<small>{{ field.label }}: {{ field.value }}</small>{% endfor %}
                 <small>{{ record.document.source_name }}</small></td>
               <td>{{ record.at|date:"Y-m-d H:i" }}</td>

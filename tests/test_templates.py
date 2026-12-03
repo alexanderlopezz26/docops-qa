@@ -1,3 +1,4 @@
+from copy import deepcopy
 import pytest
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -18,7 +19,9 @@ def test_user_can_choose_spanish_before_registration_and_preference_persists(cli
     })
     assert switched.status_code == 302
     assert client.session["docops_language"] == "es"
-    login_page = client.get(reverse("login"))
+    login_page = client.get(reverse("login"), follow=True)
+    assert login_page.status_code == 200
+    assert login_page.redirect_chain[-1][0] == reverse("register")
     assert b'<html lang="es">' in login_page.content
 
     response = client.post(reverse("register"), {
@@ -130,37 +133,47 @@ def test_api_rejects_template_owned_by_another_user(client, django_user_model):
 
 
 @pytest.mark.django_db
-def test_database_status_is_read_only_and_never_displays_credentials(client, django_user_model, settings):
+def test_database_status_is_read_only_and_never_displays_credentials(client, django_user_model, settings, monkeypatch):
     user = django_user_model.objects.create_user(username="database-user", password=PASSWORD)
     client.force_login(user)
-    settings.DATABASES["default"]["PASSWORD"] = "never-render-this-password"
-    response = client.get(reverse("database-settings"))
 
-    assert response.status_code == 200
-    assert b"Connection status" in response.content
-    assert b"never-render-this-password" not in response.content
-    assert b"DOCOPS_SECRET_KEY" not in response.content
+    database_settings = deepcopy(settings.DATABASES)
+    database_settings["default"]["PASSWORD"] = "never-render-this-password"
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(settings, "DATABASES", database_settings)
+        response = client.get(reverse("database-settings"))
+
+        assert response.status_code == 200
+        assert b"Connection status" in response.content
+        assert b"never-render-this-password" not in response.content
+        assert b"DOCOPS_SECRET_KEY" not in response.content
 
 
 
 @pytest.mark.django_db
-def test_shared_server_database_status_hides_internal_endpoint(client, django_user_model, settings):
+def test_shared_server_database_status_hides_internal_endpoint(client, django_user_model, settings, monkeypatch):
     user = django_user_model.objects.create_user(username="database-viewer", password=PASSWORD)
     client.force_login(user)
-    settings.DOCOPS_DEPLOYMENT_MODE = "server"
-    settings.DATABASES["default"].update({
+
+    database_settings = deepcopy(settings.DATABASES)
+    database_settings["default"].update({
         "NAME": "private_company_database",
         "HOST": "postgres.internal.example",
         "PORT": "55432",
         "PASSWORD": "never-render-this-password",
     })
 
-    response = client.get(reverse("database-settings"))
+    with monkeypatch.context() as scoped:
+        scoped.setattr(settings, "DOCOPS_DEPLOYMENT_MODE", "server")
+        scoped.setattr(settings, "DATABASES", database_settings)
 
-    assert response.status_code == 200
-    assert b"Private server connection" in response.content
-    assert b"Managed by server administrator" in response.content
-    assert b"postgres.internal.example" not in response.content
-    assert b"55432" not in response.content
-    assert b"private_company_database" not in response.content
-    assert b"never-render-this-password" not in response.content
+        response = client.get(reverse("database-settings"))
+
+        assert response.status_code == 200
+        assert b"Private server connection" in response.content
+        assert b"Managed by server administrator" in response.content
+        assert b"postgres.internal.example" not in response.content
+        assert b"55432" not in response.content
+        assert b"private_company_database" not in response.content
+        assert b"never-render-this-password" not in response.content

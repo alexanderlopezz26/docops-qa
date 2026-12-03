@@ -1,5 +1,5 @@
-{% load i18n %}
 {% extends "base.html" %}
+{% load i18n %}
 {% block title %}{% if is_new %}{% trans "Create template" %}{% else %}{% trans "Configure template" %}{% endif %} · DocOps QA{% endblock %}
 {% block content %}
   <a class="back" href="{% url 'template-list' %}">← {% trans "Document templates" %}</a>

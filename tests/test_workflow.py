@@ -137,11 +137,11 @@ def test_upgrade_flags_open_stacked_orders_without_changing_approved_history(cli
             if name == "pending":
                 options.update(
                     review_state="pending",
-                    reviewer=assignee,
+                    reviewer_id=assignee.pk,
                     review_assigned_at=timezone.now(),
                 )
             document = OldDocument.objects.create(
-                owner=owner,
+                owner_id=owner.pk,
                 source_name=name + ".pdf",
                 checksum=hashlib.sha256(document_content).hexdigest(),
                 status=status,
@@ -166,12 +166,12 @@ def test_upgrade_flags_open_stacked_orders_without_changing_approved_history(cli
             if name == "confirmed":
                 OldAuditEvent.objects.create(
                     document=document,
-                    actor=owner,
+                    actor_id=owner.pk,
                     action="corrected",
                     details={"changes": {"tax": {"from": values["tax"], "to": values["tax"]}}},
                 )
             if name == "approved":
-                OldApprovedRecord.objects.create(document=document, actor=owner, values=values)
+                OldApprovedRecord.objects.create(document=document, actor_id=owner.pk, values=values)
             old_documents[name] = document.pk
 
         MigrationExecutor(connection).migrate(after)
@@ -199,7 +199,9 @@ def test_upgrade_flags_open_stacked_orders_without_changing_approved_history(cli
         ).json()
         assert (returned["status"], returned["review_state"]) == ("needs_review", "returned")
     finally:
-        MigrationExecutor(connection).migrate(after)
+        executor = MigrationExecutor(connection)
+        executor.migrate(executor.loader.graph.leaf_nodes())
+
 
 
 @pytest.mark.django_db

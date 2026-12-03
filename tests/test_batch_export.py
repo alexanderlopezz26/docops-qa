@@ -138,6 +138,96 @@ def test_selection_identifies_supplier_when_order_number_and_filename_match(clie
     assert list(csv.DictReader(io.StringIO(response.content.decode()))) == [second_values]
 
 
+
+def test_export_finds_identity_fields_after_first_fifteen_schema_fields(client, django_user_model):
+    owner = django_user_model.objects.create_user(username="late-fields-operator")
+    client.force_login(owner)
+
+    fields = [
+        {"key": f"custom_{index}", "label": f"Custom field {index}", "data_type": "text"}
+        for index in range(15)
+    ]
+    fields.extend([
+        {"key": "order_number", "label": "Order reference", "data_type": "order_number"},
+        {"key": "supplier", "label": "Vendor", "data_type": "supplier"},
+    ])
+
+    snapshot = {"name": "Extended purchase form", "fields": fields}
+    values = {f"custom_{index}": f"value-{index}" for index in range(15)}
+    values.update({
+        "order_number": "PO-LATE-001",
+        "supplier": "Late Fields Supply",
+    })
+
+    document = Document.objects.create(
+        owner=owner,
+        checksum=uuid4().hex,
+        source_name="late-fields-order.pdf",
+        status=Document.Status.APPROVED,
+        template_snapshot=snapshot,
+        values=values,
+    )
+    ApprovedRecord.objects.create(
+        document=document,
+        actor=owner,
+        values=values,
+        template_snapshot=snapshot,
+    )
+
+    response = client.get(reverse("export-orders"))
+
+    assert response.status_code == 200
+    assert b"<small>PO-LATE-001</small>" in response.content
+    assert b"<small>Late Fields Supply</small>" in response.content
+    assert (
+        b'aria-label="Select PO-LATE-001 for Late Fields Supply from late-fields-order.pdf"'
+        in response.content
+    )
+
+
+def test_export_does_not_invent_missing_order_or_supplier_metadata(client, django_user_model):
+    owner = django_user_model.objects.create_user(username="missing-metadata-operator")
+    client.force_login(owner)
+
+    snapshot = {
+        "name": "Internal workflow template",
+        "fields": [
+            {"key": "description", "label": "Description", "data_type": "text"},
+        ],
+    }
+    values = {"description": "Parts shipment"}
+
+    document = Document.objects.create(
+        owner=owner,
+        checksum=uuid4().hex,
+        source_name="missing-metadata.pdf",
+        status=Document.Status.APPROVED,
+        template_snapshot=snapshot,
+        values=values,
+    )
+    ApprovedRecord.objects.create(
+        document=document,
+        actor=owner,
+        values=values,
+        template_snapshot=snapshot,
+    )
+
+    response = client.get(reverse("export-orders"))
+
+    assert response.status_code == 200
+    record = response.context["documents"][0]
+
+    assert record.order_number == ""
+    assert record.supplier_name == ""
+    assert record.template_name == "Internal workflow template"
+    assert str(record.selection_label) == (
+        "Select approved document from missing-metadata.pdf"
+    )
+    assert (
+        b'aria-label="Select approved document from missing-metadata.pdf"'
+        in response.content
+    )
+
 def test_search_approved_snapshots_across_pages(client, django_user_model):
     owner = django_user_model.objects.create_user(username="operator")
     other = django_user_model.objects.create_user(username="other")

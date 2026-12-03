@@ -226,7 +226,7 @@ def documents_page(request, *, scope="owned"):
 def summary_fields_for(snapshot, values, *, limit=2):
     definitions = schema_fields(snapshot if isinstance(snapshot, dict) and snapshot.get("fields") else None)
     return [
-        {"label": item.get("label", item.get("key", "")), "value": values.get(item.get("key"))}
+        {"key": item.get("key"), "data_type": item.get("data_type", "text"), "label": item.get("label", item.get("key", "")), "value": values.get(item.get("key"))}
         for item in definitions
         if isinstance(item, dict) and item.get("key") and values.get(item.get("key")) not in (None, "")
     ][:limit]
@@ -499,7 +499,50 @@ def export_orders(request):
     for record in page.object_list:
         snapshot = record.template_snapshot or getattr(record.document, "template_snapshot", {}) or {}
         record.template_name = snapshot.get("name") or _("Standard purchase order")
-        record.summary_fields = summary_fields_for(snapshot, record.values)
+        all_fields = summary_fields_for(snapshot, record.values, limit=None)
+        order_field = next(
+            (field for field in all_fields
+             if field["key"] == "order_number" or field["data_type"] == "order_number"),
+            None,
+        )
+        supplier_field = next(
+            (field for field in all_fields
+             if field["key"] == "supplier" or field["data_type"] == "supplier"),
+            None,
+        )
+        record.order_number = order_field["value"] if order_field else ""
+        record.supplier_name = supplier_field["value"] if supplier_field else ""
+        identity_keys = {
+            field["key"] for field in (order_field, supplier_field) if field
+        }
+        record.summary_fields = [
+            field for field in all_fields if field["key"] not in identity_keys
+        ][:2]
+
+        has_order = record.order_number not in (None, "")
+        has_supplier = record.supplier_name not in (None, "")
+        filename = record.document.source_name
+
+        if has_order and has_supplier:
+            record.selection_label = _("Select %(order)s for %(supplier)s from %(filename)s") % {
+                "order": record.order_number,
+                "supplier": record.supplier_name,
+                "filename": filename,
+            }
+        elif has_order:
+            record.selection_label = _("Select order %(order)s from %(filename)s") % {
+                "order": record.order_number,
+                "filename": filename,
+            }
+        elif has_supplier:
+            record.selection_label = _("Select approved document for %(supplier)s from %(filename)s") % {
+                "supplier": record.supplier_name,
+                "filename": filename,
+            }
+        else:
+            record.selection_label = _("Select approved document from %(filename)s") % {
+                "filename": filename,
+            }
     return render(request, "documents/export_orders.html", {
         "documents": page,
         "query": query,
