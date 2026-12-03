@@ -1,6 +1,6 @@
 import os
 import re
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -11,21 +11,90 @@ def csv_values(value):
     return tuple(dict.fromkeys(item.strip() for item in value.split(",") if item.strip()))
 
 
+IPV4_PRIVATE_DATABASE_NETWORKS = tuple(
+    ip_network(network)
+    for network in (
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+    )
+)
+IPV6_UNIQUE_LOCAL_DATABASE_NETWORK = ip_network("fc00::/7")
+DNS_LABEL_PATTERN = re.compile(
+    r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+)
+
+
+def _ip_address_from_host(host):
+    if not isinstance(host, str):
+        return None
+
+    candidate = host.strip()
+    if candidate.startswith("[") and candidate.endswith("]"):
+        candidate = candidate[1:-1]
+
+    try:
+        return ip_address(candidate)
+    except ValueError:
+        return None
+
+
 def is_loopback_host(host):
-    if host.lower() == "localhost":
+    if not isinstance(host, str):
+        return False
+
+    candidate = host.strip()
+    if candidate.lower() == "localhost":
         return True
-    try:
-        return ip_address(host.strip("[]")).is_loopback
-    except ValueError:
+
+    address = _ip_address_from_host(candidate)
+    if address is None or getattr(address, "scope_id", None):
         return False
 
+    return address.is_loopback
 
-def is_public_ip(host):
-    try:
-        address = ip_address(host.strip("[]"))
-    except ValueError:
+
+def is_valid_database_dns_host(host):
+    # Validate DNS hostname syntax without performing DNS resolution.
+    if not isinstance(host, str) or not host or host != host.strip():
         return False
-    return address.is_global
+
+    hostname = host[:-1] if host.endswith(".") else host
+
+    if (
+        not hostname
+        or len(hostname) > 253
+        or re.fullmatch(r"[0-9.]+", hostname)
+    ):
+        return False
+
+    labels = hostname.split(".")
+    return all(
+        len(label) <= 63 and DNS_LABEL_PATTERN.fullmatch(label)
+        for label in labels
+    )
+
+
+def is_allowed_database_host(host):
+    # Allow loopback, RFC1918 IPv4, IPv6 ULA, or valid private DNS names.
+    address = _ip_address_from_host(host)
+
+    if address is None:
+        return is_valid_database_dns_host(host)
+
+    if getattr(address, "scope_id", None):
+        return False
+
+    if address.is_loopback:
+        return True
+
+    if address.version == 4:
+        return any(
+            address in network
+            for network in IPV4_PRIVATE_DATABASE_NETWORKS
+        )
+
+    return address in IPV6_UNIQUE_LOCAL_DATABASE_NETWORK
 
 
 def validate_allowed_hosts(hosts):
@@ -119,8 +188,13 @@ def deployment_config(environ=None):
         raise ImproperlyConfigured("DOCOPS_DEBUG=1 is forbidden in server mode.")
     if not db_host or not db_name or not db_user or not db_password:
         raise ImproperlyConfigured("Server mode requires private PostgreSQL host, database, runtime user and password settings.")
-    if is_public_ip(db_host):
-        raise ImproperlyConfigured("A shared-server PostgreSQL host must be loopback or private-network DNS/IP, never a public IP address.")
+    if not is_allowed_database_host(db_host):
+        raise ImproperlyConfigured(
+            "A shared-server PostgreSQL host must be loopback, an RFC1918 IPv4 "
+            "address, an IPv6 unique-local address, or a syntactically valid DNS hostname. "
+            "DNS hostnames are not resolved here: verify that all "
+            "answers are approved private addresses and enforce network ACLs/firewall."
+        )
     if db_user.lower() in {"postgres", "docops_local_admin", "docops_migrator", "docops_owner", "docops_admin"}:
         raise ImproperlyConfigured("The Django runtime must use a restricted application database role, never an administrator or migration role.")
 

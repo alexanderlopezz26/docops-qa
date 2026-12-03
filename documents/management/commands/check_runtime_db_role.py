@@ -66,7 +66,20 @@ class Command(BaseCommand):
                               OR has_table_privilege(current_user, obj.oid, 'REFERENCES')
                               OR has_table_privilege(current_user, obj.oid, 'TRIGGER')
                           )
-                    ) AS has_excess_table_privileges
+                    ) AS has_excess_table_privileges,
+                    CASE
+                        -- MAINTAIN was introduced in PostgreSQL 17.
+                        WHEN current_setting('server_version_num')::integer >= 170000 THEN EXISTS (
+                            SELECT 1
+                            FROM pg_class AS obj
+                            JOIN pg_namespace AS ns ON ns.oid = obj.relnamespace
+                            WHERE obj.relkind IN ('r', 'p', 'm')
+                              AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
+                              AND ns.nspname NOT LIKE 'pg_toast%'
+                              AND has_table_privilege(current_user, obj.oid, 'MAINTAIN')
+                        )
+                        ELSE FALSE
+                    END AS has_excess_maintain_table_privilege
                 FROM pg_roles AS runtime_role
                 JOIN pg_database AS db ON db.datname = current_database()
                 WHERE runtime_role.rolname = current_user
@@ -83,6 +96,7 @@ class Command(BaseCommand):
             "ownership of application objects", "membership in migration/admin role",
             "membership in privileged PostgreSQL built-in role",
             "TRUNCATE/REFERENCES/TRIGGER table privileges",
+            "MAINTAIN table privileges",
         )
         elevated = [label for label, enabled in zip(labels, row, strict=True) if enabled]
         if elevated:

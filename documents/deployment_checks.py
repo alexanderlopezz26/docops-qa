@@ -1,3 +1,5 @@
+from config.deployment import is_loopback_host
+
 from django.conf import settings
 from django.core.checks import Error, Tags, register
 
@@ -37,8 +39,8 @@ def shared_server_security_check(app_configs, **kwargs):
     }:
         errors.append(Error("Django must use a restricted runtime PostgreSQL role.", id="docops.E009"))
     db_options = settings.DATABASES["default"].get("OPTIONS", {})
-    db_host = settings.DATABASES["default"].get("HOST", "")
-    if db_host not in {"127.0.0.1", "localhost", "::1"} and (
+    db_host = settings.DATABASES["default"].get("HOST", "") or ""
+    if not is_loopback_host(db_host) and (
         db_options.get("sslmode") != "verify-full" or not db_options.get("sslrootcert")
     ):
         errors.append(Error("Remote PostgreSQL connections must validate the server certificate.", id="docops.E010"))

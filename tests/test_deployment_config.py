@@ -52,6 +52,17 @@ def test_local_mode_remains_loopback_only_and_preserves_existing_defaults():
         {"DOCOPS_DB_USER": "postgres"},
         {"DOCOPS_DB_USER": "docops_migrator"},
         {"DOCOPS_DB_HOST": "8.8.8.8"},
+        {"DOCOPS_DB_HOST": "169.254.1.10"},
+        {"DOCOPS_DB_HOST": "224.0.0.1"},
+        {"DOCOPS_DB_HOST": "0.0.0.0"},
+        {"DOCOPS_DB_HOST": "100.64.0.1"},
+        {"DOCOPS_DB_HOST": "255.255.255.255"},
+        {"DOCOPS_DB_HOST": "::"},
+        {"DOCOPS_DB_HOST": "fe80::1"},
+        {"DOCOPS_DB_HOST": "ff02::1"},
+        {"DOCOPS_DB_HOST": "2001:db8::1"},
+        {"DOCOPS_DB_HOST": "bad host"},
+        {"DOCOPS_DB_HOST": "postgres..internal"},
         {"DOCOPS_ALLOWED_HOSTS": "not a hostname"},
         {"DOCOPS_CSRF_TRUSTED_ORIGINS": "https://docops.example.test:bad"},
         {"DOCOPS_DB_PASSWORD": ""},
@@ -85,6 +96,30 @@ def test_private_ipv4_database_host_is_allowed_with_verified_tls(tmp_path):
         DOCOPS_DB_SSLROOTCERT=str(certificate),
     ))
     assert config["database"]["HOST"] == "10.20.30.40"
+
+
+def test_private_ipv6_ula_database_host_is_allowed_with_verified_tls(tmp_path):
+    certificate = tmp_path / "postgres-ca.crt"
+    certificate.write_text("synthetic test certificate", encoding="utf-8")
+    config = deployment_config(server_environment(
+        DOCOPS_DB_HOST="fd12:3456:789a::10",
+        DOCOPS_DB_SSLMODE="verify-full",
+        DOCOPS_DB_SSLROOTCERT=str(certificate),
+    ))
+
+    assert config["database"]["HOST"] == "fd12:3456:789a::10"
+    assert config["database"]["OPTIONS"]["sslmode"] == "verify-full"
+
+
+@pytest.mark.parametrize(
+    "host",
+    ["localhost", "LOCALHOST", "127.0.0.2", "127.255.255.254", "::1", "[::1]"],
+)
+def test_server_mode_allows_loopback_database_hosts_without_remote_tls(host):
+    config = deployment_config(server_environment(DOCOPS_DB_HOST=host))
+
+    assert config["database"]["HOST"] == host
+    assert "sslmode" not in config["database"]["OPTIONS"]
 
 
 def test_remote_database_rejects_missing_or_unverified_certificate(tmp_path):
@@ -143,12 +178,32 @@ def test_deploy_check_is_quiet_for_local_mode():
         assert shared_server_security_check(None) == []
 
 
+@pytest.mark.parametrize(
+    "host",
+    ["localhost", "LOCALHOST", "127.0.0.2", "::1", "[::1]"],
+)
+def test_deploy_check_recognizes_all_loopback_database_hosts(host):
+    with override_settings(
+        DOCOPS_DEPLOYMENT_MODE="server",
+        DATABASES={
+            "default": {
+                "USER": "docops_app",
+                "HOST": host,
+                "OPTIONS": {},
+            }
+        },
+    ):
+        errors = shared_server_security_check(None)
+
+    assert "docops.E010" not in {error.id for error in errors}
+
+
 
 def test_runtime_database_role_audit_reports_restricted_permissions(monkeypatch, capsys):
     from documents.management.commands import check_runtime_db_role
 
     cursor = MagicMock()
-    cursor.fetchone.return_value = (False,) * 12
+    cursor.fetchone.return_value = (False,) * 13
     context = pytest.importorskip("unittest.mock").MagicMock()
     context.__enter__.return_value = cursor
     monkeypatch.setattr(check_runtime_db_role.connection, "cursor", lambda: context)
@@ -160,13 +215,15 @@ def test_runtime_database_role_audit_reports_restricted_permissions(monkeypatch,
     assert "pg_roles" in sql
     assert "current_user" in sql
     assert "pg_read_all_data" in sql
+    assert "MAINTAIN" in sql
+    assert "server_version_num" in sql
 
 
 def test_runtime_database_role_audit_fails_closed_for_superuser(monkeypatch):
     from documents.management.commands import check_runtime_db_role
 
     cursor = pytest.importorskip("unittest.mock").MagicMock()
-    cursor.fetchone.return_value = (True,) + (False,) * 11
+    cursor.fetchone.return_value = (True,) + (False,) * 12
     context = pytest.importorskip("unittest.mock").MagicMock()
     context.__enter__.return_value = cursor
     monkeypatch.setattr(check_runtime_db_role.connection, "cursor", lambda: context)
@@ -174,3 +231,17 @@ def test_runtime_database_role_audit_fails_closed_for_superuser(monkeypatch):
     with override_settings(DOCOPS_DEPLOYMENT_MODE="server"):
         with pytest.raises(CommandError, match="SUPERUSER"):
             call_command("check_runtime_db_role")
+
+
+def test_runtime_database_role_audit_fails_closed_for_table_maintain_privilege(monkeypatch):
+    from documents.management.commands import check_runtime_db_role
+
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (False,) * 12 + (True,)
+    context = MagicMock()
+    context.__enter__.return_value = cursor
+    monkeypatch.setattr(check_runtime_db_role.connection, "cursor", lambda: context)
+
+    with override_settings(DOCOPS_DEPLOYMENT_MODE="server"):
+        with pytest.raises(CommandError, match="MAINTAIN table privileges"):
+            call_command("check_runtime_db_role", skip_checks=True)

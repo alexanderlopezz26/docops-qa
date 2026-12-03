@@ -76,6 +76,8 @@ If PostgreSQL is on a separate private host, `DOCOPS_DB_HOST` must be its privat
 
 The application settings currently configure the reverse-proxy trust header only when the explicit setting is enabled. This is safe only if the reverse proxy is the sole network path to Django and overwrites, rather than forwards, any client-supplied `X-Forwarded-Proto` header.
 
+For a DNS database hostname, the application validates hostname syntax but deliberately does not resolve DNS during settings loading. Before deployment, verify that every A and AAAA answer (including CNAME targets) from the Django server points only to approved private network addresses. Enforce the same restriction with network ACLs or a firewall. This check must be repeated when DNS records or network infrastructure change; hostname syntax and TLS alone do not establish that the destination is private.
+
 ## Workstation onboarding
 
 When Shared-server mode is released, workstation onboarding should be:
