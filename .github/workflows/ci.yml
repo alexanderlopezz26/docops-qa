@@ -44,8 +44,8 @@ jobs:
             tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa
           languages="$(tesseract --list-langs 2>&1)"
           printf '%s\n' "$languages"
-          grep -Eq '^[[:space:]]+eng$' <<< "$languages"
-          grep -Eq '^[[:space:]]+spa$' <<< "$languages"
+          grep -Eq '^[[:space:]]*eng$' <<< "$languages"
+          grep -Eq '^[[:space:]]*spa$' <<< "$languages"
 
       - name: Install pinned Python dependencies
         run: python -m pip install -r requirements.txt
@@ -119,8 +119,8 @@ jobs:
             tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa
           languages="$(tesseract --list-langs 2>&1)"
           printf '%s\n' "$languages"
-          grep -Eq '^[[:space:]]+eng$' <<< "$languages"
-          grep -Eq '^[[:space:]]+spa$' <<< "$languages"
+          grep -Eq '^[[:space:]]*eng$' <<< "$languages"
+          grep -Eq '^[[:space:]]*spa$' <<< "$languages"
 
       - name: Install pinned Python dependencies
         run: python -m pip install -r requirements.txt
