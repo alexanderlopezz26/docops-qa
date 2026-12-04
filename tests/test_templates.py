@@ -5,7 +5,7 @@ from django.urls import reverse
 
 from documents import services
 from documents.models import ApprovedRecord, DocumentTemplate, TemplateField, UserPreference
-from documents.domain import DEFAULT_TEMPLATE_FIELDS
+from documents.domain import DEFAULT_TEMPLATE_FIELDS, parse
 from documents.template_services import ensure_default_template, template_snapshot
 
 
@@ -40,7 +40,7 @@ def _template_payload(fields, *, initial_count=0, name="Template test", is_defau
         data[f"fields-{index}-data_type"] = value.get("data_type", "text")
         data[f"fields-{index}-required"] = "on" if value.get("required", True) else ""
         data[f"fields-{index}-position"] = str(value.get("position", index))
-        data[f"fields-{index}-aliases_text"] = "\\n".join(value.get("aliases", []))
+        data[f"fields-{index}-aliases_text"] = "\n".join(value.get("aliases", []))
     for index in delete_indexes:
         data[f"fields-{index}-DELETE"] = "on"
     if add_fields:
@@ -229,6 +229,7 @@ def test_template_editor_adds_one_field_and_renders_removal_control_for_new_form
     assert response.context["formset"].total_form_count() == len(fields) + 1
     assert b'id="id_fields-7-key"' in response.content
     assert b'id="id_fields-0-DELETE"' in response.content
+    assert b'id="id_fields-7-DELETE"' in response.content
     assert b'class="remove-field"' in response.content
     assert b"Add one field" in response.content
 

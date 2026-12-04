@@ -26,8 +26,8 @@ msgstr "Añade al menos un campo a la plantilla."
 msgid "Add three fictional purchase orders to your own queue: one ready to approve and two that need attention. No real documents are used."
 msgstr "Añade tres órdenes de compra ficticias a tu bandeja: una lista para aprobar y dos que requieren atención. No se utilizan documentos reales."
 
-msgid "Add three more fields"
-msgstr "Añadir tres campos más"
+msgid "Add one field"
+msgstr "Añadir un campo"
 
 msgid "All statuses"
 msgstr "Todos los estados"
@@ -563,8 +563,8 @@ msgstr "No disponible"
 msgid "Unsupported language."
 msgstr "Idioma no compatible."
 
-msgid "Up to 15 fields"
-msgstr "Hasta 15 campos"
+msgid "Up to 50 fields"
+msgstr "Hasta 50 campos"
 
 msgid "Up to 8 MiB and 8 pages."
 msgstr "Hasta 8 MiB y 8 páginas."
