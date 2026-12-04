@@ -41,7 +41,7 @@
       </div>
       <div class="schema-guidance" id="template-field-storage-help">
         <span class="schema-guidance-icon" aria-hidden="true">↳</span>
-        <p>{% trans "The stable key is the storage name for the extracted value. OCR matches the display label or any alternate label, then saves the result under that key in the document record and exports." %}</p>
+        <p>{% trans "The stable key is the storage name for the extracted value. OCR matches the display label or any alternate label, then saves the result under that key in the database document record and exports." %}</p>
       </div>
       {{ formset.management_form }}
       {% if formset.non_form_errors %}<div class="notice error" role="alert">{{ formset.non_form_errors }}</div>{% endif %}
@@ -61,7 +61,7 @@
             <div class="field-grid">
               <div><label for="{{ field_form.key.id_for_label }}">{% trans "Stable key" %}</label>{{ field_form.key }}{{ field_form.key.errors }}<small>{{ field_form.key.help_text }}</small></div>
               <div><label for="{{ field_form.label.id_for_label }}">{% trans "Display label" %}</label>{{ field_form.label }}{{ field_form.label.errors }}</div>
-              <div><label for="{{ field_form.data_type.id_for_label }}">{% trans "Data type" %}</label>{{ field_form.data_type }}{{ field_form.data_type.errors }}<small>{{ field_form.data_type.help_text }}</small></div>
+              <div><label for="{{ field_form.data_type.id_for_label }}">{% trans "Normalization type" %}</label>{{ field_form.data_type }}{{ field_form.data_type.errors }}<small>{{ field_form.data_type.help_text }}</small></div>
               <div><label for="{{ field_form.aliases_text.id_for_label }}">{% trans "Other labels the document may use" %}</label>{{ field_form.aliases_text }}{{ field_form.aliases_text.errors }}<small>{{ field_form.aliases_text.help_text }}</small></div>
               <div><label>{{ field_form.required }} {% trans "Required field" %}</label></div>
               <div><label for="{{ field_form.position.id_for_label }}">{% trans "Export order" %}</label>{{ field_form.position }}{{ field_form.position.errors }}</div>

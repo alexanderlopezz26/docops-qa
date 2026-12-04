@@ -227,6 +227,7 @@ def test_template_editor_adds_one_field_and_renders_removal_control_for_new_form
 
     assert response.status_code == 200
     assert response.context["formset"].total_form_count() == len(fields) + 1
+    assert b"7 / 50" in response.content
     assert b'id="id_fields-7-key"' in response.content
     assert b'id="id_fields-0-DELETE"' in response.content
     assert b'id="id_fields-7-DELETE"' in response.content
@@ -346,3 +347,31 @@ def test_custom_ocr_value_persists_in_document_run_and_approved_record(monkeypat
     record = ApprovedRecord.objects.get(document=approved)
     assert record.values == {"delivery_address": "42 Harbor Road"}
     assert record.template_snapshot["fields"][0]["key"] == "delivery_address"
+
+
+
+@pytest.mark.django_db
+def test_template_editor_enforces_the_50_field_cap(client, django_user_model):
+    owner = django_user_model.objects.create_user(username="field-limit-owner")
+    template = ensure_default_template(owner)
+    TemplateField.objects.bulk_create([
+        TemplateField(
+            template=template,
+            key=f"custom_field_{index}",
+            label=f"Custom field {index}",
+            aliases=[],
+            data_type=TemplateField.DataType.TEXT,
+            required=False,
+            position=7 + index,
+        )
+        for index in range(43)
+    ])
+    client.force_login(owner)
+
+    response = client.get(reverse("template-edit", args=[template.pk]))
+
+    assert response.status_code == 200
+    assert response.context["formset"].total_form_count() == 50
+    assert response.context["max_template_fields"] == 50
+    assert b"Add one field" not in response.content
+    assert b"The template has reached the maximum of 50 fields." in response.content

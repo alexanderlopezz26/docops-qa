@@ -709,3 +709,13 @@ msgstr "Usa el signo menos rojo de cualquier campo para marcar ese apartado y el
 
 msgid "The template has reached the maximum of 50 fields."
 msgstr "La plantilla ha alcanzado el máximo de 50 campos."
+
+
+msgid "Normalization type"
+msgstr "Tipo de normalización"
+
+msgid "Choose how the OCR value is normalized. The stable key determines where it is stored."
+msgstr "Elige cómo se normaliza el valor del OCR. La clave estable determina dónde se almacena."
+
+msgid "The stable key is the storage name for the extracted value. OCR matches the display label or any alternate label, then saves the result under that key in the database document record and exports."
+msgstr "La clave estable es el nombre de almacenamiento del valor extraído. El OCR compara la etiqueta visible o cualquiera de sus alias y guarda el resultado con esa clave en el registro del documento en la base de datos y en las exportaciones."
