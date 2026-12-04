@@ -4,11 +4,48 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 
 from documents import services
-from documents.models import DocumentTemplate, UserPreference
+from documents.models import ApprovedRecord, DocumentTemplate, TemplateField, UserPreference
+from documents.domain import DEFAULT_TEMPLATE_FIELDS, parse
 from documents.template_services import ensure_default_template, template_snapshot
 
 
 PASSWORD = "Lemon-Quasar-74!Harbor"
+
+
+
+def _template_payload(fields, *, initial_count=0, name="Template test", is_default=False,
+                      delete_indexes=(), add_fields=False):
+    data = {
+        "name": name,
+        "description": "Template with configurable OCR fields",
+        "ocr_languages": "spa+eng",
+        "date_order": "auto",
+        "is_active": "on",
+        "fields-TOTAL_FORMS": str(len(fields)),
+        "fields-INITIAL_FORMS": str(initial_count),
+        "fields-MIN_NUM_FORMS": "0",
+        "fields-MAX_NUM_FORMS": "50",
+    }
+    if is_default:
+        data["is_default"] = "on"
+    for index, field in enumerate(fields):
+        value = field if isinstance(field, dict) else {
+            "id": field.pk, "key": field.key, "label": field.label,
+            "data_type": field.data_type, "required": field.required,
+            "position": field.position, "aliases": field.aliases,
+        }
+        data[f"fields-{index}-id"] = str(value.get("id") or "")
+        data[f"fields-{index}-key"] = value["key"]
+        data[f"fields-{index}-label"] = value["label"]
+        data[f"fields-{index}-data_type"] = value.get("data_type", "text")
+        data[f"fields-{index}-required"] = "on" if value.get("required", True) else ""
+        data[f"fields-{index}-position"] = str(value.get("position", index))
+        data[f"fields-{index}-aliases_text"] = "\n".join(value.get("aliases", []))
+    for index in delete_indexes:
+        data[f"fields-{index}-DELETE"] = "on"
+    if add_fields:
+        data["add_fields"] = "1"
+    return data
 
 
 @pytest.mark.django_db
@@ -177,3 +214,165 @@ def test_shared_server_database_status_hides_internal_endpoint(client, django_us
         assert b"55432" not in response.content
         assert b"private_company_database" not in response.content
         assert b"never-render-this-password" not in response.content
+
+@pytest.mark.django_db
+def test_template_editor_adds_one_field_and_renders_removal_control_for_new_forms(client, django_user_model):
+    owner = django_user_model.objects.create_user(username="one-field-author", password=PASSWORD)
+    template = ensure_default_template(owner)
+    fields = list(template.fields.all())
+    payload = _template_payload(fields, initial_count=len(fields), is_default=True, add_fields=True)
+    client.force_login(owner)
+
+    response = client.post(reverse("template-edit", args=[template.pk]), payload)
+
+    assert response.status_code == 200
+    assert response.context["formset"].total_form_count() == len(fields) + 1
+    assert b"8 / 50" in response.content
+    assert b'id="id_fields-7-key"' in response.content
+    assert b'id="id_fields-0-DELETE"' in response.content
+    assert b'id="id_fields-7-DELETE"' in response.content
+    assert b'class="remove-field"' in response.content
+    assert b"Add one field" in response.content
+
+
+@pytest.mark.django_db
+def test_user_can_create_custom_template_field_and_ocr_alias_maps_to_its_storage_key(client, django_user_model):
+    owner = django_user_model.objects.create_user(username="custom-schema-author", password=PASSWORD)
+    client.force_login(owner)
+    fields = [
+        {**item, "aliases": list(item["aliases"])}
+        for item in DEFAULT_TEMPLATE_FIELDS
+    ]
+    fields.append({
+        "key": "delivery_address",
+        "label": "Delivery address",
+        "aliases": ["Ship To", "Delivery location"],
+        "data_type": "text",
+        "required": False,
+        "position": 7,
+    })
+    response = client.post(
+        reverse("template-create"),
+        _template_payload(fields, initial_count=0, name="Purchase order plus delivery"),
+    )
+
+    assert response.status_code == 302
+    template = DocumentTemplate.objects.get(owner=owner, name="Purchase order plus delivery")
+    field = template.fields.get(key="delivery_address")
+    assert field.label == "Delivery address"
+    assert field.aliases == ["Ship To", "Delivery location"]
+    assert field.data_type == TemplateField.DataType.TEXT
+    assert template.fields.count() == len(DEFAULT_TEMPLATE_FIELDS) + 1
+    snapshot = template_snapshot(template)
+    assert any(item["key"] == "delivery_address" for item in snapshot["fields"])
+
+    values, evidence, issues = parse(
+        [{"text": "Ship To: 42 Harbor Road", "page": 1, "method": "ocr", "confidence": 97}],
+        schema={"date_order": "auto", "fields": [{
+            "key": "delivery_address", "label": "Delivery address",
+            "aliases": ["Ship To", "Delivery location"], "data_type": "text", "required": False,
+        }]},
+    )
+    assert values == {"delivery_address": "42 Harbor Road"}
+    assert evidence["delivery_address"][0]["raw"] == "42 Harbor Road"
+    assert issues == []
+
+
+@pytest.mark.django_db
+def test_removing_custom_field_deletes_only_template_definition_and_preserves_existing_document_snapshot(
+    client, django_user_model,
+):
+    owner = django_user_model.objects.create_user(username="field-remover", password=PASSWORD)
+    template = ensure_default_template(owner)
+    custom = TemplateField.objects.create(
+        template=template, key="delivery_address", label="Delivery address",
+        aliases=["Ship To"], data_type=TemplateField.DataType.TEXT,
+        required=False, position=7,
+    )
+    original_snapshot = template_snapshot(template)
+    document, created = services.store_pdf(
+        owner, "before-field-removal.pdf", b"synthetic source before field removal", template=template,
+    )
+    assert created
+    assert custom.pk
+
+    client.force_login(owner)
+    page = client.get(reverse("template-edit", args=[template.pk]))
+    assert page.status_code == 200
+    assert b'id="id_fields-7-DELETE"' in page.content
+
+    fields = list(template.fields.order_by("position", "id"))
+    payload = _template_payload(
+        fields, initial_count=len(fields), is_default=True, delete_indexes=[7],
+    )
+    response = client.post(reverse("template-edit", args=[template.pk]), payload)
+
+    assert response.status_code == 302
+    assert not template.fields.filter(key="delivery_address").exists()
+    document.refresh_from_db()
+    assert document.template_snapshot == original_snapshot
+    assert any(item["key"] == "delivery_address" for item in document.template_snapshot["fields"])
+
+
+@pytest.mark.django_db
+def test_custom_ocr_value_persists_in_document_run_and_approved_record(monkeypatch, django_user_model):
+    owner = django_user_model.objects.create_user(username="custom-value-owner")
+    template = DocumentTemplate.objects.create(owner=owner, name="Delivery only")
+    field = TemplateField.objects.create(
+        template=template, key="delivery_address", label="Delivery address",
+        aliases=["Ship To"], data_type=TemplateField.DataType.TEXT,
+        required=True, position=0,
+    )
+    document, created = services.store_pdf(
+        owner, "delivery-only.pdf", b"synthetic pdf bytes", template=template,
+    )
+    assert created
+
+    extracted = {
+        "values": {"delivery_address": "42 Harbor Road"},
+        "evidence": {"delivery_address": [{
+            "raw": "42 Harbor Road", "value": "42 Harbor Road", "page": 1,
+            "method": "ocr", "confidence": 98,
+        }]},
+        "issues": [], "method": "ocr", "duration_ms": 12, "page_count": 1,
+    }
+    monkeypatch.setattr(services, "extract", lambda content, template=None: extracted)
+    processed = services.process(document, owner)
+
+    assert processed.values == {"delivery_address": "42 Harbor Road"}
+    run = processed.runs.first()
+    assert run.values == processed.values
+    assert run.template_snapshot["fields"][0]["key"] == field.key
+
+    approved = services.approve(processed, owner, processed.revision)
+    record = ApprovedRecord.objects.get(document=approved)
+    assert record.values == {"delivery_address": "42 Harbor Road"}
+    assert record.template_snapshot["fields"][0]["key"] == "delivery_address"
+
+
+
+@pytest.mark.django_db
+def test_template_editor_enforces_the_50_field_cap(client, django_user_model):
+    owner = django_user_model.objects.create_user(username="field-limit-owner")
+    template = ensure_default_template(owner)
+    TemplateField.objects.bulk_create([
+        TemplateField(
+            template=template,
+            key=f"custom_field_{index}",
+            label=f"Custom field {index}",
+            aliases=[],
+            data_type=TemplateField.DataType.TEXT,
+            required=False,
+            position=7 + index,
+        )
+        for index in range(43)
+    ])
+    client.force_login(owner)
+
+    response = client.get(reverse("template-edit", args=[template.pk]))
+
+    assert response.status_code == 200
+    assert response.context["formset"].total_form_count() == 50
+    assert response.context["max_template_fields"] == 50
+    assert b"Add one field" not in response.content
+    assert b"The template has reached the maximum of 50 fields." in response.content

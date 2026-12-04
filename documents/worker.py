@@ -216,7 +216,8 @@ def read_pages(pdf, folder, mode, selected, schema=None):
             if mode == "extract" and len(re.findall(r"\w", text)) < 35 and not ocr_error:
                 try:
                     page_lines = ocr_lines(
-                        page, number, folder, deadline, recover_orientation=count == 1,
+                        page, number, folder, deadline,
+                        recover_orientation=count == 1, schema=schema,
                     ) or page_lines
                     methods.add("ocr")
                 except ProcessingError as error:

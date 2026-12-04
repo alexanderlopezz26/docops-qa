@@ -6,6 +6,9 @@ from .domain import normalize_label
 from .models import DocumentTemplate, TemplateField
 
 
+MAX_TEMPLATE_FIELDS = 50
+
+
 class DocumentTemplateForm(forms.ModelForm):
     class Meta:
         model = DocumentTemplate
@@ -56,7 +59,7 @@ class TemplateFieldForm(forms.ModelForm):
         if aliases and not self.initial.get("aliases_text"):
             self.initial["aliases_text"] = "\n".join(aliases)
         self.fields["key"].help_text = _("Stable key used in exports, e.g. order_number or delivery_address.")
-        self.fields["data_type"].help_text = _("Controls normalization and validation, not the OCR language.")
+        self.fields["data_type"].help_text = _("Choose how the OCR value is normalized. The stable key determines where it is stored.")
 
     def clean_position(self):
         value = self.cleaned_data.get("position")
@@ -126,9 +129,9 @@ TemplateFieldFormSet = inlineformset_factory(
     TemplateField,
     form=TemplateFieldForm,
     formset=UniqueTemplateFieldsFormSet,
-    extra=3,
+    extra=0,
     can_delete=True,
-    max_num=15,
-    absolute_max=15,
+    max_num=MAX_TEMPLATE_FIELDS,
+    absolute_max=MAX_TEMPLATE_FIELDS,
     validate_max=True,
 )

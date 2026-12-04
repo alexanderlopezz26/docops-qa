@@ -26,8 +26,8 @@ msgstr "Añade al menos un campo a la plantilla."
 msgid "Add three fictional purchase orders to your own queue: one ready to approve and two that need attention. No real documents are used."
 msgstr "Añade tres órdenes de compra ficticias a tu bandeja: una lista para aprobar y dos que requieren atención. No se utilizan documentos reales."
 
-msgid "Add three more fields"
-msgstr "Añadir tres campos más"
+msgid "Add one field"
+msgstr "Añadir un campo"
 
 msgid "All statuses"
 msgstr "Todos los estados"
@@ -563,8 +563,8 @@ msgstr "No disponible"
 msgid "Unsupported language."
 msgstr "Idioma no compatible."
 
-msgid "Up to 15 fields"
-msgstr "Hasta 15 campos"
+msgid "Up to 50 fields"
+msgstr "Hasta 50 campos"
 
 msgid "Up to 8 MiB and 8 pages."
 msgstr "Hasta 8 MiB y 8 páginas."
@@ -688,3 +688,34 @@ msgstr "Conexión privada del servidor"
 
 msgid "Hidden"
 msgstr "Oculto"
+
+msgid "OCR configuration"
+msgstr "Configuración del OCR"
+
+msgid "General settings"
+msgstr "Configuración general"
+
+msgid "Define the labels that OCR should recognize and the field keys where each extracted value will be stored."
+msgstr "Define las etiquetas que el OCR debe reconocer y las claves donde se guardará cada valor extraído."
+
+msgid "Add the fields you need, one at a time. Each field has its own stable key, display label, data type and OCR aliases."
+msgstr "Añade los campos que necesites, uno por uno. Cada campo tiene su propia clave estable, etiqueta visible, tipo de dato y alias para el OCR."
+
+msgid "The stable key is the storage name for the extracted value. OCR matches the display label or any alternate label, then saves the result under that key in the document record and exports."
+msgstr "La clave estable es el nombre de almacenamiento del valor extraído. El OCR compara la etiqueta visible o cualquiera de sus alias y guarda el resultado con esa clave en el registro del documento y las exportaciones."
+
+msgid "Use the red minus on any field to mark that section for removal. Save the template to apply the change; previously processed documents keep their original template snapshot."
+msgstr "Usa el signo menos rojo de cualquier campo para marcar ese apartado y eliminarlo. Guarda la plantilla para aplicar el cambio; los documentos procesados conservan su copia original de la plantilla."
+
+msgid "The template has reached the maximum of 50 fields."
+msgstr "La plantilla ha alcanzado el máximo de 50 campos."
+
+
+msgid "Normalization type"
+msgstr "Tipo de normalización"
+
+msgid "Choose how the OCR value is normalized. The stable key determines where it is stored."
+msgstr "Elige cómo se normaliza el valor del OCR. La clave estable determina dónde se almacena."
+
+msgid "The stable key is the storage name for the extracted value. OCR matches the display label or any alternate label, then saves the result under that key in the database document record and exports."
+msgstr "La clave estable es el nombre de almacenamiento del valor extraído. El OCR compara la etiqueta visible o cualquiera de sus alias y guarda el resultado con esa clave en el registro del documento en la base de datos y en las exportaciones."

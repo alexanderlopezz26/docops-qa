@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 
 from .domain import DEFAULT_TEMPLATE_FIELDS
 from .models import DocumentTemplate
-from .template_forms import DocumentTemplateForm, TemplateFieldFormSet
+from .template_forms import DocumentTemplateForm, TemplateFieldFormSet, MAX_TEMPLATE_FIELDS
 
 
 @login_required
@@ -32,10 +32,11 @@ def template_editor(request, pk=None):
     data = request.POST.copy() if request.method == "POST" else None
     if data is not None and "add_fields" in data:
         try:
-            current_total = int(data.get("fields-TOTAL_FORMS", "0"))
+            current_total = int(data.get("fields-TOTAL_FORMS", ""))
         except (TypeError, ValueError):
-            current_total = 0
-        data["fields-TOTAL_FORMS"] = str(min(max(current_total, 0) + 3, 15))
+            current_total = None
+        if current_total is not None and 0 <= current_total < MAX_TEMPLATE_FIELDS:
+            data["fields-TOTAL_FORMS"] = str(current_total + 1)
 
     form = DocumentTemplateForm(data, instance=template)
     formset_class = TemplateFieldFormSet
@@ -45,7 +46,7 @@ def template_editor(request, pk=None):
             (TemplateFieldFormSet,),
             {"extra": len(DEFAULT_TEMPLATE_FIELDS)},
         )
-    formset = formset_class(data, instance=template, prefix="fields", initial=initial)
+    formset = formset_class(data, instance=template, prefix="fields", initial=initial if request.method == "GET" else None)
 
     if request.method == "POST" and "add_fields" not in request.POST and form.is_valid() and formset.is_valid():
         try:
@@ -74,4 +75,5 @@ def template_editor(request, pk=None):
         "formset": formset,
         "template": template,
         "is_new": pk is None,
+        "max_template_fields": MAX_TEMPLATE_FIELDS,
     })

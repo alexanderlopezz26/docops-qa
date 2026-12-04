@@ -11,7 +11,7 @@ from reportlab.pdfgen.canvas import Canvas
 from documents import extraction
 from documents.domain import DEFAULT_TEMPLATE_FIELDS, parse
 from documents.extraction import extract, run_worker
-from documents.worker import join_stacked_fields
+from documents.worker import join_stacked_fields, read_pages
 from scripts.evaluate_layout import layout_pdf
 from scripts.evaluate_orientation import scanned_order
 from scripts.generate_documents import expected, generate, make_pdf
@@ -198,3 +198,78 @@ def test_dataset_is_reproducible_and_grouped(tmp_path):
         assert row["partition"] == source["partition"]
         assert (left / row["file"]).read_bytes() == (right / row["file"]).read_bytes()
         assert row["sha256"] == source["sha256"]
+
+def test_parser_maps_custom_ocr_alias_to_an_arbitrary_template_key():
+    schema = {
+        "date_order": "auto",
+        "fields": [{
+            "key": "delivery_address",
+            "label": "Delivery address",
+            "aliases": ["Ship To", "Delivery location"],
+            "data_type": "text",
+            "required": True,
+        }],
+    }
+    values, evidence, issues = parse(
+        [{"text": "Ship To: 42 Harbor Road", "page": 1, "method": "ocr", "confidence": 98}],
+        schema=schema,
+    )
+    assert values == {"delivery_address": "42 Harbor Road"}
+    assert evidence["delivery_address"][0]["raw"] == "42 Harbor Road"
+    assert issues == []
+
+
+def test_scanned_page_passes_custom_template_schema_to_ocr(monkeypatch, tmp_path):
+    schema = {
+        "date_order": "auto",
+        "fields": [{
+            "key": "delivery_address",
+            "label": "Delivery address",
+            "aliases": ["Ship To"],
+            "data_type": "text",
+            "required": False,
+        }],
+    }
+    observed = {}
+
+    def fake_ocr(page, page_number, folder, deadline, *, recover_orientation, schema=None):
+        observed["schema"] = schema
+        return [{"text": "Ship To: 42 Harbor Road", "page": page_number,
+                 "method": "ocr", "confidence": 98}]
+
+    class FakeTextPage:
+        def count_chars(self):
+            return 0
+
+        def get_text_bounded(self):
+            return ""
+
+        def close(self):
+            pass
+
+    class FakePage:
+        def get_size(self):
+            return (612, 792)
+
+        def get_textpage(self):
+            return FakeTextPage()
+
+        def close(self):
+            pass
+
+    class FakePdf:
+        def __len__(self):
+            return 1
+
+        def __getitem__(self, index):
+            assert index == 0
+            return FakePage()
+
+    monkeypatch.setattr("documents.worker.ocr_lines", fake_ocr)
+    result = read_pages(FakePdf(), tmp_path, "extract", 1, schema)
+
+    assert observed["schema"] == schema
+    assert result["lines"][0]["text"] == "Ship To: 42 Harbor Road"
+    assert result["method"] == "ocr"
+
+
