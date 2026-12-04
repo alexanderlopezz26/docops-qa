@@ -227,7 +227,7 @@ def test_template_editor_adds_one_field_and_renders_removal_control_for_new_form
 
     assert response.status_code == 200
     assert response.context["formset"].total_form_count() == len(fields) + 1
-    assert b"7 / 50" in response.content
+    assert b"8 / 50" in response.content
     assert b'id="id_fields-7-key"' in response.content
     assert b'id="id_fields-0-DELETE"' in response.content
     assert b'id="id_fields-7-DELETE"' in response.content
