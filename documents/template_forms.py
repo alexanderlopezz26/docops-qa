@@ -6,6 +6,9 @@ from .domain import normalize_label
 from .models import DocumentTemplate, TemplateField
 
 
+MAX_TEMPLATE_FIELDS = 50
+
+
 class DocumentTemplateForm(forms.ModelForm):
     class Meta:
         model = DocumentTemplate
@@ -126,9 +129,9 @@ TemplateFieldFormSet = inlineformset_factory(
     TemplateField,
     form=TemplateFieldForm,
     formset=UniqueTemplateFieldsFormSet,
-    extra=3,
+    extra=0,
     can_delete=True,
-    max_num=15,
-    absolute_max=15,
+    max_num=MAX_TEMPLATE_FIELDS,
+    absolute_max=MAX_TEMPLATE_FIELDS,
     validate_max=True,
 )
