@@ -46,7 +46,7 @@ def template_editor(request, pk=None):
             (TemplateFieldFormSet,),
             {"extra": len(DEFAULT_TEMPLATE_FIELDS)},
         )
-    formset = formset_class(data, instance=template, prefix="fields", initial=initial)
+    formset = formset_class(data, instance=template, prefix="fields", initial=initial if request.method == "GET" else None)
 
     if request.method == "POST" and "add_fields" not in request.POST and form.is_valid() and formset.is_valid():
         try:

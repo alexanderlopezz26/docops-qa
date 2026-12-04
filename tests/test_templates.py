@@ -262,6 +262,7 @@ def test_user_can_create_custom_template_field_and_ocr_alias_maps_to_its_storage
     assert field.label == "Delivery address"
     assert field.aliases == ["Ship To", "Delivery location"]
     assert field.data_type == TemplateField.DataType.TEXT
+    assert template.fields.count() == len(DEFAULT_TEMPLATE_FIELDS) + 1
     snapshot = template_snapshot(template)
     assert any(item["key"] == "delivery_address" for item in snapshot["fields"])
 
