@@ -301,3 +301,25 @@ def test_portable_build_script_and_launcher_contracts():
     assert "--self-test" in build_script
     assert "Local\\\\DocOpsQA_Portable_Launcher" in launcher_cs
     assert "TUNNEL_TOKEN" in launcher_cs
+    assert "--app=" in launcher_cs
+    assert "msedge.exe" in launcher_cs
+
+
+def test_database_unavailable_guard_returns_503_instead_of_500():
+    from django.db import OperationalError
+    from documents.middleware import DatabaseUnavailableGuard
+
+    rf = RequestFactory()
+
+    def broken_view(_request):
+        raise OperationalError("connection refused")
+
+    guard = DatabaseUnavailableGuard(broken_view)
+
+    html_resp = guard(rf.get("/login/"))
+    assert html_resp.status_code == 503
+    assert b"PostgreSQL is not connected" in html_resp.content
+
+    api_resp = guard(rf.get("/api/v1/documents/"))
+    assert api_resp.status_code == 503
+    assert json.loads(api_resp.content) == {"error": "database_unavailable"}

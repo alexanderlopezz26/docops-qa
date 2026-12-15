@@ -304,7 +304,7 @@ namespace DocOps.Launcher
             _dataDir = dataDir;
 
             var menu = new ContextMenuStrip();
-            menu.Items.Add("Open DocOps in Browser", null, delegate { OpenBrowser(); });
+            menu.Items.Add("Open DocOps Window", null, delegate { OpenAppWindow(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("PostgreSQL Profiles...", null, delegate { OpenPostgresDialog(); });
             menu.Items.Add("Remote Access (Cloudflare Tunnel)...", null, delegate { OpenCloudflareDialog(); });
@@ -322,7 +322,7 @@ namespace DocOps.Launcher
                 ContextMenuStrip = menu,
                 Visible = true
             };
-            _tray.DoubleClick += delegate { OpenBrowser(); };
+            _tray.DoubleClick += delegate { OpenAppWindow(); };
 
             StartServerAndOpen(true);
         }
@@ -382,17 +382,25 @@ namespace DocOps.Launcher
 
             _serverProc = Process.Start(psi);
 
-            int healthCode = WaitForHealth(_port, 18000);
+            int healthCode = WaitForHealth(_port, 35000);
             if (healthCode == 200)
             {
                 _tray.Text = string.Format("DocOps QA — http://127.0.0.1:{0}", _port);
-                if (openBrowser) { OpenBrowser(); }
+                if (openBrowser)
+                {
+                    OpenAppWindow();
+                    _tray.ShowBalloonTip(
+                        3500,
+                        "DocOps QA is ready",
+                        "Opened in a standalone window. DocOps stays running in the system tray.",
+                        ToolTipIcon.Info);
+                }
             }
             else if (healthCode == 503)
             {
                 _tray.Text = string.Format("DocOps QA — DB Setup Needed (:{0})", _port);
                 var ask = MessageBox.Show(
-                    "DocOps QA started, but PostgreSQL is not connected yet.\nWould you like to configure or test your PostgreSQL connection profile now?",
+                    "DocOps QA started, but PostgreSQL is not connected yet.\nWould you like to configure or auto-setup your PostgreSQL connection now?",
                     "DocOps QA — PostgreSQL Connection",
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning);
@@ -402,7 +410,7 @@ namespace DocOps.Launcher
                 }
                 else if (openBrowser)
                 {
-                    OpenBrowser();
+                    OpenAppWindow();
                 }
             }
             else
@@ -448,12 +456,39 @@ namespace DocOps.Launcher
             return 0;
         }
 
-        private void OpenBrowser()
+        private static string FindAppWindowBrowser()
         {
-            if (_port > 0)
+            string[] candidates = new[]
             {
-                Process.Start(new ProcessStartInfo(string.Format("http://127.0.0.1:{0}/", _port)) { UseShellExecute = true });
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Google", "Chrome", "Application", "chrome.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "Application", "chrome.exe")
+            };
+            foreach (string path in candidates)
+            {
+                if (File.Exists(path)) { return path; }
             }
+            return null;
+        }
+
+        private void OpenAppWindow()
+        {
+            if (_port <= 0) { return; }
+            string url = string.Format("http://127.0.0.1:{0}/", _port);
+            string browser = FindAppWindowBrowser();
+            if (!string.IsNullOrEmpty(browser))
+            {
+                var psi = new ProcessStartInfo(browser)
+                {
+                    Arguments = string.Format("--new-window \"--app={0}\"", url),
+                    UseShellExecute = false
+                };
+                Process.Start(psi);
+                return;
+            }
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         }
 
         private void RestartServer(bool openBrowser)
@@ -650,6 +685,11 @@ namespace DocOps.Launcher
         {
             StopTunnel();
             StopServer();
+            try
+            {
+                Program.RunPythonCommand(_pythonExe, _serverScript, _dataDir, "stop-managed-db", null, 15000);
+            }
+            catch { }
             _tray.Visible = false;
             _tray.Dispose();
             ExitThread();
@@ -700,16 +740,45 @@ namespace DocOps.Launcher
 
             Controls.Add(_statusLabel);
 
-            var testBtn = new Button { Left = 18, Top = 298, Width = 120, Height = 30, Text = "Test Connection" };
+            var testBtn = new Button { Left = 18, Top = 298, Width = 115, Height = 30, Text = "Test" };
             testBtn.Click += delegate { TestProfile(); };
             Controls.Add(testBtn);
 
-            var saveBtn = new Button { Left = 228, Top = 298, Width = 115, Height = 30, Text = "Save & Apply" };
+            var autoBtn = new Button { Left = 138, Top = 298, Width = 115, Height = 30, Text = "Auto Local DB" };
+            autoBtn.Click += delegate { AutoProvisionLocal(); };
+            Controls.Add(autoBtn);
+
+            var saveBtn = new Button { Left = 258, Top = 298, Width = 100, Height = 30, Text = "Save & Apply" };
             saveBtn.Click += delegate { SaveProfile(); };
             Controls.Add(saveBtn);
 
-            var closeBtn = new Button { Left = 350, Top = 298, Width = 90, Height = 30, Text = "Close", DialogResult = DialogResult.Cancel };
+            var closeBtn = new Button { Left = 364, Top = 298, Width = 76, Height = 30, Text = "Close", DialogResult = DialogResult.Cancel };
             Controls.Add(closeBtn);
+        }
+
+        private void AutoProvisionLocal()
+        {
+            _statusLabel.Text = "Setting up isolated local PostgreSQL database...";
+            Application.DoEvents();
+            var res = Program.RunPythonCommand(_pythonExe, _serverScript, _dataDir, "provision-local-db", null, 45000);
+            if (res.ExitCode == 0)
+            {
+                ProfileChanged = true;
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            else
+            {
+                try
+                {
+                    var data = _json.Deserialize<Dictionary<string, object>>(res.StdOut);
+                    _statusLabel.Text = Convert.ToString(data["message"]);
+                }
+                catch
+                {
+                    _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? "Auto-setup failed." : res.StdErr;
+                }
+            }
         }
 
         private void AddRow(string labelText, Control input, int top)
