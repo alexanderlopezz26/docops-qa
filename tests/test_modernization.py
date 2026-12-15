@@ -303,6 +303,10 @@ def test_portable_build_script_and_launcher_contracts():
     assert "TUNNEL_TOKEN" in launcher_cs
     assert "--app=" in launcher_cs
     assert "msedge.exe" in launcher_cs
+    assert "ModernTrayMenu" in launcher_cs
+    assert "DwmSetWindowAttribute" in launcher_cs
+    assert "AppsUseLightTheme" in launcher_cs
+    assert "SetForegroundWindow" in launcher_cs
 
 
 def test_database_unavailable_guard_returns_503_instead_of_500():
@@ -355,3 +359,57 @@ def test_remote_pin_guard_and_dynamic_control_endpoint(settings):
         assert guard(authed_req).status_code == 200
     finally:
         configure_remote_pin(enabled=False)
+
+
+@pytest.mark.django_db
+def test_removing_fields_in_template_create_persists_only_remaining_fields_for_ocr(client, django_user_model):
+    from documents.domain import DEFAULT_TEMPLATE_FIELDS, parse
+    from documents.models import DocumentTemplate
+    from documents.template_services import template_snapshot
+
+    owner = django_user_model.objects.create_user(username="tpl-remove-owner", password=PASSWORD)
+    client.force_login(owner)
+
+    # Start from all 7 default fields, mark 2 of them (tax and currency) as DELETE=on
+    payload = {
+        "name": "Compact PO",
+        "description": "Only 5 fields",
+        "ocr_languages": "spa+eng",
+        "date_order": "auto",
+        "is_active": "on",
+        "fields-TOTAL_FORMS": str(len(DEFAULT_TEMPLATE_FIELDS)),
+        "fields-INITIAL_FORMS": "0",
+        "fields-MIN_NUM_FORMS": "0",
+        "fields-MAX_NUM_FORMS": "50",
+    }
+    for idx, f in enumerate(DEFAULT_TEMPLATE_FIELDS):
+        payload[f"fields-{idx}-id"] = ""
+        payload[f"fields-{idx}-key"] = f["key"]
+        payload[f"fields-{idx}-label"] = f["label"]
+        payload[f"fields-{idx}-data_type"] = f["data_type"]
+        payload[f"fields-{idx}-required"] = "on" if f.get("required", True) else ""
+        payload[f"fields-{idx}-position"] = str(idx)
+        payload[f"fields-{idx}-aliases_text"] = "\n".join(f.get("aliases", []))
+        if f["key"] in {"tax", "currency"}:
+            payload[f"fields-{idx}-DELETE"] = "on"
+
+    resp = client.post(reverse("template-create"), payload)
+    assert resp.status_code == 302
+    tpl = DocumentTemplate.objects.get(owner=owner, name="Compact PO")
+    saved_keys = set(tpl.fields.values_list("key", flat=True))
+    assert "tax" not in saved_keys
+    assert "currency" not in saved_keys
+    assert len(saved_keys) == len(DEFAULT_TEMPLATE_FIELDS) - 2
+
+    snap = template_snapshot(tpl)
+    values, _ev, _issues = parse(
+        [
+            {"text": "PO Number: PO-2026-0099", "page": 1, "method": "ocr", "confidence": 98},
+            {"text": "Tax: 16.00", "page": 1, "method": "ocr", "confidence": 98},
+            {"text": "Currency: USD", "page": 1, "method": "ocr", "confidence": 98},
+        ],
+        schema=snap,
+    )
+    assert values.get("order_number") == "PO-2026-0099"
+    assert "tax" not in values
+    assert "currency" not in values

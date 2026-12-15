@@ -2,15 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace DocOps.Launcher
 {
@@ -23,7 +28,9 @@ namespace DocOps.Launcher
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             bool selfTest = false;
+            bool testMenu = false;
             string cliDataDir = "";
+            string screenshotDir = "";
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -31,10 +38,23 @@ namespace DocOps.Launcher
                 {
                     selfTest = true;
                 }
+                else if (string.Equals(args[i], "--test-menu", StringComparison.OrdinalIgnoreCase))
+                {
+                    testMenu = true;
+                }
+                else if (string.Equals(args[i], "--screenshot-menu", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    screenshotDir = args[++i];
+                }
                 else if (string.Equals(args[i], "--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
                     cliDataDir = args[++i];
                 }
+            }
+
+            if (testMenu)
+            {
+                return RunMenuStressTest(screenshotDir);
             }
 
             string portableRoot = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'));
@@ -85,6 +105,74 @@ namespace DocOps.Launcher
                 }
                 return 0;
             }
+        }
+
+        private static int RunMenuStressTest(string screenshotDir)
+        {
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            int invoked = 0;
+            var entries = new List<ModernMenuEntry>
+            {
+                ModernMenuEntry.Action("Open DocOps Window", "\uE8A7", delegate { invoked++; }, true, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action("PostgreSQL Profiles...", "\uE968", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action("Remote Access (Cloudflare Tunnel)...", "\uE774", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action("System Diagnostics", "\uE9D9", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action("Open Data Folder", "\uE8B7", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action("Restart DocOps Service", "\uE72C", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action("Stop DocOps and Exit", "\uE7E8", delegate { invoked++; }, false, true)
+            };
+
+            using (var menu = new ModernTrayMenu(entries))
+            {
+                Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                Point[] anchors = new[]
+                {
+                    new Point(wa.Right - 40, wa.Bottom - 5),
+                    new Point(wa.Left + 10, wa.Top + 10),
+                    new Point(wa.Left + 10, wa.Bottom - 5),
+                    new Point(wa.Right - 10, wa.Top + 10),
+                    new Point(wa.Left + wa.Width / 2, wa.Bottom - 2)
+                };
+
+                for (int cycle = 0; cycle < 35; cycle++)
+                {
+                    bool dark = (cycle % 2 == 0);
+                    Point anchor = anchors[cycle % anchors.Length];
+                    menu.ApplyThemeOverride(dark);
+                    menu.ShowAt(anchor);
+                    Application.DoEvents();
+
+                    if (!menu.Visible) { return 11; }
+                    if (menu.Left < wa.Left || menu.Top < wa.Top || menu.Right > wa.Right || menu.Bottom > wa.Bottom)
+                    {
+                        return 12;
+                    }
+
+                    if (!string.IsNullOrEmpty(screenshotDir) && cycle < 2)
+                    {
+                        Directory.CreateDirectory(screenshotDir);
+                        string file = Path.Combine(screenshotDir, dark ? "tray-menu-dark.png" : "tray-menu-light.png");
+                        menu.SaveRenderToFile(file);
+                    }
+
+                    if (cycle % 3 == 0)
+                    {
+                        menu.SimulateEscape();
+                    }
+                    else
+                    {
+                        menu.Hide();
+                    }
+                    Application.DoEvents();
+                    if (menu.Visible) { return 13; }
+                }
+            }
+            return 0;
         }
 
         private static int RunSelfTest(string portableRoot, string pythonExe, string serverScript, string cliDataDir)
@@ -287,6 +375,7 @@ namespace DocOps.Launcher
         private readonly string _serverScript;
         private readonly string _dataDir;
         private readonly NotifyIcon _tray;
+        private readonly ModernTrayMenu _trayMenu;
         private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
 
         private Process _serverProc;
@@ -304,24 +393,40 @@ namespace DocOps.Launcher
             _serverScript = serverScript;
             _dataDir = dataDir;
 
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Open DocOps Window", null, delegate { OpenAppWindow(); });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("PostgreSQL Profiles...", null, delegate { OpenPostgresDialog(); });
-            menu.Items.Add("Remote Access (Cloudflare Tunnel)...", null, delegate { OpenCloudflareDialog(); });
-            menu.Items.Add("System Diagnostics", null, delegate { ShowDiagnostics(); });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Open Data Folder", null, delegate { Process.Start("explorer.exe", _dataDir); });
-            menu.Items.Add("Restart DocOps Service", null, delegate { RestartServer(false); });
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Stop DocOps and Exit", null, delegate { ExitCleanly(); });
+            var entries = new List<ModernMenuEntry>
+            {
+                ModernMenuEntry.Action("Open DocOps Window", "\uE8A7", delegate { OpenAppWindow(); }, true, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action("PostgreSQL Profiles...", "\uE968", delegate { OpenPostgresDialog(); }, false, false),
+                ModernMenuEntry.Action("Remote Access (Cloudflare Tunnel)...", "\uE774", delegate { OpenCloudflareDialog(); }, false, false),
+                ModernMenuEntry.Action("System Diagnostics", "\uE9D9", delegate { ShowDiagnostics(); }, false, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action("Open Data Folder", "\uE8B7", delegate { Process.Start("explorer.exe", _dataDir); }, false, false),
+                ModernMenuEntry.Action("Restart DocOps Service", "\uE72C", delegate { RestartServer(false); }, false, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action("Stop DocOps and Exit", "\uE7E8", delegate { ExitCleanly(); }, false, true)
+            };
+            _trayMenu = new ModernTrayMenu(entries);
 
             _tray = new NotifyIcon
             {
                 Icon = SystemIcons.Application,
                 Text = "DocOps QA (Portable)",
-                ContextMenuStrip = menu,
                 Visible = true
+            };
+            _tray.MouseUp += delegate(object sender, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Right)
+                {
+                    if (_trayMenu.Visible)
+                    {
+                        _trayMenu.Hide();
+                    }
+                    else
+                    {
+                        _trayMenu.ShowAt(Cursor.Position);
+                    }
+                }
             };
             _tray.DoubleClick += delegate { OpenAppWindow(); };
 
@@ -848,6 +953,11 @@ namespace DocOps.Launcher
 
         private void ExitCleanly()
         {
+            if (_trayMenu != null)
+            {
+                _trayMenu.Hide();
+                _trayMenu.Dispose();
+            }
             StopTunnel();
             StopServer();
             try
@@ -1068,6 +1178,350 @@ namespace DocOps.Launcher
             Controls.Add(startBtn);
             Controls.Add(stopBtn);
             Controls.Add(closeBtn);
+        }
+    }
+
+    internal sealed class ModernMenuEntry
+    {
+        public bool IsSeparator;
+        public string Text;
+        public string Glyph;
+        public Action Callback;
+        public bool IsPrimary;
+        public bool IsDanger;
+
+        public static ModernMenuEntry Separator()
+        {
+            return new ModernMenuEntry { IsSeparator = true };
+        }
+
+        public static ModernMenuEntry Action(string text, string glyph, Action callback, bool isPrimary, bool isDanger)
+        {
+            return new ModernMenuEntry
+            {
+                Text = text,
+                Glyph = glyph,
+                Callback = callback,
+                IsPrimary = isPrimary,
+                IsDanger = isDanger
+            };
+        }
+    }
+
+    internal sealed class ModernTrayMenu : Form
+    {
+        private const int CS_DROPSHADOW = 0x00020000;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMWCP_ROUND = 2;
+
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        [DllImport("dwmapi.dll", PreserveSig = true)]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        private readonly List<ModernMenuEntry> _entries;
+        private readonly List<Rectangle> _itemRects = new List<Rectangle>();
+        private int _hoverIndex = -1;
+        private bool _isDark = true;
+        private bool? _themeOverride = null;
+
+        private const int OuterPadX = 8;
+        private const int OuterPadY = 8;
+        private const int ItemHeight = 36;
+        private const int SepHeight = 11;
+        private const int MenuWidth = 296;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ClassStyle |= CS_DROPSHADOW;
+                return cp;
+            }
+        }
+
+        public ModernTrayMenu(List<ModernMenuEntry> entries)
+        {
+            _entries = entries;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            DoubleBuffered = true;
+            KeyPreview = true;
+            AutoScaleMode = AutoScaleMode.None;
+
+            RecalculateLayout();
+
+            Deactivate += delegate { Hide(); };
+            MouseMove += OnMenuMouseMove;
+            MouseLeave += delegate { SetHover(-1); };
+            MouseUp += OnMenuMouseUp;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                int pref = DWMWCP_ROUND;
+                DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+            }
+            catch { }
+        }
+
+        public void ApplyThemeOverride(bool? dark)
+        {
+            _themeOverride = dark;
+            RefreshTheme();
+        }
+
+        private static bool DetectWindowsDarkMode()
+        {
+            try
+            {
+                using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                {
+                    if (key != null)
+                    {
+                        object val = key.GetValue("AppsUseLightTheme");
+                        if (val != null)
+                        {
+                            return Convert.ToInt32(val) == 0;
+                        }
+                    }
+                }
+            }
+            catch { }
+            return true;
+        }
+
+        private void RefreshTheme()
+        {
+            _isDark = _themeOverride.HasValue ? _themeOverride.Value : DetectWindowsDarkMode();
+            BackColor = _isDark ? Color.FromArgb(30, 36, 48) : Color.FromArgb(255, 255, 255);
+            Invalidate();
+        }
+
+        private void RecalculateLayout()
+        {
+            _itemRects.Clear();
+            int y = OuterPadY;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                if (_entries[i].IsSeparator)
+                {
+                    _itemRects.Add(new Rectangle(OuterPadX, y, MenuWidth - OuterPadX * 2, SepHeight));
+                    y += SepHeight;
+                }
+                else
+                {
+                    _itemRects.Add(new Rectangle(OuterPadX, y, MenuWidth - OuterPadX * 2, ItemHeight));
+                    y += ItemHeight;
+                }
+            }
+            ClientSize = new Size(MenuWidth, y + OuterPadY);
+        }
+
+        public void ShowAt(Point anchor)
+        {
+            RefreshTheme();
+            _hoverIndex = -1;
+
+            Rectangle wa = Screen.FromPoint(anchor).WorkingArea;
+            int margin = 8;
+            int x = anchor.X - Width + 24;
+            int y = anchor.Y - Height - 8;
+
+            if (x < wa.Left + margin) { x = wa.Left + margin; }
+            if (x + Width > wa.Right - margin) { x = wa.Right - Width - margin; }
+            if (y < wa.Top + margin) { y = anchor.Y + 8; }
+            if (y + Height > wa.Bottom - margin) { y = wa.Bottom - Height - margin; }
+            if (y < wa.Top + margin) { y = wa.Top + margin; }
+
+            Location = new Point(x, y);
+            Show();
+            SetForegroundWindow(Handle);
+            Activate();
+        }
+
+        public void SimulateEscape()
+        {
+            Hide();
+        }
+
+        public void SaveRenderToFile(string path)
+        {
+            using (var bmp = new Bitmap(Width, Height))
+            {
+                DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
+                bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (keyData == Keys.Escape)
+            {
+                Hide();
+                return true;
+            }
+            if (keyData == Keys.Down)
+            {
+                MoveSelection(1);
+                return true;
+            }
+            if (keyData == Keys.Up)
+            {
+                MoveSelection(-1);
+                return true;
+            }
+            if (keyData == Keys.Enter && _hoverIndex >= 0 && _hoverIndex < _entries.Count && !_entries[_hoverIndex].IsSeparator)
+            {
+                InvokeEntry(_entries[_hoverIndex]);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        private void MoveSelection(int delta)
+        {
+            int idx = _hoverIndex;
+            for (int step = 0; step < _entries.Count; step++)
+            {
+                idx = (idx + delta + _entries.Count) % _entries.Count;
+                if (!_entries[idx].IsSeparator)
+                {
+                    SetHover(idx);
+                    return;
+                }
+            }
+        }
+
+        private void SetHover(int index)
+        {
+            if (_hoverIndex != index)
+            {
+                _hoverIndex = index;
+                Invalidate();
+            }
+        }
+
+        private void OnMenuMouseMove(object sender, MouseEventArgs e)
+        {
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                if (!_entries[i].IsSeparator && _itemRects[i].Contains(e.Location))
+                {
+                    SetHover(i);
+                    Cursor = Cursors.Hand;
+                    return;
+                }
+            }
+            SetHover(-1);
+            Cursor = Cursors.Default;
+        }
+
+        private void OnMenuMouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) { return; }
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                if (!_entries[i].IsSeparator && _itemRects[i].Contains(e.Location))
+                {
+                    InvokeEntry(_entries[i]);
+                    return;
+                }
+            }
+        }
+
+        private void InvokeEntry(ModernMenuEntry entry)
+        {
+            Hide();
+            if (entry.Callback != null)
+            {
+                BeginInvoke(entry.Callback);
+            }
+        }
+
+        private static GraphicsPath RoundedRect(Rectangle r, int radius)
+        {
+            int d = radius * 2;
+            var path = new GraphicsPath();
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+            Color bg = _isDark ? Color.FromArgb(30, 36, 48) : Color.FromArgb(255, 255, 255);
+            Color border = _isDark ? Color.FromArgb(52, 63, 82) : Color.FromArgb(216, 224, 236);
+            Color hoverBg = _isDark ? Color.FromArgb(44, 54, 74) : Color.FromArgb(238, 244, 255);
+            Color textCol = _isDark ? Color.FromArgb(241, 245, 249) : Color.FromArgb(15, 23, 42);
+            Color accentCol = _isDark ? Color.FromArgb(96, 165, 250) : Color.FromArgb(29, 78, 216);
+            Color dangerCol = _isDark ? Color.FromArgb(248, 113, 113) : Color.FromArgb(220, 38, 38);
+            Color sepCol = _isDark ? Color.FromArgb(49, 59, 77) : Color.FromArgb(226, 232, 240);
+
+            using (var bgBrush = new SolidBrush(bg))
+            {
+                g.FillRectangle(bgBrush, ClientRectangle);
+            }
+            using (var borderPen = new Pen(border, 1f))
+            {
+                g.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
+            }
+
+            using (var normalFont = new Font("Segoe UI", 9.5f, FontStyle.Regular))
+            using (var boldFont = new Font("Segoe UI", 9.5f, FontStyle.Bold))
+            using (var glyphFont = new Font("Segoe MDL2 Assets", 10.5f, FontStyle.Regular))
+            using (var sepPen = new Pen(sepCol, 1f))
+            using (var hoverBrush = new SolidBrush(hoverBg))
+            {
+                for (int i = 0; i < _entries.Count; i++)
+                {
+                    ModernMenuEntry entry = _entries[i];
+                    Rectangle rect = _itemRects[i];
+
+                    if (entry.IsSeparator)
+                    {
+                        int midY = rect.Top + rect.Height / 2;
+                        g.DrawLine(sepPen, rect.Left + 6, midY, rect.Right - 6, midY);
+                        continue;
+                    }
+
+                    if (i == _hoverIndex)
+                    {
+                        using (var pill = RoundedRect(rect, 6))
+                        {
+                            g.FillPath(hoverBrush, pill);
+                        }
+                    }
+
+                    Color fg = entry.IsDanger ? dangerCol : (entry.IsPrimary ? accentCol : textCol);
+                    Font textFont = entry.IsPrimary ? boldFont : normalFont;
+
+                    using (var fgBrush = new SolidBrush(fg))
+                    {
+                        var glyphRect = new Rectangle(rect.Left + 10, rect.Top, 22, rect.Height);
+                        var sfGlyph = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                        g.DrawString(entry.Glyph, glyphFont, fgBrush, glyphRect, sfGlyph);
+
+                        var textRect = new Rectangle(rect.Left + 38, rect.Top, rect.Width - 46, rect.Height);
+                        var sfText = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter };
+                        g.DrawString(entry.Text, textFont, fgBrush, textRect, sfText);
+                    }
+                }
+            }
         }
     }
 }
