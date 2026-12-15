@@ -1,0 +1,32 @@
+{% load static i18n %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% trans "Database unavailable" %} — DocOps QA</title>
+  <link rel="icon" href="{% static 'favicon.png' %}" type="image/png">
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body data-theme="system">
+  <header class="top">
+    <nav class="wrap nav" aria-label="DocOps QA">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">D</span>
+        <span>DocOps QA</span>
+      </a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section class="card auth-card" role="alert">
+      <span class="eyebrow">{% trans "Database connection" %}</span>
+      <h1>{% trans "PostgreSQL is not connected" %}</h1>
+      <p class="muted">{% trans "DocOps QA requires a PostgreSQL connection to load accounts, templates, and documents." %}</p>
+      <p class="notice error">{% trans "The configured PostgreSQL server did not accept the connection. Open the DocOps tray icon near the Windows clock and select PostgreSQL Profiles to configure or auto-setup a local PostgreSQL database." %}</p>
+      <div class="downloads action">
+        <a class="button" href="/">{% trans "Retry connection" %}</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

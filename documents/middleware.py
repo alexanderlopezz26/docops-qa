@@ -10,6 +10,26 @@ from .domain import PDF_LIMIT
 logger = logging.getLogger(__name__)
 
 
+class DatabaseUnavailableGuard:
+    """Return a clean 503 status page (or JSON on /api/) instead of a raw 500 when PostgreSQL is unreachable."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.db import InterfaceError, OperationalError
+        from django.http import JsonResponse
+        from django.shortcuts import render
+
+        try:
+            return self.get_response(request)
+        except (OperationalError, InterfaceError):
+            logger.warning("Database connection error while serving %s", request.path)
+            if request.path.startswith("/api/") or request.path.startswith("/healthz"):
+                return JsonResponse({"error": "database_unavailable"}, status=503)
+            return render(request, "documents/database_unavailable.html", status=503)
+
+
 class CloudflareAccessGuard:
     """Enforce Cloudflare Access identity headers on remote tunnel requests when enabled."""
 

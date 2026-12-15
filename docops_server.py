@@ -25,11 +25,13 @@ from config.cloudflare_tunnel import (  # noqa: E402
 from config.db_profiles import (  # noqa: E402
     delete_profile,
     detect_local_postgres,
+    ensure_managed_local_postgres,
     get_active_profile,
     list_profiles,
     load_or_create_local_secret_key,
     save_profile,
     set_active_profile,
+    stop_managed_local_postgres,
     test_connection,
 )
 from config.deployment import is_loopback_host  # noqa: E402
@@ -60,10 +62,20 @@ def _apply_runtime_environment(data_dir: Path, *, remote_host: str = "") -> dict
 
     active_profile = None
     if not os.environ.get("DOCOPS_DB_PASSWORD"):
+        profiles_path = layout["root"] / "config" / "postgres-profiles.dpapi"
         try:
-            active_profile = get_active_profile(layout["root"] / "config" / "postgres-profiles.dpapi")
+            active_profile = get_active_profile(profiles_path)
         except OSError:
             active_profile = None
+        if active_profile is None or active_profile.get("managed_local"):
+            try:
+                managed = ensure_managed_local_postgres(layout["root"])
+                if managed is not None:
+                    active_profile = managed
+            except Exception as exc:
+                logging.getLogger("docops.server").warning(
+                    "Managed local PostgreSQL setup skipped/failed: %s", type(exc).__name__,
+                )
         if active_profile:
             os.environ["DOCOPS_DB_HOST"] = active_profile["host"]
             os.environ["DOCOPS_DB_PORT"] = active_profile["port"]
@@ -295,6 +307,24 @@ def cmd_cloudflare(args) -> int:
     return 2
 
 
+def cmd_stop_managed_db(args) -> int:
+    data_dir = Path(args.data_dir).resolve() if args.data_dir else get_data_dir()
+    stopped = stop_managed_local_postgres(data_dir)
+    print(json.dumps({"stopped": stopped}))
+    return 0
+
+
+def cmd_provision_local_db(args) -> int:
+    data_dir = Path(args.data_dir).resolve() if args.data_dir else get_data_dir()
+    profile = ensure_managed_local_postgres(data_dir)
+    if profile is None:
+        print(json.dumps({"ok": False, "message": "Local PostgreSQL binaries were not detected on this computer."}))
+        return 1
+    sanitized = {k: v for k, v in profile.items() if k != "password"}
+    print(json.dumps({"ok": True, "profile": sanitized, "message": f"Connected to managed PostgreSQL on 127.0.0.1:{sanitized['port']}."}))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="docops_server.py")
     parser.add_argument("--data-dir", default="", help="Persistent data directory outside app bundle.")
@@ -309,6 +339,8 @@ def main(argv=None) -> int:
 
     sub.add_parser("doctor")
     sub.add_parser("self-test")
+    sub.add_parser("stop-managed-db")
+    sub.add_parser("provision-local-db")
 
     p_prof = sub.add_parser("profile")
     p_prof.add_argument("profile_action", choices=["list", "save", "test", "activate", "delete"])
@@ -324,6 +356,10 @@ def main(argv=None) -> int:
         return cmd_doctor(args)
     if args.command == "self-test":
         return cmd_self_test(args)
+    if args.command == "stop-managed-db":
+        return cmd_stop_managed_db(args)
+    if args.command == "provision-local-db":
+        return cmd_provision_local_db(args)
     if args.command == "profile":
         return cmd_profile(args)
     if args.command == "cloudflare":

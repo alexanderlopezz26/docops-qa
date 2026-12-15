@@ -177,6 +177,7 @@ def _normalize_profile(profile: dict) -> dict:
         "sslmode": sslmode,
         "sslrootcert": sslrootcert,
         "scope": "local" if is_loopback_host(host) else "external",
+        "managed_local": bool(profile.get("managed_local", False)),
     }
 
 
@@ -366,3 +367,190 @@ def detect_local_postgres() -> dict:
         "listening_ports": listening_ports,
         "services": services,
     }
+
+
+def _find_free_loopback_port(preferred: int = 56438) -> int:
+    for candidate in range(preferred, preferred + 25):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                sock.bind(("127.0.0.1", candidate))
+                return candidate
+        except OSError:
+            continue
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _find_postgres_bin() -> Path | None:
+    info = detect_local_postgres()
+    for inst in info.get("installations", []):
+        bin_dir = Path(inst["bin"])
+        if (bin_dir / "initdb.exe").is_file() and (bin_dir / "pg_ctl.exe").is_file() and (bin_dir / "psql.exe").is_file():
+            return bin_dir
+    return None
+
+
+def _load_or_create_managed_admin_password(data_dir: Path) -> str:
+    admin_path = data_dir / "config" / "postgres-admin.dpapi"
+    try:
+        existing = _read_protected_file(admin_path)
+        if existing:
+            pwd = existing.decode("utf-8").strip()
+            if len(pwd) >= 32:
+                return pwd
+    except OSError:
+        pass
+    pwd = secrets.token_hex(32)
+    _write_protected_file(pwd.encode("utf-8"), admin_path, "DocOps Managed PostgreSQL Admin")
+    return pwd
+
+
+def ensure_managed_local_postgres(data_dir: Path, *, preferred_port: int = 56438) -> dict | None:
+    """Initialize and start an isolated, secure local PostgreSQL cluster inside data_dir.
+
+    Uses SCRAM-SHA-256 authentication, DPAPI-protected random 32-byte passwords,
+    a restricted least-privilege application role (docops_qa), and loopback-only binding.
+    Returns the saved profile (with password) or None if PostgreSQL binaries are unavailable.
+    """
+    pg_bin = _find_postgres_bin()
+    if pg_bin is None:
+        return None
+
+    data_root = Path(data_dir).resolve()
+    pg_data = data_root / "postgres"
+    logs_dir = data_root / "logs"
+    config_dir = data_root / "config"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    config_dir.mkdir(parents=True, exist_ok=True)
+
+    profiles_path = config_dir / "postgres-profiles.dpapi"
+    existing_profile = None
+    try:
+        active = get_active_profile(profiles_path)
+        if active and active.get("managed_local"):
+            existing_profile = active
+    except OSError:
+        existing_profile = None
+
+    admin_pwd = _load_or_create_managed_admin_password(data_root)
+    initdb_exe = str(pg_bin / "initdb.exe")
+    pg_ctl_exe = str(pg_bin / "pg_ctl.exe")
+    psql_exe = str(pg_bin / "psql.exe")
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+    if not (pg_data / "PG_VERSION").is_file():
+        pwfile = config_dir / f".initdb-{uuid4().hex}.tmp"
+        try:
+            pwfile.write_text(admin_pwd, encoding="utf-8")
+            proc = subprocess.run(
+                [
+                    initdb_exe, "-D", str(pg_data),
+                    "-U", "docops_local_admin",
+                    "--auth=scram-sha-256",
+                    "--pwfile", str(pwfile),
+                    "--encoding=UTF8",
+                    "--locale=C",
+                ],
+                capture_output=True, encoding="utf-8", errors="replace",
+                timeout=45, check=False, creationflags=creationflags,
+            )
+            if proc.returncode != 0:
+                raise RuntimeError(f"initdb failed with code {proc.returncode}")
+        finally:
+            pwfile.unlink(missing_ok=True)
+
+    status_proc = subprocess.run(
+        [pg_ctl_exe, "status", "-D", str(pg_data)],
+        capture_output=True, encoding="utf-8", errors="replace",
+        timeout=10, check=False, creationflags=creationflags,
+    )
+    if existing_profile:
+        port = int(existing_profile["port"])
+    else:
+        port = _find_free_loopback_port(preferred_port)
+
+    if status_proc.returncode != 0:
+        if not existing_profile:
+            port = _find_free_loopback_port(port)
+        start_proc = subprocess.run(
+            [
+                pg_ctl_exe, "start", "-w",
+                "-D", str(pg_data),
+                "-l", str(logs_dir / "postgres.log"),
+                "-o", f"-h 127.0.0.1 -p {port}",
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
+            timeout=30, check=False, creationflags=creationflags,
+        )
+        if start_proc.returncode != 0:
+            raise RuntimeError(f"pg_ctl start failed with code {start_proc.returncode}")
+
+    if existing_profile:
+        check = test_connection(existing_profile, timeout=5)
+        if check["ok"]:
+            return existing_profile
+
+    app_pwd = existing_profile["password"] if (existing_profile and existing_profile.get("password")) else secrets.token_hex(32)
+    sql = (
+        "SELECT 'CREATE ROLE docops_qa LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS' "
+        "WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'docops_qa') \\gexec\n"
+        f"ALTER ROLE docops_qa PASSWORD '{app_pwd}';\n"
+        "ALTER ROLE docops_qa NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;\n"
+        "SELECT 'CREATE DATABASE docops_qa OWNER docops_qa' "
+        "WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'docops_qa') \\gexec\n"
+    )
+    env = dict(os.environ)
+    env["PGPASSWORD"] = admin_pwd
+    psql_proc = subprocess.run(
+        [
+            psql_exe, "-h", "127.0.0.1", "-p", str(port),
+            "-U", "docops_local_admin", "-d", "postgres",
+            "-X", "-q", "-v", "ON_ERROR_STOP=1",
+        ],
+        input=sql, env=env,
+        capture_output=True, encoding="utf-8", errors="replace",
+        timeout=20, check=False, creationflags=creationflags,
+    )
+    if psql_proc.returncode != 0:
+        raise RuntimeError(f"psql provisioning failed with code {psql_proc.returncode}")
+
+    profile_input = {
+        "id": existing_profile["id"] if existing_profile else uuid4().hex,
+        "name": "DocOps Managed Local PostgreSQL",
+        "host": "127.0.0.1",
+        "port": str(port),
+        "dbname": "docops_qa",
+        "user": "docops_qa",
+        "password": app_pwd,
+        "sslmode": "prefer",
+        "managed_local": True,
+    }
+    save_profile(profile_input, set_active=True, path=profiles_path)
+    return get_active_profile(profiles_path)
+
+
+def stop_managed_local_postgres(data_dir: Path) -> bool:
+    """Stop the isolated local PostgreSQL cluster inside data_dir if running."""
+    pg_bin = _find_postgres_bin()
+    pg_data = Path(data_dir).resolve() / "postgres"
+    if pg_bin is None or not (pg_data / "PG_VERSION").is_file():
+        return False
+    pg_ctl_exe = str(pg_bin / "pg_ctl.exe")
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    status_proc = subprocess.run(
+        [pg_ctl_exe, "status", "-D", str(pg_data)],
+        capture_output=True, encoding="utf-8", errors="replace",
+        timeout=8, check=False, creationflags=creationflags,
+    )
+    if status_proc.returncode != 0:
+        return False
+    stop_proc = subprocess.run(
+        [pg_ctl_exe, "stop", "-m", "fast", "-w", "-D", str(pg_data)],
+        capture_output=True, encoding="utf-8", errors="replace",
+        timeout=20, check=False, creationflags=creationflags,
+    )
+    return stop_proc.returncode == 0
