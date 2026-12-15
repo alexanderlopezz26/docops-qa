@@ -211,13 +211,15 @@ def cmd_doctor(args) -> int:
 
 
 def cmd_self_test(args) -> int:
+    from importlib.metadata import version as pkg_version
+
     import django
     import PIL
     import psycopg
     import pypdfium2
     import reportlab
-    import waitress
-    import whitenoise
+    import waitress  # noqa: F401
+    import whitenoise  # noqa: F401
 
     static_css = BASE_DIR / "static" / "app.css"
     collected_css = BASE_DIR / "staticfiles" / "app.css"
@@ -233,8 +235,8 @@ def cmd_self_test(args) -> int:
         "pillow": PIL.__version__,
         "pypdfium2": getattr(pypdfium2, "__version__", "ok"),
         "reportlab": reportlab.__version__,
-        "waitress": waitress.__version__,
-        "whitenoise": whitenoise.__version__,
+        "waitress": pkg_version("waitress"),
+        "whitenoise": pkg_version("whitenoise"),
     }))
     return 0
 
