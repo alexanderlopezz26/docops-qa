@@ -295,6 +295,7 @@ namespace DocOps.Launcher
         private string _shutdownToken;
         private string _activeRemoteUrl = "";
         private string _activeRemoteHost = "";
+        private string _activeRemotePin = "";
 
         public LauncherContext(string portableRoot, string pythonExe, string serverScript, string dataDir)
         {
@@ -496,10 +497,146 @@ namespace DocOps.Launcher
             StartServerAndOpen(openBrowser);
         }
 
+        private static string NewRandomPin()
+        {
+            var bytes = new byte[4];
+            using (var rng = RandomNumberGenerator.Create())
+            {
+                rng.GetBytes(bytes);
+            }
+            uint value = BitConverter.ToUInt32(bytes, 0) % 1000000u;
+            return value.ToString("D6");
+        }
+
+        private bool PostRemoteControl(bool enabled, string host, string pin)
+        {
+            if (_port <= 0 || string.IsNullOrEmpty(_shutdownToken)) { return false; }
+            try
+            {
+                var payload = new Dictionary<string, object>
+                {
+                    { "enabled", enabled },
+                    { "host", host ?? "" },
+                    { "pin", pin ?? "" }
+                };
+                byte[] body = Encoding.UTF8.GetBytes(_json.Serialize(payload));
+                var req = (HttpWebRequest)WebRequest.Create(string.Format("http://127.0.0.1:{0}/__docops_remote", _port));
+                req.Method = "POST";
+                req.ContentType = "application/json";
+                req.Timeout = 4000;
+                req.Headers["X-DocOps-Shutdown-Token"] = _shutdownToken;
+                req.ContentLength = body.Length;
+                using (var stream = req.GetRequestStream())
+                {
+                    stream.Write(body, 0, body.Length);
+                }
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                {
+                    return (int)resp.StatusCode == 200;
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool WaitForPublicTunnelReady(string url, int timeoutMs)
+        {
+            var sw = Stopwatch.StartNew();
+            string probe = url.TrimEnd('/') + "/healthz/";
+            while (sw.ElapsedMilliseconds < timeoutMs)
+            {
+                try
+                {
+                    var req = (HttpWebRequest)WebRequest.Create(probe);
+                    req.Timeout = 3000;
+                    req.AllowAutoRedirect = false;
+                    using (var resp = (HttpWebResponse)req.GetResponse())
+                    {
+                        int code = (int)resp.StatusCode;
+                        if (code >= 200 && code < 500) { return true; }
+                    }
+                }
+                catch (WebException ex)
+                {
+                    var resp = ex.Response as HttpWebResponse;
+                    if (resp != null && (int)resp.StatusCode < 500) { return true; }
+                }
+                catch { }
+                Thread.Sleep(700);
+            }
+            return false;
+        }
+
+        private string EnsureCloudflaredInstalled(string existingPath)
+        {
+            if (!string.IsNullOrEmpty(existingPath) && File.Exists(existingPath))
+            {
+                return existingPath;
+            }
+            string targetDir = Path.Combine(_dataDir, "tools");
+            string targetExe = Path.Combine(targetDir, "cloudflared.exe");
+            if (File.Exists(targetExe))
+            {
+                return targetExe;
+            }
+            var ask = MessageBox.Show(
+                "cloudflared.exe is needed for Cloudflare Tunnel remote access.\n"
+                + "Download the official signed cloudflared.exe from Cloudflare GitHub Releases into:\n"
+                + targetExe + "?",
+                "DocOps QA — Download cloudflared",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (ask != DialogResult.Yes) { return ""; }
+
+            Directory.CreateDirectory(targetDir);
+            string tempFile = targetExe + ".downloading";
+            try
+            {
+                using (var client = new WebClient())
+                {
+                    client.Headers["User-Agent"] = "DocOps-QA-Portable";
+                    client.DownloadFile(
+                        "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe",
+                        tempFile);
+                }
+                var verifyPsi = new ProcessStartInfo("powershell.exe")
+                {
+                    Arguments = string.Format(
+                        "-NoProfile -NonInteractive -Command \"$s = Get-AuthenticodeSignature -LiteralPath '{0}'; if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'Cloudflare') {{ exit 0 }} else {{ exit 1 }}\"",
+                        tempFile.Replace("'", "''")),
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                using (var vp = Process.Start(verifyPsi))
+                {
+                    vp.WaitForExit(15000);
+                    if (vp.ExitCode != 0)
+                    {
+                        try { File.Delete(tempFile); } catch { }
+                        MessageBox.Show("Downloaded cloudflared.exe failed Cloudflare Authenticode signature verification.", "DocOps QA — Security", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return "";
+                    }
+                }
+                if (File.Exists(targetExe)) { File.Delete(targetExe); }
+                File.Move(tempFile, targetExe);
+                return targetExe;
+            }
+            catch (Exception ex)
+            {
+                try { File.Delete(tempFile); } catch { }
+                MessageBox.Show("Could not download cloudflared.exe:\n" + ex.Message, "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return "";
+            }
+        }
+
         private void StopTunnel()
         {
             _activeRemoteUrl = "";
             _activeRemoteHost = "";
+            _activeRemotePin = "";
+            PostRemoteControl(false, "", "");
             if (_tunnelProc != null)
             {
                 try
@@ -590,7 +727,7 @@ namespace DocOps.Launcher
 
         private void OpenCloudflareDialog()
         {
-            using (var dlg = new CloudflareDialog(_pythonExe, _serverScript, _dataDir, _activeRemoteUrl))
+            using (var dlg = new CloudflareDialog(_pythonExe, _serverScript, _dataDir, _activeRemoteUrl, _activeRemotePin))
             {
                 var res = dlg.ShowDialog();
                 if (res == DialogResult.Yes)
@@ -600,8 +737,7 @@ namespace DocOps.Launcher
                 else if (res == DialogResult.Abort)
                 {
                     StopTunnel();
-                    RestartServer(false);
-                    MessageBox.Show("Cloudflare Tunnel stopped. DocOps is now local-only.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Cloudflare Tunnel stopped. All remote sessions are revoked and DocOps is local-only.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }
         }
@@ -609,13 +745,9 @@ namespace DocOps.Launcher
         private void StartCloudflareTunnel(string mode, string hostname, string token, string cloudflaredExe)
         {
             StopTunnel();
+            cloudflaredExe = EnsureCloudflaredInstalled(cloudflaredExe);
             if (string.IsNullOrEmpty(cloudflaredExe) || !File.Exists(cloudflaredExe))
             {
-                MessageBox.Show(
-                    "cloudflared.exe was not found.\nInstall cloudflared or place cloudflared.exe in:\n" + Path.Combine(_dataDir, "tools"),
-                    "DocOps QA — Cloudflare Tunnel",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
                 return;
             }
 
@@ -628,57 +760,80 @@ namespace DocOps.Launcher
                 }
                 _activeRemoteHost = hostname;
                 _activeRemoteUrl = "https://" + hostname;
-                RestartServer(false);
+                _activeRemotePin = "";
+                PostRemoteControl(true, _activeRemoteHost, "");
 
                 var psi = new ProcessStartInfo(cloudflaredExe)
                 {
                     Arguments = "tunnel --no-autoupdate run",
                     UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                psi.EnvironmentVariables["TUNNEL_TOKEN"] = token;
-                _tunnelProc = Process.Start(psi);
-                MessageBox.Show("Cloudflare Named Tunnel started for:\n" + _activeRemoteUrl, "DocOps QA — Remote Access Active", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-            else
-            {
-                var psi = new ProcessStartInfo(cloudflaredExe)
-                {
-                    Arguments = string.Format("tunnel --no-autoupdate --url http://127.0.0.1:{0}", _port),
-                    UseShellExecute = false,
                     CreateNoWindow = true,
                     RedirectStandardError = true
                 };
+                psi.EnvironmentVariables["TUNNEL_TOKEN"] = token;
                 _tunnelProc = Process.Start(psi);
-                string foundUrl = "";
-                var deadline = Stopwatch.StartNew();
-                var regex = new Regex(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
-                while (deadline.ElapsedMilliseconds < 15000 && !_tunnelProc.HasExited)
-                {
-                    string line = _tunnelProc.StandardError.ReadLine();
-                    if (line == null) { break; }
-                    var m = regex.Match(line);
-                    if (m.Success)
-                    {
-                        foundUrl = m.Value;
-                        break;
-                    }
-                }
-                if (string.IsNullOrEmpty(foundUrl))
-                {
-                    StopTunnel();
-                    MessageBox.Show("Could not establish Cloudflare Quick Tunnel. Check your Internet connection.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-                _activeRemoteUrl = foundUrl;
-                _activeRemoteHost = new Uri(foundUrl).Host;
-                RestartServer(false);
-                MessageBox.Show(
-                    "Cloudflare Quick Tunnel active (Django login required):\n" + _activeRemoteUrl,
-                    "DocOps QA — Remote Access Active",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
+                _tunnelProc.ErrorDataReceived += delegate { };
+                _tunnelProc.BeginErrorReadLine();
+                MessageBox.Show("Cloudflare Named Tunnel started for:\n" + _activeRemoteUrl, "DocOps QA — Remote Access Active", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
             }
+
+            // Quick Tunnel (1-click, random URL + random 6-digit PIN, async stderr drain, live DNS/HTTPS readiness wait)
+            string foundUrl = "";
+            var urlReady = new ManualResetEventSlim(false);
+            var regex = new Regex(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
+
+            var quickPsi = new ProcessStartInfo(cloudflaredExe)
+            {
+                Arguments = string.Format("tunnel --no-autoupdate --url http://127.0.0.1:{0}", _port),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true
+            };
+            _tunnelProc = Process.Start(quickPsi);
+            _tunnelProc.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
+            {
+                if (e.Data == null || !string.IsNullOrEmpty(foundUrl)) { return; }
+                var m = regex.Match(e.Data);
+                if (m.Success)
+                {
+                    foundUrl = m.Value;
+                    urlReady.Set();
+                }
+            };
+            _tunnelProc.BeginErrorReadLine();
+
+            if (!urlReady.Wait(20000) || string.IsNullOrEmpty(foundUrl))
+            {
+                StopTunnel();
+                MessageBox.Show("Could not establish Cloudflare Quick Tunnel. Check your Internet connection.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            string pin = NewRandomPin();
+            string remoteHost = new Uri(foundUrl).Host;
+            if (!PostRemoteControl(true, remoteHost, pin))
+            {
+                StopTunnel();
+                MessageBox.Show("Could not register remote tunnel host on local DocOps server.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            _activeRemoteUrl = foundUrl;
+            _activeRemoteHost = remoteHost;
+            _activeRemotePin = pin;
+
+            // Wait for DNS propagation & Cloudflare edge route before showing the URL so it opens immediately
+            WaitForPublicTunnelReady(foundUrl, 25000);
+
+            try { Clipboard.SetText(string.Format("URL: {0}\r\nPIN: {1}", foundUrl, pin)); } catch { }
+            MessageBox.Show(
+                string.Format(
+                    "Remote access is ready (copied to clipboard):\n\nURL: {0}\nTemporary 6-digit PIN: {1}\n\nBoth this PIN and your DocOps account login are required. PostgreSQL is never exposed.",
+                    foundUrl, pin),
+                "DocOps QA — Remote Access Active",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
         }
 
         private void ExitCleanly()
@@ -836,23 +991,25 @@ namespace DocOps.Launcher
 
     internal sealed class CloudflareDialog : Form
     {
-        private readonly ComboBox _modeBox = new ComboBox { Left = 150, Top = 20, Width = 290, DropDownStyle = ComboBoxStyle.DropDownList };
-        private readonly TextBox _hostBox = new TextBox { Left = 150, Top = 54, Width = 290 };
-        private readonly TextBox _tokenBox = new TextBox { Left = 150, Top = 88, Width = 290, UseSystemPasswordChar = true };
+        private readonly ComboBox _modeBox = new ComboBox { Left = 150, Top = 20, Width = 310, DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly Label _hostLbl = new Label { Left = 18, Top = 57, Width = 128, Text = "Hostname:" };
+        private readonly TextBox _hostBox = new TextBox { Left = 150, Top = 54, Width = 310 };
+        private readonly Label _tokenLbl = new Label { Left = 18, Top = 91, Width = 128, Text = "Tunnel token:" };
+        private readonly TextBox _tokenBox = new TextBox { Left = 150, Top = 88, Width = 310, UseSystemPasswordChar = true };
 
-        public string SelectedMode { get { return _modeBox.SelectedIndex == 0 ? "named" : "quick"; } }
+        public string SelectedMode { get { return _modeBox.SelectedIndex == 0 ? "quick" : "named"; } }
         public string SelectedHostname { get { return _hostBox.Text.Trim(); } }
         public string SelectedToken { get { return _tokenBox.Text.Trim(); } }
         public string CloudflaredPath { get; private set; }
 
-        public CloudflareDialog(string pythonExe, string serverScript, string dataDir, string activeUrl)
+        public CloudflareDialog(string pythonExe, string serverScript, string dataDir, string activeUrl, string activePin)
         {
             Text = "DocOps QA — Remote Access (Cloudflare Tunnel)";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(466, 250);
+            ClientSize = new Size(486, 265);
 
             var statusRes = Program.RunPythonCommand(pythonExe, serverScript, dataDir, "cloudflare status", null, 8000);
             try
@@ -866,25 +1023,38 @@ namespace DocOps.Launcher
             }
             catch { CloudflaredPath = ""; }
 
-            _modeBox.Items.Add("Named Tunnel (Cloudflare Access recommended)");
-            _modeBox.Items.Add("Quick Tunnel (temporary HTTPS + Django login)");
+            _modeBox.Items.Add("Quick Tunnel (1-click HTTPS + random 6-digit PIN)");
+            _modeBox.Items.Add("Named Tunnel (Cloudflare Access custom domain)");
             _modeBox.SelectedIndex = 0;
 
             Controls.Add(new Label { Left = 18, Top = 23, Width = 128, Text = "Tunnel mode:" });
             Controls.Add(_modeBox);
-            Controls.Add(new Label { Left = 18, Top = 57, Width = 128, Text = "Hostname:" });
+            Controls.Add(_hostLbl);
             Controls.Add(_hostBox);
-            Controls.Add(new Label { Left = 18, Top = 91, Width = 128, Text = "Tunnel token:" });
+            Controls.Add(_tokenLbl);
             Controls.Add(_tokenBox);
 
-            string statusText = string.IsNullOrEmpty(activeUrl)
-                ? "Status: Disabled (local-only on 127.0.0.1). PostgreSQL ports are never exposed."
-                : "Active URL: " + activeUrl;
-            Controls.Add(new Label { Left = 18, Top = 130, Width = 430, Height = 44, Text = statusText });
+            Action syncVisibility = delegate
+            {
+                bool isNamed = _modeBox.SelectedIndex == 1;
+                _hostLbl.Visible = isNamed;
+                _hostBox.Visible = isNamed;
+                _tokenLbl.Visible = isNamed;
+                _tokenBox.Visible = isNamed;
+            };
+            _modeBox.SelectedIndexChanged += delegate { syncVisibility(); };
+            syncVisibility();
 
-            var startBtn = new Button { Left = 18, Top = 192, Width = 135, Height = 32, Text = "Start Tunnel", DialogResult = DialogResult.Yes };
-            var stopBtn = new Button { Left = 162, Top = 192, Width = 135, Height = 32, Text = "Stop Tunnel", DialogResult = DialogResult.Abort, Enabled = !string.IsNullOrEmpty(activeUrl) };
-            var closeBtn = new Button { Left = 350, Top = 192, Width = 90, Height = 32, Text = "Close", DialogResult = DialogResult.Cancel };
+            string statusText = string.IsNullOrEmpty(activeUrl)
+                ? "Status: Disabled (local-only on 127.0.0.1).\nQuick Tunnel generates a random HTTPS URL + 6-digit PIN automatically. PostgreSQL is never exposed."
+                : (string.IsNullOrEmpty(activePin)
+                    ? "Active URL: " + activeUrl
+                    : string.Format("Active URL: {0}\nTemporary 6-digit PIN: {1}", activeUrl, activePin));
+            Controls.Add(new Label { Left = 18, Top = 128, Width = 446, Height = 58, Text = statusText });
+
+            var startBtn = new Button { Left = 18, Top = 204, Width = 145, Height = 32, Text = "Start Tunnel", DialogResult = DialogResult.Yes };
+            var stopBtn = new Button { Left = 172, Top = 204, Width = 135, Height = 32, Text = "Stop Tunnel", DialogResult = DialogResult.Abort, Enabled = !string.IsNullOrEmpty(activeUrl) };
+            var closeBtn = new Button { Left = 370, Top = 204, Width = 90, Height = 32, Text = "Close", DialogResult = DialogResult.Cancel };
             Controls.Add(startBtn);
             Controls.Add(stopBtn);
             Controls.Add(closeBtn);

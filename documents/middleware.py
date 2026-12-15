@@ -1,13 +1,134 @@
 import base64
+import hashlib
+import hmac
 import json
 import logging
 import os
+import secrets
+from collections import deque
+from threading import Lock
+from time import monotonic
 
-from django.http import HttpResponse
+from django.http import HttpResponse, HttpResponseRedirect
+from django.shortcuts import render
 
 from .domain import PDF_LIMIT
 
 logger = logging.getLogger(__name__)
+
+_REMOTE_PIN_LOCK = Lock()
+_REMOTE_PIN_STATE = {
+    "host": "",
+    "pin": "",
+    "secret": "",
+    "attempts": {},
+}
+_PIN_COOKIE_NAME = "docops_remote_pin"
+_PIN_MAX_ATTEMPTS = 5
+_PIN_WINDOW_SECONDS = 300
+
+
+def configure_remote_pin(*, enabled: bool, host: str = "", pin: str = "") -> None:
+    """Dynamically activate or revoke the per-session Quick Tunnel PIN without restarting Waitress."""
+    with _REMOTE_PIN_LOCK:
+        if not enabled or not host:
+            _REMOTE_PIN_STATE["host"] = ""
+            _REMOTE_PIN_STATE["pin"] = ""
+            _REMOTE_PIN_STATE["secret"] = ""
+            _REMOTE_PIN_STATE["attempts"] = {}
+            return
+        _REMOTE_PIN_STATE["host"] = host.strip().lower()
+        _REMOTE_PIN_STATE["pin"] = pin.strip()
+        _REMOTE_PIN_STATE["secret"] = secrets.token_hex(32)
+        _REMOTE_PIN_STATE["attempts"] = {}
+
+
+def _expected_pin_cookie(host: str, secret: str) -> str:
+    return hmac.new(secret.encode("ascii"), host.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+class RemotePinGuard:
+    """Protect Cloudflare Quick Tunnel remote requests with a per-session random 6-digit PIN."""
+
+    LOCAL_HOSTS = {"127.0.0.1", "localhost", "[::1]", "testserver"}
+    EXEMPT_PREFIXES = ("/healthz", "/static/")
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        with _REMOTE_PIN_LOCK:
+            active_host = _REMOTE_PIN_STATE["host"]
+            active_pin = _REMOTE_PIN_STATE["pin"]
+            active_secret = _REMOTE_PIN_STATE["secret"]
+
+        if not active_host or not active_pin or not active_secret:
+            return self.get_response(request)
+
+        raw_host = request.get_host().split(":")[0].lower()
+        if raw_host in self.LOCAL_HOSTS or raw_host != active_host:
+            return self.get_response(request)
+
+        if request.path.startswith(self.EXEMPT_PREFIXES):
+            return self.get_response(request)
+
+        expected = _expected_pin_cookie(active_host, active_secret)
+        provided_cookie = (request.COOKIES.get(_PIN_COOKIE_NAME) or "").strip()
+        if provided_cookie and hmac.compare_digest(provided_cookie, expected):
+            return self.get_response(request)
+
+        client_key = (
+            request.META.get("HTTP_CF_CONNECTING_IP")
+            or request.META.get("REMOTE_ADDR")
+            or "remote"
+        ).strip()
+
+        if request.method == "POST":
+            origin = (request.META.get("HTTP_ORIGIN") or "").strip().lower()
+            if origin and origin != f"https://{active_host}":
+                return HttpResponse("Invalid request origin.", status=403)
+            now = monotonic()
+            with _REMOTE_PIN_LOCK:
+                bucket = _REMOTE_PIN_STATE["attempts"].setdefault(client_key, deque())
+                while bucket and now - bucket[0] > _PIN_WINDOW_SECONDS:
+                    bucket.popleft()
+                if len(bucket) >= _PIN_MAX_ATTEMPTS:
+                    return render(
+                        request,
+                        "registration/remote_pin.html",
+                        {
+                            "error": "Too many incorrect PIN attempts. Wait 5 minutes and try again.",
+                            "request_path": request.get_full_path(),
+                        },
+                        status=429,
+                    )
+                submitted = (request.POST.get("pin") or "").strip()
+                if hmac.compare_digest(submitted, active_pin):
+                    bucket.clear()
+                    resp = HttpResponseRedirect(request.get_full_path() or "/")
+                    resp.set_cookie(
+                        _PIN_COOKIE_NAME,
+                        expected,
+                        httponly=True,
+                        secure=request.is_secure(),
+                        samesite="Lax",
+                        max_age=28800,
+                    )
+                    return resp
+                bucket.append(now)
+            return render(
+                request,
+                "registration/remote_pin.html",
+                {"error": "Invalid PIN. Check the 6-digit code in the DocOps launcher.", "request_path": request.get_full_path()},
+                status=401,
+            )
+
+        return render(
+            request,
+            "registration/remote_pin.html",
+            {"error": "", "request_path": request.get_full_path()},
+            status=200,
+        )
 
 
 class DatabaseUnavailableGuard:

@@ -831,3 +831,30 @@ msgstr "Reintento"
 
 msgid "Adds three fictional purchase orders to your own queue: one ready to approve and two that need attention. No real documents are used."
 msgstr "Agrega tres órdenes de compra ficticias a tu cola: una lista para aprobar y dos que requieren atención. No se utilizan documentos reales."
+
+msgid "Remove"
+msgstr "Quitar"
+
+msgid "Remote access verification"
+msgstr "Verificación de acceso remoto"
+
+msgid "Enter access PIN"
+msgstr "Introduce el PIN de acceso"
+
+msgid "Enter the 6-digit temporary PIN shown in the DocOps desktop launcher to unlock this remote session."
+msgstr "Introduce el PIN temporal de 6 dígitos que muestra el lanzador de DocOps para desbloquear esta sesión remota."
+
+msgid "6-digit PIN"
+msgstr "PIN de 6 dígitos"
+
+msgid "Continue"
+msgstr "Continuar"
+
+msgid "Database unavailable"
+msgstr "Base de datos no disponible"
+
+msgid "PostgreSQL is not connected"
+msgstr "PostgreSQL no está conectado"
+
+msgid "Retry connection"
+msgstr "Reintentar conexión"

@@ -1,0 +1,34 @@
+{% load static i18n %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% trans "Remote access verification" %} — DocOps QA</title>
+  <link rel="icon" href="{% static 'favicon.png' %}" type="image/png">
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body data-theme="system">
+  <header class="top">
+    <nav class="wrap nav" aria-label="DocOps QA">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">D</span>
+        <span>DocOps QA</span>
+      </a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section class="card login">
+      <span class="eyebrow">{% trans "Cloudflare Quick Tunnel" %}</span>
+      <h1>{% trans "Enter access PIN" %}</h1>
+      <p class="muted">{% trans "Enter the 6-digit temporary PIN shown in the DocOps desktop launcher to unlock this remote session." %}</p>
+      {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{{ request_path }}">
+        <label for="remote-pin">{% trans "6-digit PIN" %}</label>
+        <input id="remote-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required autofocus>
+        <button type="submit">{% trans "Continue" %}</button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

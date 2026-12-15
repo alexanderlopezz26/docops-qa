@@ -97,24 +97,76 @@ def _apply_runtime_environment(data_dir: Path, *, remote_host: str = "") -> dict
 
 
 class _ShutdownMiddleware:
-    """Intercepts authenticated loopback-only shutdown requests for clean launcher teardown."""
+    """Intercepts authenticated loopback-only control requests (shutdown + dynamic remote tunnel)."""
 
     def __init__(self, app, token: str, trigger_shutdown):
         self.app = app
         self.token = token
         self.trigger_shutdown = trigger_shutdown
 
+    def _authorized_loopback(self, environ) -> bool:
+        remote_addr = (environ.get("REMOTE_ADDR") or "").strip()
+        provided = (environ.get("HTTP_X_DOCOPS_SHUTDOWN_TOKEN") or "").strip()
+        return remote_addr in {"127.0.0.1", "::1"} and bool(self.token) and hmac.compare_digest(provided, self.token)
+
     def __call__(self, environ, start_response):
-        if environ.get("PATH_INFO") == "/__docops_shutdown" and environ.get("REQUEST_METHOD") == "POST":
-            remote_addr = (environ.get("REMOTE_ADDR") or "").strip()
-            provided = (environ.get("HTTP_X_DOCOPS_SHUTDOWN_TOKEN") or "").strip()
-            if remote_addr in {"127.0.0.1", "::1"} and self.token and hmac.compare_digest(provided, self.token):
+        path = environ.get("PATH_INFO")
+        method = environ.get("REQUEST_METHOD")
+
+        if path == "/__docops_shutdown" and method == "POST":
+            if self._authorized_loopback(environ):
                 start_response("200 OK", [("Content-Type", "application/json")])
                 threading.Timer(0.15, self.trigger_shutdown).start()
                 return [b'{"status":"stopping"}']
             start_response("403 Forbidden", [("Content-Type", "application/json")])
             return [b'{"error":"forbidden"}']
+
+        if path == "/__docops_remote" and method == "POST":
+            if not self._authorized_loopback(environ):
+                start_response("403 Forbidden", [("Content-Type", "application/json")])
+                return [b'{"error":"forbidden"}']
+            try:
+                length = int(environ.get("CONTENT_LENGTH") or "0")
+                raw = environ["wsgi.input"].read(min(max(length, 0), 8192))
+                payload = json.loads(raw.decode("utf-8")) if raw else {}
+                self._apply_remote_update(payload)
+            except Exception as exc:
+                start_response("400 Bad Request", [("Content-Type", "application/json")])
+                return [json.dumps({"error": str(exc)}).encode("utf-8")]
+            start_response("200 OK", [("Content-Type", "application/json")])
+            return [b'{"status":"updated"}']
+
         return self.app(environ, start_response)
+
+    @staticmethod
+    def _apply_remote_update(payload: dict) -> None:
+        from django.conf import settings
+
+        from config.deployment import validate_allowed_hosts
+        from documents.middleware import configure_remote_pin
+
+        enabled = bool(payload.get("enabled", False))
+        base_hosts = ["127.0.0.1", "localhost", "[::1]"]
+        if not enabled:
+            os.environ.pop("DOCOPS_REMOTE_ENABLED", None)
+            os.environ.pop("DOCOPS_REMOTE_HOST", None)
+            settings.ALLOWED_HOSTS = list(base_hosts)
+            settings.CSRF_TRUSTED_ORIGINS = []
+            settings.SECURE_PROXY_SSL_HEADER = None
+            configure_remote_pin(enabled=False)
+            return
+
+        host = str(payload.get("host") or "").strip().lower()
+        validated = validate_allowed_hosts((host,))
+        exact_host = validated[0]
+        pin = str(payload.get("pin") or "").strip()
+
+        os.environ["DOCOPS_REMOTE_ENABLED"] = "1"
+        os.environ["DOCOPS_REMOTE_HOST"] = exact_host
+        settings.ALLOWED_HOSTS = [*base_hosts, exact_host]
+        settings.CSRF_TRUSTED_ORIGINS = [f"https://{exact_host}"]
+        settings.SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+        configure_remote_pin(enabled=bool(pin), host=exact_host, pin=pin)
 
 
 def cmd_serve(args) -> int:

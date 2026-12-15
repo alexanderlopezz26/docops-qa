@@ -1046,31 +1046,40 @@ figcaption {
 .template-field {
   min-width: 0;
   margin: 0;
-  padding: 1rem 1.1rem 1.15rem;
+  padding: 1.05rem 1.2rem 1.2rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-subtle);
+  transition: border-color 0.15s ease, opacity 0.15s ease;
 }
 
-.template-field legend { padding: 0; color: var(--text-primary); font-weight: 750; }
+.template-field:has(.remove-field input:checked) {
+  border-color: var(--danger-border);
+  border-style: dashed;
+  opacity: 0.72;
+}
 
-.template-field-legend {
+.template-field-header {
   display: flex;
-  width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  padding-bottom: 0.7rem;
+  margin-bottom: 0.85rem;
+  border-bottom: 1px solid var(--border-subtle);
 }
 
-.field-number { padding-inline: 0.2rem; }
+.field-number {
+  color: var(--text-primary);
+  font-size: 0.96rem;
+  font-weight: 750;
+}
 
 .remove-field {
   position: relative;
-  display: inline-grid;
+  display: inline-flex;
   flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
+  align-items: center;
   margin: 0;
   border-radius: var(--radius-sm);
   cursor: pointer;
@@ -1078,35 +1087,48 @@ figcaption {
 
 .remove-field input {
   position: absolute;
-  inset: 0;
   width: 1px;
   height: 1px;
   margin: 0;
   opacity: 0;
+  pointer-events: none;
 }
 
-.remove-field-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
+.remove-field-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 34px;
+  padding: 0.25rem 0.72rem;
   border: 1px solid var(--danger-border);
   border-radius: var(--radius-sm);
   background: var(--danger-bg);
   color: var(--danger-fg);
-  font-size: 1.3rem;
+  font-size: 0.84rem;
   font-weight: 650;
   line-height: 1;
   transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.remove-field input:checked + .remove-field-icon {
-  border-color: var(--danger-fg);
-  background: var(--danger-fg);
+.remove-field-icon {
+  display: inline-grid;
+  place-items: center;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.remove-field:hover .remove-field-pill {
+  border-color: #dc2626;
+}
+
+.remove-field input:checked + .remove-field-pill {
+  border-color: #b91c1c;
+  background: #dc2626;
   color: #ffffff;
 }
 
-.remove-field:focus-within {
+.remove-field:focus-within .remove-field-pill {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
