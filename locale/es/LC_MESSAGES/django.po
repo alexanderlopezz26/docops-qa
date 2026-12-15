@@ -719,3 +719,115 @@ msgstr "Elige cómo se normaliza el valor del OCR. La clave estable determina d�
 
 msgid "The stable key is the storage name for the extracted value. OCR matches the display label or any alternate label, then saves the result under that key in the database document record and exports."
 msgstr "La clave estable es el nombre de almacenamiento del valor extraído. El OCR compara la etiqueta visible o cualquiera de sus alias y guarda el resultado con esa clave en el registro del documento en la base de datos y en las exportaciones."
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "Light"
+msgstr "Claro"
+
+msgid "Dark"
+msgstr "Oscuro"
+
+msgid "Unsupported theme."
+msgstr "Tema no compatible."
+
+msgid "Exports"
+msgstr "Exportaciones"
+
+msgid "Document workflow"
+msgstr "Flujo documental"
+
+msgid "Queue summary"
+msgstr "Resumen de cola"
+
+msgid "Total orders"
+msgstr "Órdenes totales"
+
+msgid "Needs attention"
+msgstr "Requieren atención"
+
+msgid "Search order number, supplier or filename"
+msgstr "Buscar número de orden, proveedor o archivo"
+
+msgid "System diagnostics"
+msgstr "Diagnóstico del sistema"
+
+msgid "Active profile"
+msgstr "Perfil activo"
+
+msgid "Health check"
+msgstr "Comprobación"
+
+msgid "Runtime services"
+msgstr "Servicios del entorno"
+
+msgid "OCR engine"
+msgstr "Motor OCR"
+
+msgid "Available"
+msgstr "Disponible"
+
+msgid "Native PDF only"
+msgstr "Solo PDF nativo"
+
+msgid "Remote access"
+msgstr "Acceso remoto"
+
+msgid "Cloudflare Tunnel active"
+msgstr "Cloudflare Tunnel activo"
+
+msgid "Local only"
+msgstr "Solo local"
+
+msgid "Remote hostname"
+msgstr "Nombre de host remoto"
+
+msgid "Deployment mode"
+msgstr "Modo de despliegue"
+
+msgid "Shared server"
+msgstr "Servidor compartido"
+
+msgid "Local workstation"
+msgstr "Estación local"
+
+msgid "Manage saved PostgreSQL profiles and opt-in Cloudflare Tunnel access from the DocOps portable launcher. PostgreSQL ports are never exposed through remote access."
+msgstr "Administra los perfiles guardados de PostgreSQL y el acceso remoto opcional mediante Cloudflare Tunnel desde el lanzador portable de DocOps. Los puertos de PostgreSQL nunca se exponen mediante acceso remoto."
+
+msgid "Data export"
+msgstr "Exportación de datos"
+
+msgid "Independent review"
+msgstr "Revisión independiente"
+
+msgid "Document pages"
+msgstr "Páginas de documentos"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "Next"
+msgstr "Siguiente"
+
+#, python-format
+msgid "Page %(current)s of %(total)s"
+msgstr "Página %(current)s de %(total)s"
+
+msgid "Approved orders will appear here."
+msgstr "Las órdenes aprobadas aparecerán aquí."
+
+msgid "A page preview is unavailable."
+msgstr "La vista previa de página no está disponible."
+
+msgid "Raster preview of PDF page"
+msgstr "Vista previa de la página PDF"
+
+msgid "Retry"
+msgstr "Reintento"
+
+msgid "Adds three fictional purchase orders to your own queue: one ready to approve and two that need attention. No real documents are used."
+msgstr "Agrega tres órdenes de compra ficticias a tu cola: una lista para aprobar y dos que requieren atención. No se utilizan documentos reales."

@@ -1,30 +1,70 @@
 {% extends "base.html" %}
 {% load i18n %}
-{% block title %}{% trans "Database connection" %} · DocOps QA{% endblock %}
+{% block title %}{% trans "Database connection" %} — DocOps QA{% endblock %}
 {% block content %}
   <a class="back" href="{% url 'queue' %}">← {% trans "Purchase orders" %}</a>
   <div class="heading">
+    <span class="eyebrow">{% trans "System diagnostics" %}</span>
     <h1>{% trans "Database connection" %}</h1>
     <p class="muted">{% trans "Check the private PostgreSQL connection used to store your templates, documents and review history." %}</p>
   </div>
-  <section class="card database-card">
-    <div class="card-title">
-      <h2>{% trans "Connection status" %}</h2>
-      {% if connected %}<span class="status approved">{% trans "Connected" %}</span>
-      {% else %}<span class="status failed">{% trans "Unavailable" %}</span>{% endif %}
-    </div>
-    {% if connected %}
-      <p>{% trans "The database responded to a read-only health check." %}</p>
-    {% else %}
-      <p class="notice error" role="alert">{% trans "DocOps could not verify the database connection. Check the local PostgreSQL service and your private runtime configuration, then retry." %}</p>
-    {% endif %}
-    <dl class="database-details">
-      <div><dt>{% trans "Database engine" %}</dt><dd>{{ database_engine }}</dd></div>
-      <div><dt>{% trans "Database name" %}</dt><dd>{{ database_name }}</dd></div>
-      <div><dt>{% trans "Host" %}</dt><dd>{{ database_host }}</dd></div>
-      <div><dt>{% trans "Port" %}</dt><dd>{{ database_port }}</dd></div>
-    </dl>
-    <p class="muted">{% trans "For safety, database passwords and secret keys are not displayed or editable in the browser. DocOps uses its own local PostgreSQL instance and credentials stored outside the repository." %}</p>
-    <a class="button secondary" href="{% url 'database-settings' %}">{% trans "Check connection again" %}</a>
-  </section>
+  <div class="status-grid">
+    <section class="card database-card">
+      <div class="card-title">
+        <h2>{% trans "Connection status" %}</h2>
+        {% if connected %}<span class="status approved">{% trans "Connected" %}</span>
+        {% else %}<span class="status failed">{% trans "Unavailable" %}</span>{% endif %}
+      </div>
+      {% if connected %}
+        <p>{% trans "The database responded to a read-only health check." %}</p>
+      {% else %}
+        <p class="notice error" role="alert">{% trans "DocOps could not verify the database connection. Check the local PostgreSQL service and your private runtime configuration, then retry." %}</p>
+      {% endif %}
+      <dl class="database-details">
+        <div><dt>{% trans "Database engine" %}</dt><dd>{{ database_engine }}{% if database_version %} {{ database_version }}{% endif %}</dd></div>
+        <div><dt>{% trans "Database name" %}</dt><dd>{{ database_name }}</dd></div>
+        <div><dt>{% trans "Host" %}</dt><dd>{{ database_host }}</dd></div>
+        <div><dt>{% trans "Port" %}</dt><dd>{{ database_port }}</dd></div>
+        {% if active_profile %}
+        <div><dt>{% trans "Active profile" %}</dt><dd>{{ active_profile }}</dd></div>
+        {% endif %}
+        <div><dt>{% trans "Health check" %}</dt><dd>{{ latency_ms }} ms</dd></div>
+      </dl>
+      <p class="muted">{% trans "For safety, database passwords and secret keys are not displayed or editable in the browser. DocOps uses its own local PostgreSQL instance and credentials stored outside the repository." %}</p>
+      <a class="button secondary" href="{% url 'database-settings' %}">{% trans "Check connection again" %}</a>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <h2>{% trans "Runtime services" %}</h2>
+      </div>
+      <dl class="database-details">
+        <div>
+          <dt>{% trans "OCR engine" %}</dt>
+          <dd>
+            {% if ocr_available %}<span class="status approved">{% trans "Available" %}</span>
+            {% else %}<span class="status needs_review">{% trans "Native PDF only" %}</span>{% endif %}
+          </dd>
+        </div>
+        <div>
+          <dt>{% trans "Remote access" %}</dt>
+          <dd>
+            {% if remote_enabled %}<span class="status ready">{% trans "Cloudflare Tunnel active" %}</span>
+            {% else %}<span class="status">{% trans "Local only" %}</span>{% endif %}
+          </dd>
+        </div>
+        {% if remote_host %}
+        <div>
+          <dt>{% trans "Remote hostname" %}</dt>
+          <dd>{{ remote_host }}</dd>
+        </div>
+        {% endif %}
+        <div>
+          <dt>{% trans "Deployment mode" %}</dt>
+          <dd>{% if shared_server %}{% trans "Shared server" %}{% else %}{% trans "Local workstation" %}{% endif %}</dd>
+        </div>
+      </dl>
+      <p class="muted">{% trans "Manage saved PostgreSQL profiles and opt-in Cloudflare Tunnel access from the DocOps portable launcher. PostgreSQL ports are never exposed through remote access." %}</p>
+    </section>
+  </div>
 {% endblock %}

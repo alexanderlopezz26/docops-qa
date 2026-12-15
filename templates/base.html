@@ -8,28 +8,49 @@
   <link rel="icon" href="{% static 'favicon.png' %}" type="image/png">
   <link rel="stylesheet" href="{% static 'app.css' %}">
 </head>
-<body>
+<body data-theme="{{ request.DOCOPS_THEME|default:'system' }}">
   <a class="skip" href="#main">{% trans "Skip to content" %}</a>
   <header class="top">
     <nav class="wrap nav" aria-label="{% trans 'Main navigation' %}">
-      <a class="brand" href="{% if user.is_authenticated %}{% url 'queue' %}{% else %}{% url 'login' %}{% endif %}"><span aria-hidden="true">D</span> DocOps QA</a>
+      <a class="brand" href="{% if user.is_authenticated %}{% url 'queue' %}{% else %}{% url 'login' %}{% endif %}">
+        <span class="brand-mark" aria-hidden="true">D</span>
+        <span>DocOps QA</span>
+      </a>
+      {% if user.is_authenticated %}
+      <div class="nav-links">
+        <a class="nav-link" href="{% url 'queue' %}"{% if request.resolver_match.url_name == 'queue' %} aria-current="page"{% endif %}>{% trans "Purchase orders" %}</a>
+        <a class="nav-link" href="{% url 'template-list' %}"{% if request.resolver_match.url_name == 'template-list' or request.resolver_match.url_name == 'template-create' or request.resolver_match.url_name == 'template-edit' %} aria-current="page"{% endif %}>{% trans "Templates" %}</a>
+        <a class="nav-link" href="{% url 'assigned-reviews' %}"{% if request.resolver_match.url_name == 'assigned-reviews' %} aria-current="page"{% endif %}>{% trans "Assigned reviews" %}</a>
+        <a class="nav-link" href="{% url 'export-orders' %}"{% if request.resolver_match.url_name == 'export-orders' %} aria-current="page"{% endif %}>{% trans "Exports" %}</a>
+        <a class="nav-link" href="{% url 'database-settings' %}"{% if request.resolver_match.url_name == 'database-settings' %} aria-current="page"{% endif %}>{% trans "Database" %}</a>
+      </div>
+      {% endif %}
       <div class="account">
         {% if user.is_authenticated %}
-          <a class="nav-link" href="{% url 'template-list' %}">{% trans "Templates" %}</a>
-          <a class="nav-link" href="{% url 'database-settings' %}">{% trans "Database" %}</a>
-          <a class="nav-link" href="{% url 'assigned-reviews' %}">{% trans "Assigned reviews" %}</a>
-          <span>{{ user.get_username }}</span>
-          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="quiet">{% trans "Sign out" %}</button></form>
+          <span class="user-pill">{{ user.get_username }}</span>
+          <form method="post" action="{% url 'logout' %}" class="pref-form">{% csrf_token %}<button class="quiet" type="submit">{% trans "Sign out" %}</button></form>
         {% endif %}
-        <form method="post" action="{% url 'set-language' %}" class="language-picker">
-          {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-          <label class="visually-hidden" for="ui-language">{% trans "Interface language" %}</label>
-          <select id="ui-language" name="language" aria-label="{% trans 'Interface language' %}">
-            <option value="en"{% if LANGUAGE_CODE == "en" %} selected{% endif %}>English</option>
-            <option value="es"{% if LANGUAGE_CODE == "es" %} selected{% endif %}>Español</option>
-          </select>
-          <button class="quiet" type="submit">{% trans "Apply" %}</button>
-        </form>
+        <div class="pref-controls">
+          <form method="post" action="{% url 'set-theme' %}" class="pref-form">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <label class="visually-hidden" for="ui-theme">{% trans "Theme" %}</label>
+            <select id="ui-theme" name="theme" aria-label="{% trans 'Theme' %}">
+              <option value="system"{% if request.DOCOPS_THEME == "system" or not request.DOCOPS_THEME %} selected{% endif %}>{% trans "System" %}</option>
+              <option value="light"{% if request.DOCOPS_THEME == "light" %} selected{% endif %}>{% trans "Light" %}</option>
+              <option value="dark"{% if request.DOCOPS_THEME == "dark" %} selected{% endif %}>{% trans "Dark" %}</option>
+            </select>
+            <button class="quiet" type="submit">{% trans "Apply" %}</button>
+          </form>
+          <form method="post" action="{% url 'set-language' %}" class="pref-form">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <label class="visually-hidden" for="ui-language">{% trans "Interface language" %}</label>
+            <select id="ui-language" name="language" aria-label="{% trans 'Interface language' %}">
+              <option value="en"{% if LANGUAGE_CODE == "en" %} selected{% endif %}>English</option>
+              <option value="es"{% if LANGUAGE_CODE == "es" %} selected{% endif %}>Español</option>
+            </select>
+            <button class="quiet" type="submit">{% trans "Apply" %}</button>
+          </form>
+        </div>
       </div>
     </nav>
   </header>

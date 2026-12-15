@@ -10,8 +10,14 @@ class UserPreference(models.Model):
         ENGLISH = "en", _("English")
         SPANISH = "es", _("Español")
 
+    class Theme(models.TextChoices):
+        SYSTEM = "system", _("System")
+        LIGHT = "light", _("Light")
+        DARK = "dark", _("Dark")
+
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="docops_preferences")
     language = models.CharField(max_length=2, choices=Language, default=Language.ENGLISH)
+    theme = models.CharField(max_length=6, choices=Theme, default=Theme.SYSTEM)
     updated_at = models.DateTimeField(auto_now=True)
 
 
