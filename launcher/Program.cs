@@ -1,0 +1,824 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+namespace DocOps.Launcher
+{
+    internal static class Program
+    {
+        private const string MutexName = "Local\\DocOpsQA_Portable_Launcher";
+
+        [STAThread]
+        private static int Main(string[] args)
+        {
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            bool selfTest = false;
+            string cliDataDir = "";
+
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], "--self-test", StringComparison.OrdinalIgnoreCase))
+                {
+                    selfTest = true;
+                }
+                else if (string.Equals(args[i], "--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    cliDataDir = args[++i];
+                }
+            }
+
+            string portableRoot = Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'));
+            string pythonExe = Path.Combine(portableRoot, "runtime", "python.exe");
+            string appDir = Path.Combine(portableRoot, "app");
+            string serverScript = Path.Combine(appDir, "docops_server.py");
+
+            if (selfTest)
+            {
+                return RunSelfTest(portableRoot, pythonExe, serverScript, cliDataDir);
+            }
+
+            bool createdNew;
+            using (var mutex = new Mutex(true, MutexName, out createdNew))
+            {
+                if (!createdNew)
+                {
+                    MessageBox.Show(
+                        "DocOps QA is already running. Check the system tray icon near the Windows clock.",
+                        "DocOps QA",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                    return 0;
+                }
+
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+
+                if (!File.Exists(pythonExe) || !File.Exists(serverScript))
+                {
+                    MessageBox.Show(
+                        "Portable runtime files are incomplete.\nExtract the entire DocOps-Portable-Windows-x64.zip archive before running DocOps.exe.",
+                        "DocOps QA — Incomplete Package",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Error);
+                    return 2;
+                }
+
+                string dataDir = ResolveOrChooseDataDir(portableRoot, cliDataDir);
+                if (string.IsNullOrEmpty(dataDir))
+                {
+                    return 0;
+                }
+
+                using (var ctx = new LauncherContext(portableRoot, pythonExe, serverScript, dataDir))
+                {
+                    Application.Run(ctx);
+                }
+                return 0;
+            }
+        }
+
+        private static int RunSelfTest(string portableRoot, string pythonExe, string serverScript, string cliDataDir)
+        {
+            if (!File.Exists(pythonExe) || !File.Exists(serverScript))
+            {
+                return 2;
+            }
+            string dataDir = string.IsNullOrEmpty(cliDataDir)
+                ? Path.Combine(Path.GetTempPath(), "docops-selftest-" + Guid.NewGuid().ToString("N"))
+                : cliDataDir;
+            try
+            {
+                Directory.CreateDirectory(dataDir);
+                var result = RunPythonCommand(pythonExe, serverScript, dataDir, "self-test", null, 20000);
+                return result.ExitCode == 0 ? 0 : 3;
+            }
+            finally
+            {
+                if (string.IsNullOrEmpty(cliDataDir) && Directory.Exists(dataDir))
+                {
+                    try { Directory.Delete(dataDir, true); } catch { }
+                }
+            }
+        }
+
+        private static string LauncherConfigPath()
+        {
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(localApp, "DocOps", "launcher.json");
+        }
+
+        private static bool IsDirectoryWritable(string path)
+        {
+            try
+            {
+                Directory.CreateDirectory(path);
+                string probe = Path.Combine(path, ".write-check-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "ok");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static string ResolveOrChooseDataDir(string portableRoot, string cliDataDir)
+        {
+            if (!string.IsNullOrEmpty(cliDataDir))
+            {
+                Directory.CreateDirectory(cliDataDir);
+                return Path.GetFullPath(cliDataDir);
+            }
+
+            string cfgPath = LauncherConfigPath();
+            var serializer = new JavaScriptSerializer();
+            if (File.Exists(cfgPath))
+            {
+                try
+                {
+                    var saved = serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(cfgPath, Encoding.UTF8));
+                    if (saved != null && saved.ContainsKey("data_dir"))
+                    {
+                        string existing = Convert.ToString(saved["data_dir"]);
+                        if (!string.IsNullOrEmpty(existing) && IsDirectoryWritable(existing))
+                        {
+                            return existing;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            string portableData = Path.Combine(portableRoot, "data");
+            string defaultData = IsDirectoryWritable(portableData)
+                ? portableData
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DocOps", "data");
+
+            using (var form = new FirstRunForm(defaultData))
+            {
+                if (form.ShowDialog() != DialogResult.OK)
+                {
+                    return "";
+                }
+                string chosen = form.SelectedPath;
+                Directory.CreateDirectory(chosen);
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(cfgPath));
+                    var obj = new Dictionary<string, string> { { "data_dir", chosen } };
+                    File.WriteAllText(cfgPath, serializer.Serialize(obj), Encoding.UTF8);
+                }
+                catch { }
+                return chosen;
+            }
+        }
+
+        internal sealed class CommandResult
+        {
+            public int ExitCode;
+            public string StdOut;
+            public string StdErr;
+        }
+
+        internal static CommandResult RunPythonCommand(
+            string pythonExe, string serverScript, string dataDir, string arguments, string stdinJson, int timeoutMs)
+        {
+            var psi = new ProcessStartInfo(pythonExe)
+            {
+                Arguments = string.Format("-B \"{0}\" --data-dir \"{1}\" {2}", serverScript, dataDir, arguments),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = stdinJson != null,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            psi.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"] = "1";
+            psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+
+            using (var proc = Process.Start(psi))
+            {
+                if (stdinJson != null)
+                {
+                    using (var sw = new StreamWriter(proc.StandardInput.BaseStream, new UTF8Encoding(false)))
+                    {
+                        sw.Write(stdinJson);
+                    }
+                }
+                string stdout = proc.StandardOutput.ReadToEnd();
+                string stderr = proc.StandardError.ReadToEnd();
+                if (!proc.WaitForExit(timeoutMs))
+                {
+                    try { proc.Kill(); } catch { }
+                    return new CommandResult { ExitCode = -1, StdOut = stdout, StdErr = "Timed out." };
+                }
+                return new CommandResult { ExitCode = proc.ExitCode, StdOut = stdout, StdErr = stderr };
+            }
+        }
+    }
+
+    internal sealed class FirstRunForm : Form
+    {
+        private readonly TextBox _pathBox;
+        public string SelectedPath { get { return _pathBox.Text.Trim(); } }
+
+        public FirstRunForm(string defaultPath)
+        {
+            Text = "DocOps QA — Data Location";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ClientSize = new Size(520, 210);
+
+            var intro = new Label
+            {
+                Left = 18,
+                Top = 16,
+                Width = 484,
+                Height = 58,
+                Text = "Choose where DocOps QA stores encrypted connection profiles, logs, and local configuration.\n"
+                     + "Keeping data in a dedicated folder ensures future portable updates preserve your settings."
+            };
+            Controls.Add(intro);
+
+            _pathBox = new TextBox { Left = 18, Top = 84, Width = 385, Text = defaultPath };
+            Controls.Add(_pathBox);
+
+            var browseBtn = new Button { Left = 412, Top = 82, Width = 90, Height = 28, Text = "Browse..." };
+            browseBtn.Click += delegate
+            {
+                using (var dlg = new FolderBrowserDialog { SelectedPath = _pathBox.Text })
+                {
+                    if (dlg.ShowDialog(this) == DialogResult.OK)
+                    {
+                        _pathBox.Text = dlg.SelectedPath;
+                    }
+                }
+            };
+            Controls.Add(browseBtn);
+
+            var okBtn = new Button { Left = 296, Top = 152, Width = 100, Height = 32, Text = "Start DocOps", DialogResult = DialogResult.OK };
+            var cancelBtn = new Button { Left = 404, Top = 152, Width = 98, Height = 32, Text = "Cancel", DialogResult = DialogResult.Cancel };
+            Controls.Add(okBtn);
+            Controls.Add(cancelBtn);
+            AcceptButton = okBtn;
+            CancelButton = cancelBtn;
+        }
+    }
+
+    internal sealed class LauncherContext : ApplicationContext
+    {
+        private readonly string _portableRoot;
+        private readonly string _pythonExe;
+        private readonly string _serverScript;
+        private readonly string _dataDir;
+        private readonly NotifyIcon _tray;
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+
+        private Process _serverProc;
+        private Process _tunnelProc;
+        private int _port;
+        private string _shutdownToken;
+        private string _activeRemoteUrl = "";
+        private string _activeRemoteHost = "";
+
+        public LauncherContext(string portableRoot, string pythonExe, string serverScript, string dataDir)
+        {
+            _portableRoot = portableRoot;
+            _pythonExe = pythonExe;
+            _serverScript = serverScript;
+            _dataDir = dataDir;
+
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Open DocOps in Browser", null, delegate { OpenBrowser(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("PostgreSQL Profiles...", null, delegate { OpenPostgresDialog(); });
+            menu.Items.Add("Remote Access (Cloudflare Tunnel)...", null, delegate { OpenCloudflareDialog(); });
+            menu.Items.Add("System Diagnostics", null, delegate { ShowDiagnostics(); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Open Data Folder", null, delegate { Process.Start("explorer.exe", _dataDir); });
+            menu.Items.Add("Restart DocOps Service", null, delegate { RestartServer(false); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Stop DocOps and Exit", null, delegate { ExitCleanly(); });
+
+            _tray = new NotifyIcon
+            {
+                Icon = SystemIcons.Application,
+                Text = "DocOps QA (Portable)",
+                ContextMenuStrip = menu,
+                Visible = true
+            };
+            _tray.DoubleClick += delegate { OpenBrowser(); };
+
+            StartServerAndOpen(true);
+        }
+
+        private static int FindFreeLoopbackPort(int preferred)
+        {
+            for (int candidate = preferred; candidate <= preferred + 20; candidate++)
+            {
+                try
+                {
+                    var listener = new TcpListener(IPAddress.Loopback, candidate);
+                    listener.Start();
+                    listener.Stop();
+                    return candidate;
+                }
+                catch { }
+            }
+            var fallback = new TcpListener(IPAddress.Loopback, 0);
+            fallback.Start();
+            int assigned = ((IPEndPoint)fallback.LocalEndpoint).Port;
+            fallback.Stop();
+            return assigned;
+        }
+
+        private static string NewRandomToken()
+        {
+            var bytes = new byte[24];
+            using (var rng = RandomNumberGenerator.Create())
+            {
+                rng.GetBytes(bytes);
+            }
+            return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
+        }
+
+        private void StartServerAndOpen(bool openBrowser)
+        {
+            StopServer();
+            _port = FindFreeLoopbackPort(8000);
+            _shutdownToken = NewRandomToken();
+
+            string extraArgs = string.IsNullOrEmpty(_activeRemoteHost)
+                ? ""
+                : string.Format(" --remote-host \"{0}\"", _activeRemoteHost);
+
+            var psi = new ProcessStartInfo(_pythonExe)
+            {
+                Arguments = string.Format(
+                    "-B \"{0}\" --data-dir \"{1}\" serve --host 127.0.0.1 --port {2} --migrate{3}",
+                    _serverScript, _dataDir, _port, extraArgs),
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetDirectoryName(_serverScript)
+            };
+            psi.EnvironmentVariables["PYTHONDONTWRITEBYTECODE"] = "1";
+            psi.EnvironmentVariables["PYTHONUTF8"] = "1";
+            psi.EnvironmentVariables["DOCOPS_SHUTDOWN_TOKEN"] = _shutdownToken;
+
+            _serverProc = Process.Start(psi);
+
+            int healthCode = WaitForHealth(_port, 18000);
+            if (healthCode == 200)
+            {
+                _tray.Text = string.Format("DocOps QA — http://127.0.0.1:{0}", _port);
+                if (openBrowser) { OpenBrowser(); }
+            }
+            else if (healthCode == 503)
+            {
+                _tray.Text = string.Format("DocOps QA — DB Setup Needed (:{0})", _port);
+                var ask = MessageBox.Show(
+                    "DocOps QA started, but PostgreSQL is not connected yet.\nWould you like to configure or test your PostgreSQL connection profile now?",
+                    "DocOps QA — PostgreSQL Connection",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning);
+                if (ask == DialogResult.Yes)
+                {
+                    OpenPostgresDialog();
+                }
+                else if (openBrowser)
+                {
+                    OpenBrowser();
+                }
+            }
+            else
+            {
+                MessageBox.Show(
+                    "DocOps QA did not respond on http://127.0.0.1:" + _port + ".\nCheck the logs inside:\n" + Path.Combine(_dataDir, "logs"),
+                    "DocOps QA — Startup Issue",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private int WaitForHealth(int port, int timeoutMs)
+        {
+            var sw = Stopwatch.StartNew();
+            string url = string.Format("http://127.0.0.1:{0}/healthz/", port);
+            while (sw.ElapsedMilliseconds < timeoutMs)
+            {
+                if (_serverProc == null || _serverProc.HasExited)
+                {
+                    return 0;
+                }
+                try
+                {
+                    var req = (HttpWebRequest)WebRequest.Create(url);
+                    req.Timeout = 1200;
+                    using (var resp = (HttpWebResponse)req.GetResponse())
+                    {
+                        return (int)resp.StatusCode;
+                    }
+                }
+                catch (WebException ex)
+                {
+                    var resp = ex.Response as HttpWebResponse;
+                    if (resp != null)
+                    {
+                        return (int)resp.StatusCode;
+                    }
+                }
+                catch { }
+                Thread.Sleep(300);
+            }
+            return 0;
+        }
+
+        private void OpenBrowser()
+        {
+            if (_port > 0)
+            {
+                Process.Start(new ProcessStartInfo(string.Format("http://127.0.0.1:{0}/", _port)) { UseShellExecute = true });
+            }
+        }
+
+        private void RestartServer(bool openBrowser)
+        {
+            StartServerAndOpen(openBrowser);
+        }
+
+        private void StopTunnel()
+        {
+            _activeRemoteUrl = "";
+            _activeRemoteHost = "";
+            if (_tunnelProc != null)
+            {
+                try
+                {
+                    if (!_tunnelProc.HasExited)
+                    {
+                        _tunnelProc.Kill();
+                        _tunnelProc.WaitForExit(3000);
+                    }
+                }
+                catch { }
+                finally
+                {
+                    _tunnelProc.Dispose();
+                    _tunnelProc = null;
+                }
+            }
+        }
+
+        private void StopServer()
+        {
+            if (_serverProc == null) { return; }
+            try
+            {
+                if (!_serverProc.HasExited && _port > 0 && !string.IsNullOrEmpty(_shutdownToken))
+                {
+                    try
+                    {
+                        var req = (HttpWebRequest)WebRequest.Create(string.Format("http://127.0.0.1:{0}/__docops_shutdown", _port));
+                        req.Method = "POST";
+                        req.Timeout = 2000;
+                        req.ContentLength = 0;
+                        req.Headers["X-DocOps-Shutdown-Token"] = _shutdownToken;
+                        using (req.GetResponse()) { }
+                    }
+                    catch { }
+                    if (!_serverProc.WaitForExit(4000))
+                    {
+                        _serverProc.Kill();
+                        _serverProc.WaitForExit(2000);
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                _serverProc.Dispose();
+                _serverProc = null;
+            }
+        }
+
+        private void ShowDiagnostics()
+        {
+            var res = Program.RunPythonCommand(_pythonExe, _serverScript, _dataDir, "doctor", null, 12000);
+            string text = string.IsNullOrEmpty(res.StdOut) ? res.StdErr : res.StdOut;
+            using (var dlg = new Form
+            {
+                Text = "DocOps QA — System Diagnostics",
+                Width = 620,
+                Height = 460,
+                StartPosition = FormStartPosition.CenterScreen
+            })
+            {
+                var box = new TextBox
+                {
+                    Multiline = true,
+                    ReadOnly = true,
+                    ScrollBars = ScrollBars.Both,
+                    Dock = DockStyle.Fill,
+                    Font = new Font("Consolas", 9.5f),
+                    Text = text
+                };
+                dlg.Controls.Add(box);
+                dlg.ShowDialog();
+            }
+        }
+
+        private void OpenPostgresDialog()
+        {
+            using (var dlg = new PostgresProfileForm(_pythonExe, _serverScript, _dataDir))
+            {
+                if (dlg.ShowDialog() == DialogResult.OK && dlg.ProfileChanged)
+                {
+                    RestartServer(true);
+                }
+            }
+        }
+
+        private void OpenCloudflareDialog()
+        {
+            using (var dlg = new CloudflareDialog(_pythonExe, _serverScript, _dataDir, _activeRemoteUrl))
+            {
+                var res = dlg.ShowDialog();
+                if (res == DialogResult.Yes)
+                {
+                    StartCloudflareTunnel(dlg.SelectedMode, dlg.SelectedHostname, dlg.SelectedToken, dlg.CloudflaredPath);
+                }
+                else if (res == DialogResult.Abort)
+                {
+                    StopTunnel();
+                    RestartServer(false);
+                    MessageBox.Show("Cloudflare Tunnel stopped. DocOps is now local-only.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+            }
+        }
+
+        private void StartCloudflareTunnel(string mode, string hostname, string token, string cloudflaredExe)
+        {
+            StopTunnel();
+            if (string.IsNullOrEmpty(cloudflaredExe) || !File.Exists(cloudflaredExe))
+            {
+                MessageBox.Show(
+                    "cloudflared.exe was not found.\nInstall cloudflared or place cloudflared.exe in:\n" + Path.Combine(_dataDir, "tools"),
+                    "DocOps QA — Cloudflare Tunnel",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (mode == "named")
+            {
+                if (string.IsNullOrEmpty(hostname) || string.IsNullOrEmpty(token))
+                {
+                    MessageBox.Show("Named tunnel requires both a hostname and a Cloudflare Tunnel token.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                _activeRemoteHost = hostname;
+                _activeRemoteUrl = "https://" + hostname;
+                RestartServer(false);
+
+                var psi = new ProcessStartInfo(cloudflaredExe)
+                {
+                    Arguments = "tunnel --no-autoupdate run",
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                psi.EnvironmentVariables["TUNNEL_TOKEN"] = token;
+                _tunnelProc = Process.Start(psi);
+                MessageBox.Show("Cloudflare Named Tunnel started for:\n" + _activeRemoteUrl, "DocOps QA — Remote Access Active", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else
+            {
+                var psi = new ProcessStartInfo(cloudflaredExe)
+                {
+                    Arguments = string.Format("tunnel --no-autoupdate --url http://127.0.0.1:{0}", _port),
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardError = true
+                };
+                _tunnelProc = Process.Start(psi);
+                string foundUrl = "";
+                var deadline = Stopwatch.StartNew();
+                var regex = new Regex(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
+                while (deadline.ElapsedMilliseconds < 15000 && !_tunnelProc.HasExited)
+                {
+                    string line = _tunnelProc.StandardError.ReadLine();
+                    if (line == null) { break; }
+                    var m = regex.Match(line);
+                    if (m.Success)
+                    {
+                        foundUrl = m.Value;
+                        break;
+                    }
+                }
+                if (string.IsNullOrEmpty(foundUrl))
+                {
+                    StopTunnel();
+                    MessageBox.Show("Could not establish Cloudflare Quick Tunnel. Check your Internet connection.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                _activeRemoteUrl = foundUrl;
+                _activeRemoteHost = new Uri(foundUrl).Host;
+                RestartServer(false);
+                MessageBox.Show(
+                    "Cloudflare Quick Tunnel active (Django login required):\n" + _activeRemoteUrl,
+                    "DocOps QA — Remote Access Active",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+        }
+
+        private void ExitCleanly()
+        {
+            StopTunnel();
+            StopServer();
+            _tray.Visible = false;
+            _tray.Dispose();
+            ExitThread();
+        }
+    }
+
+    internal sealed class PostgresProfileForm : Form
+    {
+        private readonly string _pythonExe;
+        private readonly string _serverScript;
+        private readonly string _dataDir;
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+
+        private readonly TextBox _nameBox = new TextBox { Left = 130, Top = 18, Width = 310, Text = "Local PostgreSQL" };
+        private readonly TextBox _hostBox = new TextBox { Left = 130, Top = 50, Width = 310, Text = "127.0.0.1" };
+        private readonly TextBox _portBox = new TextBox { Left = 130, Top = 82, Width = 120, Text = "5432" };
+        private readonly TextBox _dbBox = new TextBox { Left = 130, Top = 114, Width = 310, Text = "docops_qa" };
+        private readonly TextBox _userBox = new TextBox { Left = 130, Top = 146, Width = 310, Text = "docops_qa" };
+        private readonly TextBox _passBox = new TextBox { Left = 130, Top = 178, Width = 310, UseSystemPasswordChar = true };
+        private readonly ComboBox _sslBox = new ComboBox { Left = 130, Top = 210, Width = 180, DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly Label _statusLabel = new Label { Left = 18, Top = 248, Width = 422, Height = 44 };
+
+        public bool ProfileChanged { get; private set; }
+
+        public PostgresProfileForm(string pythonExe, string serverScript, string dataDir)
+        {
+            _pythonExe = pythonExe;
+            _serverScript = serverScript;
+            _dataDir = dataDir;
+
+            Text = "DocOps QA — PostgreSQL Profile (DPAPI Protected)";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(460, 345);
+
+            AddRow("Profile name:", _nameBox, 21);
+            AddRow("Host:", _hostBox, 53);
+            AddRow("Port:", _portBox, 85);
+            AddRow("Database:", _dbBox, 117);
+            AddRow("Username:", _userBox, 149);
+            AddRow("Password:", _passBox, 181);
+
+            _sslBox.Items.AddRange(new object[] { "prefer", "require", "verify-ca", "verify-full" });
+            _sslBox.SelectedIndex = 0;
+            AddRow("TLS / SSL mode:", _sslBox, 213);
+
+            Controls.Add(_statusLabel);
+
+            var testBtn = new Button { Left = 18, Top = 298, Width = 120, Height = 30, Text = "Test Connection" };
+            testBtn.Click += delegate { TestProfile(); };
+            Controls.Add(testBtn);
+
+            var saveBtn = new Button { Left = 228, Top = 298, Width = 115, Height = 30, Text = "Save & Apply" };
+            saveBtn.Click += delegate { SaveProfile(); };
+            Controls.Add(saveBtn);
+
+            var closeBtn = new Button { Left = 350, Top = 298, Width = 90, Height = 30, Text = "Close", DialogResult = DialogResult.Cancel };
+            Controls.Add(closeBtn);
+        }
+
+        private void AddRow(string labelText, Control input, int top)
+        {
+            Controls.Add(new Label { Left = 18, Top = top, Width = 108, Text = labelText });
+            Controls.Add(input);
+        }
+
+        private string SerializeInput()
+        {
+            var payload = new Dictionary<string, object>
+            {
+                { "name", _nameBox.Text.Trim() },
+                { "host", _hostBox.Text.Trim() },
+                { "port", _portBox.Text.Trim() },
+                { "dbname", _dbBox.Text.Trim() },
+                { "user", _userBox.Text.Trim() },
+                { "password", _passBox.Text },
+                { "sslmode", Convert.ToString(_sslBox.SelectedItem) }
+            };
+            return _json.Serialize(payload);
+        }
+
+        private void TestProfile()
+        {
+            _statusLabel.Text = "Testing PostgreSQL connection...";
+            Application.DoEvents();
+            var res = Program.RunPythonCommand(_pythonExe, _serverScript, _dataDir, "profile test", SerializeInput(), 10000);
+            try
+            {
+                var data = _json.Deserialize<Dictionary<string, object>>(res.StdOut);
+                _statusLabel.Text = Convert.ToString(data["message"]);
+            }
+            catch
+            {
+                _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? "Connection test failed." : res.StdErr;
+            }
+        }
+
+        private void SaveProfile()
+        {
+            var res = Program.RunPythonCommand(_pythonExe, _serverScript, _dataDir, "profile save", SerializeInput(), 10000);
+            if (res.ExitCode == 0)
+            {
+                ProfileChanged = true;
+                DialogResult = DialogResult.OK;
+                Close();
+            }
+            else
+            {
+                _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? "Could not save profile." : res.StdErr;
+            }
+        }
+    }
+
+    internal sealed class CloudflareDialog : Form
+    {
+        private readonly ComboBox _modeBox = new ComboBox { Left = 150, Top = 20, Width = 290, DropDownStyle = ComboBoxStyle.DropDownList };
+        private readonly TextBox _hostBox = new TextBox { Left = 150, Top = 54, Width = 290 };
+        private readonly TextBox _tokenBox = new TextBox { Left = 150, Top = 88, Width = 290, UseSystemPasswordChar = true };
+
+        public string SelectedMode { get { return _modeBox.SelectedIndex == 0 ? "named" : "quick"; } }
+        public string SelectedHostname { get { return _hostBox.Text.Trim(); } }
+        public string SelectedToken { get { return _tokenBox.Text.Trim(); } }
+        public string CloudflaredPath { get; private set; }
+
+        public CloudflareDialog(string pythonExe, string serverScript, string dataDir, string activeUrl)
+        {
+            Text = "DocOps QA — Remote Access (Cloudflare Tunnel)";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(466, 250);
+
+            var statusRes = Program.RunPythonCommand(pythonExe, serverScript, dataDir, "cloudflare status", null, 8000);
+            try
+            {
+                var data = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(statusRes.StdOut);
+                if (data != null)
+                {
+                    CloudflaredPath = data.ContainsKey("cloudflared_path") ? Convert.ToString(data["cloudflared_path"]) : "";
+                    if (data.ContainsKey("hostname")) { _hostBox.Text = Convert.ToString(data["hostname"]); }
+                }
+            }
+            catch { CloudflaredPath = ""; }
+
+            _modeBox.Items.Add("Named Tunnel (Cloudflare Access recommended)");
+            _modeBox.Items.Add("Quick Tunnel (temporary HTTPS + Django login)");
+            _modeBox.SelectedIndex = 0;
+
+            Controls.Add(new Label { Left = 18, Top = 23, Width = 128, Text = "Tunnel mode:" });
+            Controls.Add(_modeBox);
+            Controls.Add(new Label { Left = 18, Top = 57, Width = 128, Text = "Hostname:" });
+            Controls.Add(_hostBox);
+            Controls.Add(new Label { Left = 18, Top = 91, Width = 128, Text = "Tunnel token:" });
+            Controls.Add(_tokenBox);
+
+            string statusText = string.IsNullOrEmpty(activeUrl)
+                ? "Status: Disabled (local-only on 127.0.0.1). PostgreSQL ports are never exposed."
+                : "Active URL: " + activeUrl;
+            Controls.Add(new Label { Left = 18, Top = 130, Width = 430, Height = 44, Text = statusText });
+
+            var startBtn = new Button { Left = 18, Top = 192, Width = 135, Height = 32, Text = "Start Tunnel", DialogResult = DialogResult.Yes };
+            var stopBtn = new Button { Left = 162, Top = 192, Width = 135, Height = 32, Text = "Stop Tunnel", DialogResult = DialogResult.Abort, Enabled = !string.IsNullOrEmpty(activeUrl) };
+            var closeBtn = new Button { Left = 350, Top = 192, Width = 90, Height = 32, Text = "Close", DialogResult = DialogResult.Cancel };
+            Controls.Add(startBtn);
+            Controls.Add(stopBtn);
+            Controls.Add(closeBtn);
+        }
+    }
+}
