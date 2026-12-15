@@ -93,25 +93,65 @@ logger = logging.getLogger(__name__)
 
 
 @never_cache
+@require_GET
+def healthz(request):
+    """Lightweight liveness/readiness endpoint for local launcher and reverse proxies."""
+    db_ok = False
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            db_ok = cursor.fetchone() == (1,)
+    except Exception:
+        logger.warning("DocOps /healthz database check failed.")
+    return JsonResponse(
+        {"status": "ok" if db_ok else "degraded", "database": db_ok},
+        status=200 if db_ok else 503,
+    )
+
+
+@never_cache
 @login_required
 @require_GET
 def database_status(request):
+    import os
+    import shutil
+    from time import monotonic
+
     db_settings = connection.settings_dict
+    started = monotonic()
+    db_version = ""
     try:
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
             connected = cursor.fetchone() == (1,)
+            if connected and "postgresql" in db_settings.get("ENGINE", ""):
+                cursor.execute("SHOW server_version")
+                row = cursor.fetchone()
+                if row and row[0]:
+                    db_version = str(row[0]).split()[0]
     except Exception:
         # Never expose database exception details or connection credentials in the UI.
         logger.warning("DocOps database health check failed.")
         connected = False
+    latency_ms = round((monotonic() - started) * 1000)
     shared_server = settings.DOCOPS_DEPLOYMENT_MODE == "server"
+    tesseract_path = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract") or ""
+    remote_host = os.environ.get("DOCOPS_REMOTE_HOST", "").strip()
+    remote_enabled = os.environ.get("DOCOPS_REMOTE_ENABLED") == "1" and bool(remote_host)
+    active_profile = os.environ.get("DOCOPS_ACTIVE_DB_PROFILE", "").strip()
     return render(request, "documents/database_status.html", {
         "connected": connected,
+        "latency_ms": latency_ms,
+        "shared_server": shared_server,
         "database_name": _("Managed by server administrator") if shared_server else db_settings.get("NAME", ""),
         "database_host": _("Private server connection") if shared_server else db_settings.get("HOST") or "localhost",
         "database_port": _("Hidden") if shared_server else db_settings.get("PORT") or "",
         "database_engine": "PostgreSQL" if "postgresql" in db_settings.get("ENGINE", "") else "Database",
+        "database_version": "" if shared_server else db_version,
+        "active_profile": "" if shared_server else active_profile,
+        "ocr_available": bool(tesseract_path),
+        "remote_enabled": remote_enabled,
+        "remote_host": remote_host if (remote_enabled and not shared_server) else "",
     })
 
 
@@ -125,11 +165,16 @@ def sign_in(request):
     if request.user.is_authenticated:
         preference, _ = UserPreference.objects.get_or_create(
             user=request.user,
-            defaults={"language": request.session.get("docops_language", "en")},
+            defaults={
+                "language": request.session.get("docops_language", "en"),
+                "theme": request.session.get("docops_theme", "system"),
+            },
         )
         request.session["docops_language"] = preference.language
+        request.session["docops_theme"] = preference.theme
         translation.activate(preference.language)
         request.LANGUAGE_CODE = preference.language
+        request.DOCOPS_THEME = preference.theme
     return response
 
 
@@ -155,7 +200,10 @@ def register(request):
             with transaction.atomic():
                 user = form.save()
                 language = request.session.get("docops_language", "en")
-                UserPreference.objects.get_or_create(user=user, defaults={"language": language})
+                theme = request.session.get("docops_theme", "system")
+                UserPreference.objects.get_or_create(
+                    user=user, defaults={"language": language, "theme": theme},
+                )
                 if request.POST.get("load_demo") == "1":
                     from .demo import seed_demo
 
@@ -169,8 +217,10 @@ def register(request):
         else:
             auth_login(request, user)
             request.session["docops_language"] = language
+            request.session["docops_theme"] = theme
             translation.activate(language)
             request.LANGUAGE_CODE = language
+            request.DOCOPS_THEME = theme
             return redirect("queue")
 
     return render(request, "registration/register.html", {"form": form})
@@ -188,6 +238,23 @@ def set_language(request):
     request.session.modified = True
     translation.activate(language)
     request.LANGUAGE_CODE = language
+    target = request.POST.get("next") or request.META.get("HTTP_REFERER", "")
+    if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        target = reverse("queue") if request.user.is_authenticated else reverse("login")
+    return redirect(target)
+
+
+@never_cache
+@require_POST
+def set_theme(request):
+    theme = request.POST.get("theme", "")
+    if theme not in {"system", "light", "dark"}:
+        return HttpResponse(_("Unsupported theme."), status=400)
+    if request.user.is_authenticated:
+        UserPreference.objects.update_or_create(user=request.user, defaults={"theme": theme})
+    request.session["docops_theme"] = theme
+    request.session.modified = True
+    request.DOCOPS_THEME = theme
     target = request.POST.get("next") or request.META.get("HTTP_REFERER", "")
     if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         target = reverse("queue") if request.user.is_authenticated else reverse("login")
@@ -303,11 +370,13 @@ def queue(request):
         snapshot = document.template_snapshot if isinstance(document.template_snapshot, dict) else {}
         document.template_name = snapshot.get("name") or _("Standard purchase order")
         document.summary_fields = summary_fields_for(snapshot, document.values)
+    attention_count = counts[Status.REVIEW] + counts[Status.FAILED] + counts[ReviewState.RETURNED]
     return render(request, "documents/queue.html", {
         "documents": page,
         "query": query,
         "queue_status": status,
         "queue_counts": counts,
+        "attention_count": attention_count,
         "queue_options": [(key, label, counts[key]) for key, (label, _) in OWNER_QUEUE_STATES.items()],
         "error": ERROR_TEXT.get(error.code, error.code) if error else "",
         "templates": available_templates,

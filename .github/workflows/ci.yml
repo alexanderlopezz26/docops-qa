@@ -55,7 +55,7 @@ jobs:
         run: python -m pip check
 
       - name: Compile Python source
-        run: python -m compileall -q config documents scripts tests
+        run: python -m compileall -q config documents scripts tests docops_server.py
 
       - name: Run Django system checks
         run: python manage.py check
@@ -65,6 +65,9 @@ jobs:
 
       - name: Apply migrations on SQLite
         run: python manage.py migrate --noinput
+
+      - name: Verify static asset collection
+        run: python manage.py collectstatic --noinput --clear
 
       - name: Run test suite on SQLite
         run: python -m pytest -q
@@ -131,7 +134,7 @@ jobs:
         run: python -m pip check
 
       - name: Compile Python source
-        run: python -m compileall -q config documents scripts tests
+        run: python -m compileall -q config documents scripts tests docops_server.py
 
       - name: Run Django system checks
         run: python manage.py check
@@ -144,3 +147,99 @@ jobs:
 
       - name: Run full PostgreSQL integration suite
         run: python -m pytest -q
+
+  windows-portable:
+    name: Windows Portable ZIP / x64
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14 for wheel download
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Build Windows portable ZIP package
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_portable_windows.ps1 -OutputDirectory .\dist
+
+      - name: Verify ZIP checksum and clean-directory smoke test without global Python
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Resolve-Path ".\dist\DocOps-Portable-Windows-x64.zip"
+          $sha = Resolve-Path ".\dist\DocOps-Portable-Windows-x64.zip.sha256"
+          $expected = (Get-Content -LiteralPath $sha -Raw).Trim().Split(" ")[0].ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "SHA-256 mismatch: $actual != $expected" }
+
+          $cleanDir = Join-Path $env:RUNNER_TEMP "DocOps Clean Smoke Test"
+          $dataDir = Join-Path $env:RUNNER_TEMP "DocOps Persistent Data"
+          New-Item -ItemType Directory -Path $cleanDir, $dataDir -Force | Out-Null
+          Expand-Archive -LiteralPath $zip -DestinationPath $cleanDir -Force
+          $pkg = Join-Path $cleanDir "DocOps-Portable-Windows-x64"
+          $exe = Join-Path $pkg "DocOps.exe"
+          $py = Join-Path $pkg "runtime\python.exe"
+          $srv = Join-Path $pkg "app\docops_server.py"
+
+          # Strip global Python from PATH to verify true runtime isolation
+          $savedPath = $env:PATH
+          $env:PATH = "$env:SystemRoot\system32;$env:SystemRoot"
+          try {
+            $psi = [System.Diagnostics.ProcessStartInfo]::new($exe)
+            $psi.UseShellExecute = $false
+            $null = $psi.ArgumentList.Add("--self-test")
+            $null = $psi.ArgumentList.Add("--data-dir")
+            $null = $psi.ArgumentList.Add($dataDir)
+            $p = [System.Diagnostics.Process]::Start($psi)
+            $p.WaitForExit()
+            if ($p.ExitCode -ne 0) { throw "DocOps.exe --self-test failed with code $($p.ExitCode)" }
+
+            $token = "ci-smoke-shutdown-token-123456"
+            $env:DOCOPS_SHUTDOWN_TOKEN = $token
+            $srvPsi = [System.Diagnostics.ProcessStartInfo]::new($py)
+            $srvPsi.UseShellExecute = $false
+            foreach ($a in @("-B", $srv, "--data-dir", $dataDir, "serve", "--host", "127.0.0.1", "--port", "18765")) {
+              $null = $srvPsi.ArgumentList.Add($a)
+            }
+            $srvProc = [System.Diagnostics.Process]::Start($srvPsi)
+            try {
+              $ready = $false
+              for ($i = 0; $i -lt 40; $i++) {
+                Start-Sleep -Milliseconds 300
+                try {
+                  $r = Invoke-WebRequest -Uri "http://127.0.0.1:18765/static/app.css" -UseBasicParsing -TimeoutSec 2
+                  if ($r.StatusCode -eq 200 -and $r.Content -match "DocOps QA Design System") {
+                    $ready = $true
+                    break
+                  }
+                } catch {}
+              }
+              if (-not $ready) { throw "Portable Waitress/WhiteNoise server did not serve /static/app.css" }
+
+              $stopResp = Invoke-WebRequest -Method Post -Uri "http://127.0.0.1:18765/__docops_shutdown" `
+                -Headers @{ "X-DocOps-Shutdown-Token" = $token } -UseBasicParsing -TimeoutSec 5
+              if ($stopResp.StatusCode -ne 200) { throw "Graceful shutdown returned $($stopResp.StatusCode)" }
+              if (-not $srvProc.WaitForExit(8000)) { throw "Server process did not exit cleanly" }
+            }
+            finally {
+              if (-not $srvProc.HasExited) { $srvProc.Kill() }
+            }
+          }
+          finally {
+            $env:PATH = $savedPath
+          }
+
+      - name: Upload Windows portable ZIP and SHA-256 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DocOps-Portable-Windows-x64
+          path: |
+            dist/DocOps-Portable-Windows-x64.zip
+            dist/DocOps-Portable-Windows-x64.zip.sha256
+          retention-days: 14

@@ -1,10 +1,37 @@
 {% extends "base.html" %}
 {% load i18n %}
-{% block title %}{% trans 'Purchase orders' %} · DocOps QA{% endblock %}
+{% block title %}{% trans 'Purchase orders' %} — DocOps QA{% endblock %}
 {% block content %}
-  <div class="heading"><h1>{% trans 'Purchase orders' %}</h1><p class="muted">{% trans 'Upload a synthetic PDF, review the extracted fields, and approve it for export.' %}</p></div>
+  <div class="heading">
+    <span class="eyebrow">{% trans 'Document workflow' %}</span>
+    <h1>{% trans 'Purchase orders' %}</h1>
+    <p class="muted">{% trans 'Upload a synthetic PDF, review the extracted fields, and approve it for export.' %}</p>
+  </div>
+
+  <section class="kpi-grid" aria-label="{% trans 'Queue summary' %}">
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Total orders' %}</span>
+      <span class="kpi-value">{{ queue_counts.all|default:0 }}</span>
+    </div>
+    <div class="kpi-card kpi-attention">
+      <span class="kpi-label">{% trans 'Needs attention' %}</span>
+      <span class="kpi-value">{{ attention_count|default:0 }}</span>
+    </div>
+    <div class="kpi-card kpi-ready">
+      <span class="kpi-label">{% trans 'Ready for approval' %}</span>
+      <span class="kpi-value">{{ queue_counts.ready|default:0 }}</span>
+    </div>
+    <div class="kpi-card kpi-approved">
+      <span class="kpi-label">{% trans 'Approved' %}</span>
+      <span class="kpi-value">{{ queue_counts.approved|default:0 }}</span>
+    </div>
+  </section>
+
   <section class="card">
-    <h2>{% trans 'Upload a purchase order' %}</h2>
+    <div class="card-title">
+      <h2>{% trans 'Upload a purchase order' %}</h2>
+      <a class="quiet button" href="{% url 'template-list' %}">{% trans 'Manage templates' %}</a>
+    </div>
     {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
     <form method="post" action="{% url 'queue' %}" enctype="multipart/form-data" class="upload">
       {% csrf_token %}
@@ -13,26 +40,30 @@
         <select name="template_id" id="template-id" required>
           {% for item in templates %}
             <option value="{{ item.pk }}"{% if selected_template.pk == item.pk %} selected{% endif %}>
-              {{ item.name }}{% if item.is_default %} · {% trans 'Default' %}{% endif %}
+              {{ item.name }}{% if item.is_default %} ({% trans 'Default' %}){% endif %}
             </option>
           {% endfor %}
         </select>
         <small>{% trans 'Each template controls OCR languages, field labels and validation.' %}</small>
-        <a href="{% url 'template-list' %}">{% trans 'Manage templates' %}</a>
       </div>
-      <div><label for="pdf">{% trans 'PDF file' %}</label><input type="file" name="pdf" id="pdf" accept=".pdf,application/pdf" required aria-describedby="upload-limit"><small id="upload-limit">{% trans 'Up to 8 MiB and 8 pages.' %}</small></div>
-      <button>{% trans 'Upload and extract' %}</button>
+      <div>
+        <label for="pdf">{% trans 'PDF file' %}</label>
+        <input type="file" name="pdf" id="pdf" accept=".pdf,application/pdf" required aria-describedby="upload-limit">
+        <small id="upload-limit">{% trans 'Up to 8 MiB and 8 pages.' %}</small>
+      </div>
+      <button type="submit">{% trans 'Upload and extract' %}</button>
     </form>
   </section>
+
   <section class="card">
     <div class="card-title">
       <h2>{% trans 'Your documents' %}</h2>
-      <a href="{% url 'export-orders' %}">{% trans 'Export approved orders' %}</a>
+      <a class="button secondary" href="{% url 'export-orders' %}">{% trans 'Export approved orders' %}</a>
     </div>
     <form method="get" action="{% url 'queue' %}" class="queue-filters" role="search" aria-label="{% trans 'Your documents' %}">
       <div>
         <label for="document-search">{% trans 'Any extracted field or filename' %}</label>
-        <input type="search" name="q" id="document-search" value="{{ query }}">
+        <input type="search" name="q" id="document-search" value="{{ query }}" placeholder="{% trans 'Search order number, supplier or filename' %}">
       </div>
       <div>
         <label for="queue-status">{% trans 'Status' %}</label>
@@ -42,8 +73,8 @@
           {% endfor %}
         </select>
       </div>
-      <button>{% trans 'Apply filters' %}</button>
-      {% if query or queue_status != "all" %}<a href="{% url 'queue' %}">{% trans 'Clear filters' %}</a>{% endif %}
+      <button type="submit">{% trans 'Apply filters' %}</button>
+      {% if query or queue_status != "all" %}<a class="button quiet" href="{% url 'queue' %}">{% trans 'Clear filters' %}</a>{% endif %}
     </form>
     {% if documents.object_list %}
       <p class="muted">{% blocktrans count total=documents.paginator.count %}{{ total }} matching order{% plural %}{{ total }} matching orders{% endblocktrans %}</p>
@@ -51,11 +82,13 @@
         <thead><tr><th scope="col">{% trans 'File' %}</th><th scope="col">{% trans 'Status' %}</th><th scope="col">{% trans 'Uploaded (UTC)' %}</th></tr></thead>
         <tbody>{% for doc in documents %}<tr>
           <td>
-            <a href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a>
-            <small>{{ doc.template_name }}</small>
-            {% for field in doc.summary_fields %}
-              <small>{{ field.label }}: {{ field.value }}</small>
-            {% endfor %}
+            <a class="doc-title-link" href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a>
+            <div class="meta-row">
+              <span class="meta-chip">{{ doc.template_name }}</span>
+              {% for field in doc.summary_fields %}
+                <span class="meta-chip"><strong>{{ field.label }}:</strong> {{ field.value }}</span>
+              {% endfor %}
+            </div>
           </td>
           <td>
             {% if doc.review_state == "pending" or doc.review_state == "returned" %}
@@ -64,11 +97,14 @@
             {% elif doc.status == "uploaded" %}<span class="status">{% trans 'Awaiting extraction' %}</span>
             {% else %}<span class="status {{ doc.status }}">{{ doc.get_status_display }}</span>{% endif %}
           </td>
-          <td>{{ doc.created_at|date:"Y-m-d H:i" }}</td>
+          <td><time datetime="{{ doc.created_at|date:'c' }}">{{ doc.created_at|date:"Y-m-d H:i" }}</time></td>
         </tr>{% endfor %}</tbody>
       </table></div>
       {% include "documents/pagination.html" %}
-    {% elif query or queue_status != "all" %}<p class="muted">{% trans 'No documents match your filters.' %}</p>
-    {% else %}<p class="muted">{% trans 'Uploaded PDFs will appear here.' %}</p>{% endif %}
+    {% elif query or queue_status != "all" %}
+      <div class="empty-state">{% trans 'No documents match your filters.' %}</div>
+    {% else %}
+      <div class="empty-state">{% trans 'Uploaded PDFs will appear here.' %}</div>
+    {% endif %}
   </section>
 {% endblock %}

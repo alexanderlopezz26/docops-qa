@@ -159,16 +159,55 @@ def deployment_config(environ=None):
         raise ImproperlyConfigured("DOCOPS_DB_PORT must be an integer between 1 and 65535.")
 
     if mode == "local":
+        allow_external_db = env.get("DOCOPS_ALLOW_EXTERNAL_DB") == "1"
+        database_options = {"connect_timeout": 5}
         if not is_loopback_host(db_host):
-            raise ImproperlyConfigured(
-                "Local mode only permits a loopback PostgreSQL host. Use server mode for a remote database."
-            )
+            if not allow_external_db:
+                raise ImproperlyConfigured(
+                    "Local mode only permits a loopback PostgreSQL host. Use server mode for a remote database."
+                )
+            if not is_allowed_database_host(db_host):
+                raise ImproperlyConfigured(
+                    "External PostgreSQL host must be a private IPv4/IPv6 address or a valid DNS hostname."
+                )
+            sslmode = env.get("DOCOPS_DB_SSLMODE", "verify-full").strip().lower()
+            if sslmode not in {"require", "verify-ca", "verify-full"}:
+                raise ImproperlyConfigured(
+                    "External PostgreSQL connections in local mode require TLS (require, verify-ca, or verify-full)."
+                )
+            database_options["sslmode"] = sslmode
+            root_certificate = env.get("DOCOPS_DB_SSLROOTCERT", "").strip()
+            if sslmode in {"verify-ca", "verify-full"}:
+                if not root_certificate or not Path(root_certificate).is_file():
+                    raise ImproperlyConfigured(
+                        "DOCOPS_DB_SSLMODE=verify-full/verify-ca requires an existing DOCOPS_DB_SSLROOTCERT file."
+                    )
+                database_options["sslrootcert"] = str(Path(root_certificate).resolve())
+            elif root_certificate:
+                if not Path(root_certificate).is_file():
+                    raise ImproperlyConfigured("Configured DOCOPS_DB_SSLROOTCERT file does not exist.")
+                database_options["sslrootcert"] = str(Path(root_certificate).resolve())
+
+        allowed_hosts = ["127.0.0.1", "localhost", "[::1]"]
+        csrf_origins = []
+        trusted_proxy = False
+        remote_enabled = env.get("DOCOPS_REMOTE_ENABLED") == "1"
+        remote_host = env.get("DOCOPS_REMOTE_HOST", "").strip()
+        if remote_enabled:
+            validated = validate_allowed_hosts(csv_values(remote_host))
+            if len(validated) != 1:
+                raise ImproperlyConfigured("DOCOPS_REMOTE_HOST must be a single exact hostname.")
+            host_value = validated[0]
+            allowed_hosts.append(host_value)
+            csrf_origins.append(f"https://{host_value}")
+            trusted_proxy = True
+
         return {
             "mode": mode,
             "debug": env.get("DOCOPS_DEBUG") == "1",
             "secret_key": env.get("DOCOPS_SECRET_KEY", ""),
-            "allowed_hosts": ["127.0.0.1", "localhost", "[::1]"],
-            "csrf_trusted_origins": [],
+            "allowed_hosts": allowed_hosts,
+            "csrf_trusted_origins": csrf_origins,
             "database": {
                 "ENGINE": "django.db.backends.postgresql",
                 "NAME": db_name,
@@ -176,9 +215,11 @@ def deployment_config(environ=None):
                 "PASSWORD": db_password,
                 "HOST": db_host,
                 "PORT": db_port,
-                "OPTIONS": {"connect_timeout": 5},
+                "CONN_MAX_AGE": 60,
+                "CONN_HEALTH_CHECKS": True,
+                "OPTIONS": database_options,
             },
-            "trusted_proxy": False,
+            "trusted_proxy": trusted_proxy,
             "hsts_include_subdomains": False,
         }
 

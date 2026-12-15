@@ -1,20 +1,23 @@
 {% extends "base.html" %}
 {% load i18n %}
-{% block title %}{% trans 'Assigned reviews' %} · DocOps QA{% endblock %}
+{% block title %}{% trans 'Assigned reviews' %} — DocOps QA{% endblock %}
 {% block content %}
   <a class="back" href="{% url 'queue' %}">← {% trans 'Purchase orders' %}</a>
-  <div class="heading"><h1>{% trans 'Assigned reviews' %}</h1></div>
+  <div class="heading">
+    <span class="eyebrow">{% trans 'Independent review' %}</span>
+    <h1>{% trans 'Assigned reviews' %}</h1>
+  </div>
   <section class="card" aria-label="{% trans 'Pending assignments' %}">
     {% if documents.object_list %}
       <div class="table-scroll"><table>
         <thead><tr><th scope="col">{% trans 'File' %}</th><th scope="col">{% trans 'Prepared by' %}</th><th scope="col">{% trans 'Assigned (UTC)' %}</th></tr></thead>
         <tbody>{% for doc in documents %}<tr>
-          <td><a href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a></td>
+          <td><a class="doc-title-link" href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a></td>
           <td>{{ doc.owner.get_username }}</td>
-          <td>{{ doc.review_assigned_at|date:"Y-m-d H:i" }}</td>
+          <td><time datetime="{{ doc.review_assigned_at|date:'c' }}">{{ doc.review_assigned_at|date:"Y-m-d H:i" }}</time></td>
         </tr>{% endfor %}</tbody>
       </table></div>
       {% include "documents/pagination.html" %}
-    {% else %}<p class="muted">{% trans 'You have no pending review assignments.' %}</p>{% endif %}
+    {% else %}<div class="empty-state">{% trans 'You have no pending review assignments.' %}</div>{% endif %}
   </section>
 {% endblock %}

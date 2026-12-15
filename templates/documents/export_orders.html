@@ -1,21 +1,24 @@
 {% extends "base.html" %}
 {% load i18n %}
-{% block title %}{% trans 'Export approved orders' %} · DocOps QA{% endblock %}
+{% block title %}{% trans 'Export approved orders' %} — DocOps QA{% endblock %}
 {% block content %}
   <a class="back" href="{% url 'queue' %}">← {% trans 'Purchase orders' %}</a>
-  <div class="heading"><h1>{% trans 'Export approved orders' %}</h1></div>
+  <div class="heading">
+    <span class="eyebrow">{% trans 'Data export' %}</span>
+    <h1>{% trans 'Export approved orders' %}</h1>
+  </div>
   <section class="card" aria-label="{% trans 'Approved orders' %}">
-    <form method="get" role="search">
-      <label for="order-search">{% trans 'Any extracted field or filename' %}</label>
-      <input type="search" id="order-search" name="q" value="{{ query }}">
-      <div class="downloads action">
-        <button>{% trans 'Search' %}</button>
-        {% if query %}<a href="{% url 'export-orders' %}">{% trans 'Clear search' %}</a>{% endif %}
+    <form method="get" role="search" class="queue-filters">
+      <div>
+        <label for="order-search">{% trans 'Any extracted field or filename' %}</label>
+        <input type="search" id="order-search" name="q" value="{{ query }}">
       </div>
+      <button type="submit">{% trans 'Search' %}</button>
+      {% if query %}<a class="button quiet" href="{% url 'export-orders' %}">{% trans 'Clear search' %}</a>{% endif %}
     </form>
     {% if error %}<p class="notice error" role="alert" id="export-error">{{ error }}</p>{% endif %}
     {% if documents.object_list %}
-      <p id="export-help">{% trans 'Select orders on this page to download one CSV.' %}</p>
+      <p id="export-help" class="muted">{% trans 'Select orders on this page to download one CSV.' %}</p>
       <form method="post" aria-describedby="export-help{% if error %} export-error{% endif %}">
         {% csrf_token %}
         <div class="table-scroll"><table>
@@ -26,20 +29,24 @@
               <td><input type="checkbox" name="document_ids" value="{{ id }}"
                    aria-label="{{ record.selection_label }}"
                    {% if id in selected %}checked{% endif %}></td>
-              <td><a href="{% url 'detail' record.document_id %}">{{ record.template_name }}</a>
-                {% if record.order_number %}<small>{{ record.order_number }}</small>{% endif %}
-                {% if record.supplier_name %}<small>{{ record.supplier_name }}</small>{% endif %}
-                {% for field in record.summary_fields %}<small>{{ field.label }}: {{ field.value }}</small>{% endfor %}
-                <small>{{ record.document.source_name }}</small></td>
-              <td>{{ record.at|date:"Y-m-d H:i" }}</td>
+              <td>
+                <a class="doc-title-link" href="{% url 'detail' record.document_id %}">{{ record.template_name }}</a>
+                <div class="meta-row">
+                  {% if record.order_number %}<small>{{ record.order_number }}</small>{% endif %}
+                  {% if record.supplier_name %}<small>{{ record.supplier_name }}</small>{% endif %}
+                  {% for field in record.summary_fields %}<span class="meta-chip"><strong>{{ field.label }}:</strong> {{ field.value }}</span>{% endfor %}
+                </div>
+                <small>{{ record.document.source_name }}</small>
+              </td>
+              <td><time datetime="{{ record.at|date:'c' }}">{{ record.at|date:"Y-m-d H:i" }}</time></td>
             </tr>
             {% endwith %}
           {% endfor %}</tbody>
         </table></div>
-        <div class="action"><button>{% trans 'Download selected CSV' %}</button></div>
+        <div class="action"><button type="submit">{% trans 'Download selected CSV' %}</button></div>
       </form>
       {% include "documents/pagination.html" %}
-    {% elif query %}<p class="muted">{% trans 'No approved orders match your search.' %}</p>
-    {% else %}<p class="muted">{% trans 'Approved orders' %} will appear here.</p>{% endif %}
+    {% elif query %}<div class="empty-state">{% trans 'No approved orders match your search.' %}</div>
+    {% else %}<div class="empty-state">{% trans 'Approved orders will appear here.' %}</div>{% endif %}
   </section>
 {% endblock %}
