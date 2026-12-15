@@ -480,7 +480,10 @@ def ensure_managed_local_postgres(data_dir: Path, *, preferred_port: int = 56438
                 "-l", str(logs_dir / "postgres.log"),
                 "-o", f"-h 127.0.0.1 -p {port}",
             ],
-            capture_output=True, encoding="utf-8", errors="replace",
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            close_fds=True,
             timeout=30, check=False, creationflags=creationflags,
         )
         if start_proc.returncode != 0:
