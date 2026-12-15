@@ -49,14 +49,17 @@
       <div class="template-fields">
         {% for field_form in formset %}
           <fieldset class="template-field">
-            <legend class="template-field-legend">
+            <legend class="visually-hidden">{% trans "Field" %} {{ forloop.counter }}</legend>
+            <div class="template-field-header">
               <span class="field-number">{% trans "Field" %} {{ forloop.counter }}</span>
               <label class="remove-field" title="{% trans 'Remove this field' %}">
                 {{ field_form.DELETE }}
-                <span class="remove-field-icon" aria-hidden="true">−</span>
-                <span class="visually-hidden">{% trans "Remove this field" %} {{ forloop.counter }}</span>
+                <span class="remove-field-pill">
+                  <span class="remove-field-icon" aria-hidden="true">−</span>
+                  <span class="remove-field-text">{% trans "Remove" %}</span>
+                </span>
               </label>
-            </legend>
+            </div>
             {% for hidden in field_form.hidden_fields %}{{ hidden }}{% endfor %}
             <div class="field-grid">
               <div><label for="{{ field_form.key.id_for_label }}">{% trans "Stable key" %}</label>{{ field_form.key }}{{ field_form.key.errors }}<small>{{ field_form.key.help_text }}</small></div>

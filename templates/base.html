@@ -7,6 +7,7 @@
   <title>{% block title %}DocOps QA{% endblock %}</title>
   <link rel="icon" href="{% static 'favicon.png' %}" type="image/png">
   <link rel="stylesheet" href="{% static 'app.css' %}">
+  <script src="{% static 'app.js' %}" defer></script>
 </head>
 <body data-theme="{{ request.DOCOPS_THEME|default:'system' }}">
   <a class="skip" href="#main">{% trans "Skip to content" %}</a>
@@ -34,21 +35,21 @@
           <form method="post" action="{% url 'set-theme' %}" class="pref-form">
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
             <label class="visually-hidden" for="ui-theme">{% trans "Theme" %}</label>
-            <select id="ui-theme" name="theme" aria-label="{% trans 'Theme' %}">
+            <select id="ui-theme" name="theme" aria-label="{% trans 'Theme' %}" data-autosubmit="1">
               <option value="system"{% if request.DOCOPS_THEME == "system" or not request.DOCOPS_THEME %} selected{% endif %}>{% trans "System" %}</option>
               <option value="light"{% if request.DOCOPS_THEME == "light" %} selected{% endif %}>{% trans "Light" %}</option>
               <option value="dark"{% if request.DOCOPS_THEME == "dark" %} selected{% endif %}>{% trans "Dark" %}</option>
             </select>
-            <button class="quiet" type="submit">{% trans "Apply" %}</button>
+            <noscript><button class="quiet" type="submit">{% trans "Apply" %}</button></noscript>
           </form>
           <form method="post" action="{% url 'set-language' %}" class="pref-form">
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
             <label class="visually-hidden" for="ui-language">{% trans "Interface language" %}</label>
-            <select id="ui-language" name="language" aria-label="{% trans 'Interface language' %}">
+            <select id="ui-language" name="language" aria-label="{% trans 'Interface language' %}" data-autosubmit="1">
               <option value="en"{% if LANGUAGE_CODE == "en" %} selected{% endif %}>English</option>
               <option value="es"{% if LANGUAGE_CODE == "es" %} selected{% endif %}>Español</option>
             </select>
-            <button class="quiet" type="submit">{% trans "Apply" %}</button>
+            <noscript><button class="quiet" type="submit">{% trans "Apply" %}</button></noscript>
           </form>
         </div>
       </div>

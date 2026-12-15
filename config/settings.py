@@ -24,6 +24,7 @@ MIDDLEWARE = [
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "documents.middleware.DatabaseUnavailableGuard",
     "documents.middleware.CloudflareAccessGuard",
+    "documents.middleware.RemotePinGuard",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "documents.middleware.UploadLimit",
@@ -69,7 +70,7 @@ DATA_UPLOAD_MAX_NUMBER_FIELDS = 160
 FILE_UPLOAD_MAX_MEMORY_SIZE = 0
 SECURE_CSP = {
     "default-src": ["'self'"],
-    "script-src": ["'none'"],
+    "script-src": ["'self'"],
     "object-src": ["'none'"],
     "base-uri": ["'none'"],
     "frame-ancestors": ["'none'"],

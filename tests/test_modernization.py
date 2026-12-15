@@ -323,3 +323,35 @@ def test_database_unavailable_guard_returns_503_instead_of_500():
     api_resp = guard(rf.get("/api/v1/documents/"))
     assert api_resp.status_code == 503
     assert json.loads(api_resp.content) == {"error": "database_unavailable"}
+
+
+def test_remote_pin_guard_and_dynamic_control_endpoint(settings):
+    from documents.middleware import RemotePinGuard, configure_remote_pin
+
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "demo-123.trycloudflare.com"]
+    configure_remote_pin(enabled=True, host="demo-123.trycloudflare.com", pin="654321")
+    try:
+        rf = RequestFactory()
+        guard = RemotePinGuard(lambda req: docops_server_ok_response())
+
+        # Loopback bypasses PIN
+        assert guard(rf.get("/", HTTP_HOST="127.0.0.1:8000")).status_code == 200
+        # Healthz bypasses PIN for DNS/HTTPS readiness probe
+        assert guard(rf.get("/healthz/", HTTP_HOST="demo-123.trycloudflare.com", secure=True)).status_code == 200
+        # Remote GET without cookie renders PIN form
+        pin_page = guard(rf.get("/", HTTP_HOST="demo-123.trycloudflare.com", secure=True))
+        assert pin_page.status_code == 200
+        assert b"Enter access PIN" in pin_page.content
+        # Wrong PIN returns 401
+        bad = guard(rf.post("/", {"pin": "000000"}, HTTP_HOST="demo-123.trycloudflare.com", secure=True))
+        assert bad.status_code == 401
+        # Correct PIN sets HttpOnly cookie and redirects
+        good = guard(rf.post("/", {"pin": "654321"}, HTTP_HOST="demo-123.trycloudflare.com", secure=True))
+        assert good.status_code == 302
+        cookie_val = good.cookies["docops_remote_pin"].value
+        # Subsequent request with cookie reaches app
+        authed_req = rf.get("/", HTTP_HOST="demo-123.trycloudflare.com", secure=True)
+        authed_req.COOKIES["docops_remote_pin"] = cookie_val
+        assert guard(authed_req).status_code == 200
+    finally:
+        configure_remote_pin(enabled=False)
