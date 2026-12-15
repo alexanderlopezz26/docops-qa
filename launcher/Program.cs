@@ -544,13 +544,15 @@ namespace DocOps.Launcher
         private static bool WaitForPublicTunnelReady(string url, int timeoutMs)
         {
             var sw = Stopwatch.StartNew();
+            // Wait briefly before the first lookup so Windows does not cache NXDOMAIN (TTL 60s).
+            Thread.Sleep(6000);
             string probe = url.TrimEnd('/') + "/healthz/";
             while (sw.ElapsedMilliseconds < timeoutMs)
             {
                 try
                 {
                     var req = (HttpWebRequest)WebRequest.Create(probe);
-                    req.Timeout = 3000;
+                    req.Timeout = 3500;
                     req.AllowAutoRedirect = false;
                     using (var resp = (HttpWebResponse)req.GetResponse())
                     {
@@ -564,7 +566,7 @@ namespace DocOps.Launcher
                     if (resp != null && (int)resp.StatusCode < 500) { return true; }
                 }
                 catch { }
-                Thread.Sleep(700);
+                Thread.Sleep(2000);
             }
             return false;
         }
@@ -778,14 +780,15 @@ namespace DocOps.Launcher
                 return;
             }
 
-            // Quick Tunnel (1-click, random URL + random 6-digit PIN, async stderr drain, live DNS/HTTPS readiness wait)
+            // Quick Tunnel (1-click, random URL + random 6-digit PIN, async stderr drain, HTTP/2, readiness wait)
             string foundUrl = "";
-            var urlReady = new ManualResetEventSlim(false);
+            bool tunnelRegistered = false;
+            var tunnelReady = new ManualResetEventSlim(false);
             var regex = new Regex(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
 
             var quickPsi = new ProcessStartInfo(cloudflaredExe)
             {
-                Arguments = string.Format("tunnel --no-autoupdate --url http://127.0.0.1:{0}", _port),
+                Arguments = string.Format("tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:{0}", _port),
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardError = true
@@ -793,17 +796,24 @@ namespace DocOps.Launcher
             _tunnelProc = Process.Start(quickPsi);
             _tunnelProc.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
             {
-                if (e.Data == null || !string.IsNullOrEmpty(foundUrl)) { return; }
-                var m = regex.Match(e.Data);
-                if (m.Success)
+                if (e.Data == null) { return; }
+                if (string.IsNullOrEmpty(foundUrl))
                 {
-                    foundUrl = m.Value;
-                    urlReady.Set();
+                    var m = regex.Match(e.Data);
+                    if (m.Success) { foundUrl = m.Value; }
+                }
+                if (!tunnelRegistered && e.Data.IndexOf("Registered tunnel connection", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    tunnelRegistered = true;
+                }
+                if (!string.IsNullOrEmpty(foundUrl) && tunnelRegistered)
+                {
+                    tunnelReady.Set();
                 }
             };
             _tunnelProc.BeginErrorReadLine();
 
-            if (!urlReady.Wait(20000) || string.IsNullOrEmpty(foundUrl))
+            if (!tunnelReady.Wait(22000) || string.IsNullOrEmpty(foundUrl))
             {
                 StopTunnel();
                 MessageBox.Show("Could not establish Cloudflare Quick Tunnel. Check your Internet connection.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);

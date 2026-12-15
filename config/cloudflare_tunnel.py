@@ -145,7 +145,7 @@ def build_tunnel_launch(cloudflared_exe: str, local_port: int, config: dict) -> 
         return args, env
 
     args = [
-        cloudflared_exe, "tunnel", "--no-autoupdate",
+        cloudflared_exe, "tunnel", "--no-autoupdate", "--protocol", "http2",
         "--url", f"http://127.0.0.1:{int(local_port)}",
     ]
     return args, env
