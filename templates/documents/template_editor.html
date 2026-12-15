@@ -48,10 +48,10 @@
       <p class="template-removal-help">{% trans "Use the red minus on any field to mark that section for removal. Save the template to apply the change; previously processed documents keep their original template snapshot." %}</p>
       <div class="template-fields">
         {% for field_form in formset %}
-          <fieldset class="template-field">
+          <fieldset class="template-field"{% if field_form.DELETE.value %} hidden{% endif %}>
             <legend class="visually-hidden">{% trans "Field" %} {{ forloop.counter }}</legend>
             <div class="template-field-header">
-              <span class="field-number">{% trans "Field" %} {{ forloop.counter }}</span>
+              <span class="field-number" data-label="{% trans 'Field' %}">{% trans "Field" %} {{ forloop.counter }}</span>
               <label class="remove-field" title="{% trans 'Remove this field' %}">
                 {{ field_form.DELETE }}
                 <span class="remove-field-pill">

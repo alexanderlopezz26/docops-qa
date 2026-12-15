@@ -168,6 +168,7 @@ body[data-theme="dark"] {
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html {
   font: 16px/1.55 var(--font-sans);
