@@ -1,6 +1,6 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$OutputDirectory = (Join-Path $PSScriptRoot "..\dist"),
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot "..\artifacts\portable"),
     [string]$PythonPath = "",
     [string]$TesseractDir = ""
 )
@@ -231,13 +231,14 @@ try {
         Write-Host "Bundling optional Apache-2.0 Tesseract OCR runtime..." -ForegroundColor Cyan
         $toolsTess = Join-Path $packageRoot "tools\tesseract"
         New-Item -ItemType Directory -Path $toolsTess -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $TesseractDir "*") -Destination $toolsTess -Recurse -Force
+        Get-ChildItem -LiteralPath $TesseractDir -Force | Copy-Item -Destination $toolsTess -Recurse -Force
     }
 
     Write-Host "Compiling native Windows tray launcher (DocOps.exe)..." -ForegroundColor Cyan
     $launcherExe = Join-Path $packageRoot "DocOps.exe"
     $launcherSource = Join-Path $repositoryRoot "launcher\Program.cs"
-    Invoke-Checked -FilePath $cscPath -ArgumentList @(
+    $launcherIcon = Join-Path $repositoryRoot "launcher\DocOps.ico"
+    $cscArgs = @(
         "/nologo",
         "/target:winexe",
         "/optimize+",
@@ -246,9 +247,13 @@ try {
         "/r:System.dll",
         "/r:System.Drawing.dll",
         "/r:System.Windows.Forms.dll",
-        "/r:System.Web.Extensions.dll",
-        $launcherSource
-    ) -Description "Compile DocOps.exe launcher"
+        "/r:System.Web.Extensions.dll"
+    )
+    if (Test-Path -LiteralPath $launcherIcon -PathType Leaf) {
+        $cscArgs += "/win32icon:$launcherIcon"
+    }
+    $cscArgs += $launcherSource
+    Invoke-Checked -FilePath $cscPath -ArgumentList $cscArgs -Description "Compile DocOps.exe launcher"
 
     $prevBytecode = $env:PYTHONDONTWRITEBYTECODE
     $env:PYTHONDONTWRITEBYTECODE = "1"
@@ -268,24 +273,24 @@ set "PYTHONDONTWRITEBYTECODE=1"
     [IO.File]::WriteAllText((Join-Path $packageRoot "DocOps-CLI.cmd"), $cliBat, [Text.Encoding]::ASCII)
 
     $readmePortable = @"
-DOCOPS QA PORTABLE - WINDOWS x64 (commit $commit)
+DOCOPS QA PORTABLE - WINDOWS x64 (commit $commit) | ESPAÑOL / ENGLISH
+=====================================================================
 
-1. Extract this entire '$packageName' folder to any writable location.
-   Do NOT run DocOps.exe directly from inside the ZIP preview.
-2. Double-click DocOps.exe to start the local Waitress server and open DocOps in your browser.
-   The system tray icon lets you manage PostgreSQL profiles, opt-in Cloudflare Tunnel remote access,
-   run diagnostics, and cleanly stop the service.
+[ESPAÑOL]
+1. Extrae toda la carpeta '$packageName' a una ubicación con permisos de escritura. No ejecutes DocOps.exe desde la vista previa del ZIP.
+2. Haz doble clic en DocOps.exe para iniciar el servidor local Waitress y abrir DocOps en una ventana independiente.
+   El icono de bandeja te permite gestionar perfiles de PostgreSQL, acceso remoto opcional por Cloudflare Tunnel, idioma y tema, diagnósticos y cierre seguro.
+3. No requiere Python, pip, Node, Git ni IDE instalados globalmente.
+4. Los datos persistentes (perfiles PostgreSQL cifrados con DPAPI, clave secreta, registros) se guardan fuera de la carpeta de la app.
+
+[ENGLISH]
+1. Extract this entire '$packageName' folder to any writable location. Do NOT run DocOps.exe directly from inside the ZIP preview.
+2. Double-click DocOps.exe to start the local Waitress server and open DocOps in a standalone app window.
+   The system tray icon lets you manage PostgreSQL profiles, opt-in Cloudflare Tunnel remote access, language & theme, diagnostics, and clean shutdown.
 3. No global Python, pip, Node, Git, or IDE installation is required.
-4. Persistent data (DPAPI-encrypted PostgreSQL profiles, secret key, logs) is stored separately
-   from the app folder so you can upgrade by replacing the portable folder without losing data.
-
-External requirements:
-- PostgreSQL (local service or private external server with TLS). Configure from Tray -> PostgreSQL Profiles.
-- Tesseract OCR with 'eng' and 'spa' data is required only for scanned (non-native) PDFs.
-  Native PDFs work out of the box via bundled pypdfium2.
-- Optional remote access uses Cloudflare Tunnel (disabled by default; never exposes PostgreSQL).
+4. Persistent data (DPAPI-encrypted PostgreSQL profiles, secret key, logs) is stored separately from the app folder so updates preserve your data.
 "@
-    [IO.File]::WriteAllText((Join-Path $packageRoot "README-PORTABLE.txt"), $readmePortable, (New-Object System.Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText((Join-Path $packageRoot "README-PORTABLE.txt"), $readmePortable, (New-Object System.Text.UTF8Encoding($true)))
 
     Get-ChildItem -LiteralPath $packageRoot -Directory -Filter "__pycache__" -Recurse -ErrorAction SilentlyContinue |
         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
@@ -317,6 +322,19 @@ External requirements:
 
     Move-Item -LiteralPath $stagedZip -Destination $zipPath -Force
     Move-Item -LiteralPath $stagedChecksum -Destination $checksumPath -Force
+
+    $metadata = [ordered]@{
+        product = "DocOps QA"
+        commit = $commit
+        built_at_utc = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+        embedded_python = $pythonVersion
+        zip_file = [IO.Path]::GetFileName($zipPath)
+        sha256 = $hash
+        size_bytes = (Get-Item -LiteralPath $zipPath).Length
+        max_relative_path_length = $maxRelativeLength
+    }
+    $metadataPath = Join-Path $outputRoot "build-metadata.json"
+    [IO.File]::WriteAllText($metadataPath, ($metadata | ConvertTo-Json -Depth 4) + [Environment]::NewLine, (New-Object System.Text.UTF8Encoding($false)))
 
     $sizeMb = [math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 1)
     Write-Host ""

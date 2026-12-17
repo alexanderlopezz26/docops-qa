@@ -6,10 +6,12 @@ import hmac
 import json
 import logging
 import os
+import random
 import secrets
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -169,6 +171,59 @@ class _ShutdownMiddleware:
         configure_remote_pin(enabled=bool(pin), host=exact_host, pin=pin)
 
 
+def _is_transient_pg_error(exc: Exception) -> bool:
+    text = str(exc).lower()
+    non_transient = (
+        "password authentication failed",
+        "authentication failed",
+        "does not exist",
+        "permission denied",
+        "ssl is required",
+        "no pg_hba.conf entry",
+    )
+    if any(tok in text for tok in non_transient):
+        return False
+    transient = (
+        "starting up",
+        "in recovery mode",
+        "connection refused",
+        "could not connect",
+        "connection failed",
+        "timeout",
+        "timed out",
+        "server closed the connection",
+        "connection reset",
+    )
+    return any(tok in text for tok in transient) or exc.__class__.__name__ == "OperationalError"
+
+
+def wait_for_database_ready(
+    data_root: Path,
+    probe_fn,
+    *,
+    max_attempts: int = 5,
+    base_delay: float = 0.6,
+    sleep_fn=time.sleep,
+) -> bool:
+    """Retry transient PostgreSQL startup errors with exponential backoff and jitter."""
+    attempts = max(1, int(max_attempts))
+    for attempt in range(attempts):
+        try:
+            probe_fn()
+            return True
+        except Exception as exc:
+            if attempt + 1 >= attempts or not _is_transient_pg_error(exc):
+                raise
+            if attempt == 0:
+                try:
+                    ensure_managed_local_postgres(data_root)
+                except Exception:
+                    pass
+            delay = base_delay * (2 ** attempt) + random.uniform(0.0, 0.25)
+            sleep_fn(delay)
+    return False
+
+
 def cmd_serve(args) -> int:
     data_dir = Path(args.data_dir).resolve() if args.data_dir else get_data_dir()
     layout = _apply_runtime_environment(data_dir, remote_host=args.remote_host or "")
@@ -190,6 +245,13 @@ def cmd_serve(args) -> int:
 
     if args.migrate:
         try:
+            from django.db import connections
+            wait_for_database_ready(
+                layout["root"],
+                lambda: connections["default"].ensure_connection(),
+                max_attempts=5,
+                base_delay=0.6,
+            )
             call_command("migrate", interactive=False, verbosity=1)
         except Exception as exc:
             logger.warning("Automatic migration check could not complete: %s", type(exc).__name__)

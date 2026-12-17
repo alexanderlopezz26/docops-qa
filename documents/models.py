@@ -84,6 +84,27 @@ class TemplateField(models.Model):
         return f"{self.template.name}: {self.label}"
 
 
+class BatchUpload(models.Model):
+    class Status(models.TextChoices):
+        QUEUED = "queued", _("Queued")
+        PROCESSING = "processing", _("Processing")
+        COMPLETED = "completed", _("Completed")
+        COMPLETED_WITH_ERRORS = "completed_with_errors", _("Completed with issues")
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="batch_uploads")
+    template = models.ForeignKey(DocumentTemplate, null=True, blank=True, on_delete=models.SET_NULL)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    total_files = models.PositiveSmallIntegerField(default=0)
+    processed_files = models.PositiveSmallIntegerField(default=0)
+    failed_files = models.PositiveSmallIntegerField(default=0)
+    status = models.CharField(max_length=24, choices=Status, default=Status.QUEUED)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+
 class Document(models.Model):
     class Status(models.TextChoices):
         UPLOADED = "uploaded", _("Uploaded")
@@ -101,6 +122,7 @@ class Document(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     template = models.ForeignKey(DocumentTemplate, null=True, blank=True, on_delete=models.SET_NULL, related_name="documents")
+    batch = models.ForeignKey(BatchUpload, null=True, blank=True, on_delete=models.SET_NULL, related_name="documents")
     template_snapshot = models.JSONField(default=dict)
     source_name = models.CharField(max_length=200)
     checksum = models.CharField(max_length=64)
@@ -109,6 +131,7 @@ class Document(models.Model):
     page_count = models.PositiveSmallIntegerField(default=0)
     revision = models.PositiveIntegerField(default=0)
     values = models.JSONField(default=dict)
+    line_items = models.JSONField(default=list, blank=True)
     issues = models.JSONField(default=list)
     review_state = models.CharField(max_length=12, choices=ReviewState, default=ReviewState.PERSONAL)
     reviewer = models.ForeignKey(
@@ -164,6 +187,7 @@ class ExtractionRun(models.Model):
     ocr_error = models.CharField(max_length=32, blank=True)
     evidence = models.JSONField(default=dict)
     values = models.JSONField(default=dict)
+    line_items = models.JSONField(default=list, blank=True)
     issues = models.JSONField(default=list)
     template_snapshot = models.JSONField(default=dict)
 
@@ -187,4 +211,5 @@ class ApprovedRecord(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     at = models.DateTimeField(auto_now_add=True)
     values = models.JSONField()
+    line_items = models.JSONField(default=list, blank=True)
     template_snapshot = models.JSONField(default=dict)

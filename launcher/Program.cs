@@ -261,6 +261,8 @@ namespace DocOps.Launcher
                 }
                 string chosen = form.SelectedPath;
                 Directory.CreateDirectory(chosen);
+                LauncherUiPrefs.Language = form.SelectedLanguage;
+                LauncherUiPrefs.Save(chosen);
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(cfgPath));
@@ -317,36 +319,187 @@ namespace DocOps.Launcher
         }
     }
 
-    internal sealed class FirstRunForm : Form
+    internal static class AppIconLoader
     {
-        private readonly TextBox _pathBox;
-        public string SelectedPath { get { return _pathBox.Text.Trim(); } }
-
-        public FirstRunForm(string defaultPath)
+        public static Icon Load()
         {
-            Text = "DocOps QA — Data Location";
+            try
+            {
+                string exePath = Application.ExecutablePath;
+                if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+                {
+                    Icon icon = Icon.ExtractAssociatedIcon(exePath);
+                    if (icon != null)
+                    {
+                        return icon;
+                    }
+                }
+            }
+            catch { }
+            return SystemIcons.Application;
+        }
+    }
+
+    internal static class LauncherUiPrefs
+    {
+        public static string Language = "en";
+        public static string Theme = "system";
+
+        public static string NormalizeLanguage(string value)
+        {
+            return string.Equals((value ?? "").Trim(), "es", StringComparison.OrdinalIgnoreCase) ? "es" : "en";
+        }
+
+        public static string NormalizeTheme(string value)
+        {
+            string v = (value ?? "").Trim().ToLowerInvariant();
+            if (v == "light" || v == "dark") { return v; }
+            return "system";
+        }
+
+        public static string T(string en, string es)
+        {
+            return string.Equals(Language, "es", StringComparison.OrdinalIgnoreCase) ? es : en;
+        }
+
+        public static bool? ThemeOverride()
+        {
+            if (Theme == "dark") { return true; }
+            if (Theme == "light") { return false; }
+            return null;
+        }
+
+        public static void Load(string dataDir)
+        {
+            try
+            {
+                string path = Path.Combine(dataDir, "config", "ui-preferences.json");
+                if (!File.Exists(path)) { return; }
+                var ser = new JavaScriptSerializer();
+                var map = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8));
+                if (map == null) { return; }
+                if (map.ContainsKey("language")) { Language = NormalizeLanguage(Convert.ToString(map["language"])); }
+                if (map.ContainsKey("theme")) { Theme = NormalizeTheme(Convert.ToString(map["theme"])); }
+            }
+            catch { }
+        }
+
+        public static void Save(string dataDir)
+        {
+            try
+            {
+                string cfgDir = Path.Combine(dataDir, "config");
+                Directory.CreateDirectory(cfgDir);
+                string path = Path.Combine(cfgDir, "ui-preferences.json");
+                string tmp = path + ".tmp";
+                var ser = new JavaScriptSerializer();
+                var map = new Dictionary<string, string>
+                {
+                    { "language", NormalizeLanguage(Language) },
+                    { "theme", NormalizeTheme(Theme) }
+                };
+                File.WriteAllText(tmp, ser.Serialize(map), Encoding.UTF8);
+                if (File.Exists(path)) { File.Delete(path); }
+                File.Move(tmp, path);
+            }
+            catch { }
+        }
+    }
+
+    internal sealed class PreferencesDialog : Form
+    {
+        private readonly ComboBox _langCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Left = 140, Top = 18, Width = 200 };
+        private readonly ComboBox _themeCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Left = 140, Top = 56, Width = 200 };
+        private readonly Label _langLabel = new Label { Left = 18, Top = 22, Width = 115 };
+        private readonly Label _themeLabel = new Label { Left = 18, Top = 60, Width = 115 };
+        private readonly Button _okBtn = new Button { Left = 148, Top = 104, Width = 92, Height = 30, DialogResult = DialogResult.OK };
+        private readonly Button _cancelBtn = new Button { Left = 248, Top = 104, Width = 92, Height = 30, DialogResult = DialogResult.Cancel };
+
+        public string SelectedLanguage { get { return _langCombo.SelectedIndex == 1 ? "es" : "en"; } }
+        public string SelectedTheme { get { return _themeCombo.SelectedIndex == 1 ? "light" : (_themeCombo.SelectedIndex == 2 ? "dark" : "system"); } }
+
+        public PreferencesDialog(string lang, string theme)
+        {
+            Icon = AppIconLoader.Load();
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(520, 210);
+            ClientSize = new Size(362, 152);
 
-            var intro = new Label
+            _langCombo.Items.AddRange(new object[] { "English", "Español" });
+            _langCombo.SelectedIndex = string.Equals(lang, "es", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
+            int themeIdx = theme == "light" ? 1 : (theme == "dark" ? 2 : 0);
+            RebuildThemeItems(_langCombo.SelectedIndex == 1, themeIdx);
+
+            Controls.Add(_langLabel);
+            Controls.Add(_langCombo);
+            Controls.Add(_themeLabel);
+            Controls.Add(_themeCombo);
+            Controls.Add(_okBtn);
+            Controls.Add(_cancelBtn);
+            AcceptButton = _okBtn;
+            CancelButton = _cancelBtn;
+
+            _langCombo.SelectedIndexChanged += delegate
             {
-                Left = 18,
-                Top = 16,
-                Width = 484,
-                Height = 58,
-                Text = "Choose where DocOps QA stores encrypted connection profiles, logs, and local configuration.\n"
-                     + "Keeping data in a dedicated folder ensures future portable updates preserve your settings."
+                bool isEs = _langCombo.SelectedIndex == 1;
+                int idx = Math.Max(0, _themeCombo.SelectedIndex);
+                RebuildThemeItems(isEs, idx);
+                ApplyLabels(isEs);
             };
+            ApplyLabels(_langCombo.SelectedIndex == 1);
+        }
+
+        private void RebuildThemeItems(bool isEs, int selectedIndex)
+        {
+            _themeCombo.Items.Clear();
+            _themeCombo.Items.AddRange(isEs
+                ? new object[] { "Sistema", "Claro", "Oscuro" }
+                : new object[] { "System", "Light", "Dark" });
+            _themeCombo.SelectedIndex = Math.Max(0, Math.Min(2, selectedIndex));
+        }
+
+        private void ApplyLabels(bool isEs)
+        {
+            Text = isEs ? "DocOps QA — Idioma y tema" : "DocOps QA — Language & Theme";
+            _langLabel.Text = isEs ? "Idioma:" : "Language:";
+            _themeLabel.Text = isEs ? "Tema:" : "Theme:";
+            _okBtn.Text = isEs ? "Guardar" : "Save";
+            _cancelBtn.Text = isEs ? "Cancelar" : "Cancel";
+        }
+    }
+
+    internal sealed class FirstRunForm : Form
+    {
+        private readonly TextBox _pathBox;
+        private readonly ComboBox _langCombo = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Left = 362, Top = 14, Width = 140 };
+        public string SelectedPath { get { return _pathBox.Text.Trim(); } }
+        public string SelectedLanguage { get { return _langCombo.SelectedIndex == 1 ? "es" : "en"; } }
+
+        public FirstRunForm(string defaultPath)
+        {
+            Icon = AppIconLoader.Load();
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ClientSize = new Size(520, 224);
+
+            _langCombo.Items.AddRange(new object[] { "English", "Español" });
+            _langCombo.SelectedIndex = string.Equals(LauncherUiPrefs.Language, "es", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            Controls.Add(_langCombo);
+
+            var intro = new Label { Left = 18, Top = 46, Width = 484, Height = 58 };
             Controls.Add(intro);
 
-            _pathBox = new TextBox { Left = 18, Top = 84, Width = 385, Text = defaultPath };
+            _pathBox = new TextBox { Left = 18, Top = 112, Width = 385, Text = defaultPath };
             Controls.Add(_pathBox);
 
-            var browseBtn = new Button { Left = 412, Top = 82, Width = 90, Height = 28, Text = "Browse..." };
+            var browseBtn = new Button { Left = 412, Top = 110, Width = 90, Height = 28 };
             browseBtn.Click += delegate
             {
                 using (var dlg = new FolderBrowserDialog { SelectedPath = _pathBox.Text })
@@ -359,12 +512,26 @@ namespace DocOps.Launcher
             };
             Controls.Add(browseBtn);
 
-            var okBtn = new Button { Left = 296, Top = 152, Width = 100, Height = 32, Text = "Start DocOps", DialogResult = DialogResult.OK };
-            var cancelBtn = new Button { Left = 404, Top = 152, Width = 98, Height = 32, Text = "Cancel", DialogResult = DialogResult.Cancel };
+            var okBtn = new Button { Left = 280, Top = 166, Width = 116, Height = 32, DialogResult = DialogResult.OK };
+            var cancelBtn = new Button { Left = 404, Top = 166, Width = 98, Height = 32, DialogResult = DialogResult.Cancel };
             Controls.Add(okBtn);
             Controls.Add(cancelBtn);
             AcceptButton = okBtn;
             CancelButton = cancelBtn;
+
+            Action applyLang = delegate
+            {
+                bool isEs = _langCombo.SelectedIndex == 1;
+                Text = isEs ? "DocOps QA — Carpeta de datos" : "DocOps QA — Data Location";
+                intro.Text = isEs
+                    ? "Elige dónde conservará DocOps QA los perfiles cifrados, registros y configuración local.\nMantener los datos en una carpeta dedicada protege tus ajustes al actualizar el portable."
+                    : "Choose where DocOps QA stores encrypted connection profiles, logs, and local configuration.\nKeeping data in a dedicated folder ensures future portable updates preserve your settings.";
+                browseBtn.Text = isEs ? "Examinar..." : "Browse...";
+                okBtn.Text = isEs ? "Iniciar DocOps" : "Start DocOps";
+                cancelBtn.Text = isEs ? "Cancelar" : "Cancel";
+            };
+            _langCombo.SelectedIndexChanged += delegate { applyLang(); };
+            applyLang();
         }
     }
 
@@ -393,25 +560,14 @@ namespace DocOps.Launcher
             _serverScript = serverScript;
             _dataDir = dataDir;
 
-            var entries = new List<ModernMenuEntry>
-            {
-                ModernMenuEntry.Action("Open DocOps Window", "\uE8A7", delegate { OpenAppWindow(); }, true, false),
-                ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("PostgreSQL Profiles...", "\uE968", delegate { OpenPostgresDialog(); }, false, false),
-                ModernMenuEntry.Action("Remote Access (Cloudflare Tunnel)...", "\uE774", delegate { OpenCloudflareDialog(); }, false, false),
-                ModernMenuEntry.Action("System Diagnostics", "\uE9D9", delegate { ShowDiagnostics(); }, false, false),
-                ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Open Data Folder", "\uE8B7", delegate { Process.Start("explorer.exe", _dataDir); }, false, false),
-                ModernMenuEntry.Action("Restart DocOps Service", "\uE72C", delegate { RestartServer(false); }, false, false),
-                ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Stop DocOps and Exit", "\uE7E8", delegate { ExitCleanly(); }, false, true)
-            };
-            _trayMenu = new ModernTrayMenu(entries);
+            LauncherUiPrefs.Load(_dataDir);
+            _trayMenu = new ModernTrayMenu(BuildMenuEntries());
+            _trayMenu.ApplyThemeOverride(LauncherUiPrefs.ThemeOverride());
 
             _tray = new NotifyIcon
             {
-                Icon = SystemIcons.Application,
-                Text = "DocOps QA (Portable)",
+                Icon = AppIconLoader.Load(),
+                Text = LauncherUiPrefs.T("DocOps QA (Portable)", "DocOps QA (Portátil)"),
                 Visible = true
             };
             _tray.MouseUp += delegate(object sender, MouseEventArgs e)
@@ -424,6 +580,10 @@ namespace DocOps.Launcher
                     }
                     else
                     {
+                        LauncherUiPrefs.Load(_dataDir);
+                        _trayMenu.SetEntries(BuildMenuEntries());
+                        _trayMenu.ApplyThemeOverride(LauncherUiPrefs.ThemeOverride());
+                        _tray.Text = LauncherUiPrefs.T("DocOps QA (Portable)", "DocOps QA (Portátil)");
                         _trayMenu.ShowAt(Cursor.Position);
                     }
                 }
@@ -431,6 +591,39 @@ namespace DocOps.Launcher
             _tray.DoubleClick += delegate { OpenAppWindow(); };
 
             StartServerAndOpen(true);
+        }
+
+        private List<ModernMenuEntry> BuildMenuEntries()
+        {
+            return new List<ModernMenuEntry>
+            {
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Open DocOps Window", "Abrir ventana de DocOps"), "\uE8A7", delegate { OpenAppWindow(); }, true, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("PostgreSQL Profiles...", "Perfiles de PostgreSQL..."), "\uE968", delegate { OpenPostgresDialog(); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Remote Access (Cloudflare Tunnel)...", "Acceso remoto (Cloudflare Tunnel)..."), "\uE774", delegate { OpenCloudflareDialog(); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Language & Theme...", "Idioma y tema..."), "\uE775", delegate { OpenPreferencesDialog(); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("System Diagnostics", "Diagnóstico del sistema"), "\uE9D9", delegate { ShowDiagnostics(); }, false, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Open Data Folder", "Abrir carpeta de datos"), "\uE8B7", delegate { Process.Start("explorer.exe", _dataDir); }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Restart DocOps Service", "Reiniciar servicio DocOps"), "\uE72C", delegate { RestartServer(false); }, false, false),
+                ModernMenuEntry.Separator(),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Stop DocOps and Exit", "Detener DocOps y salir"), "\uE7E8", delegate { ExitCleanly(); }, false, true)
+            };
+        }
+
+        private void OpenPreferencesDialog()
+        {
+            LauncherUiPrefs.Load(_dataDir);
+            using (var dlg = new PreferencesDialog(LauncherUiPrefs.Language, LauncherUiPrefs.Theme))
+            {
+                if (dlg.ShowDialog() != DialogResult.OK) { return; }
+                LauncherUiPrefs.Language = dlg.SelectedLanguage;
+                LauncherUiPrefs.Theme = dlg.SelectedTheme;
+                LauncherUiPrefs.Save(_dataDir);
+                _trayMenu.SetEntries(BuildMenuEntries());
+                _trayMenu.ApplyThemeOverride(LauncherUiPrefs.ThemeOverride());
+                _tray.Text = LauncherUiPrefs.T("DocOps QA (Portable)", "DocOps QA (Portátil)");
+            }
         }
 
         private static int FindFreeLoopbackPort(int preferred)
@@ -1270,6 +1463,14 @@ namespace DocOps.Launcher
                 DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
             }
             catch { }
+        }
+
+        public void SetEntries(List<ModernMenuEntry> entries)
+        {
+            _entries.Clear();
+            _entries.AddRange(entries);
+            RecalculateLayout();
+            Invalidate();
         }
 
         public void ApplyThemeOverride(bool? dark)

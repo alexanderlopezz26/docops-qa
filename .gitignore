@@ -2,6 +2,7 @@
 /.runtime/
 /.playwright-mcp/
 /data/generated/
+/data/external/
 /private/
 /.env
 /.env.*
@@ -15,5 +16,6 @@ __pycache__/
 .coverage
 /build/
 /dist/
+/artifacts/
 /staticfiles/
 *.egg-info/

@@ -858,3 +858,183 @@ msgstr "PostgreSQL no está conectado"
 
 msgid "Retry connection"
 msgstr "Reintentar conexión"
+
+msgid "Pending assignments"
+msgstr "Asignaciones pendientes"
+
+msgid "DocOps QA requires a PostgreSQL connection to load accounts, templates, and documents."
+msgstr "DocOps QA requiere una conexión a PostgreSQL para cargar cuentas, plantillas y documentos."
+
+msgid "The configured PostgreSQL server did not accept the connection. Open the DocOps tray icon near the Windows clock and select PostgreSQL Profiles to configure or auto-setup a local PostgreSQL database."
+msgstr "El servidor PostgreSQL configurado no aceptó la conexión. Abre el icono de DocOps junto al reloj de Windows y selecciona Perfiles de PostgreSQL para configurar o preparar automáticamente una base de datos local."
+
+msgid "Approved orders"
+msgstr "Órdenes aprobadas"
+
+msgid "Download selected CSV"
+msgstr "Descargar CSV seleccionado"
+
+msgid "Extraction schema"
+msgstr "Esquema de extracción"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Default for new uploads"
+msgstr "Predeterminada para nuevas cargas"
+
+msgid "Cloudflare Quick Tunnel"
+msgstr "Túnel rápido de Cloudflare"
+
+msgid "Batch upload"
+msgstr "Carga por lotes"
+
+msgid "Background processing"
+msgstr "Procesamiento en segundo plano"
+
+msgid "Batch upload status"
+msgstr "Estado de carga por lotes"
+
+msgid "processed"
+msgstr "procesados"
+
+msgid "with errors"
+msgstr "con errores"
+
+msgid "Documents in this batch"
+msgstr "Documentos en este lote"
+
+msgid "Refresh"
+msgstr "Actualizar"
+
+msgid "Line items"
+msgstr "Líneas de artículos"
+
+msgid "No valid PDF files were queued in this batch."
+msgstr "No se encolaron archivos PDF válidos en este lote."
+
+msgid "Highlight"
+msgstr "Resaltar"
+
+msgid "Add a supplier label to this template"
+msgstr "Agregar una etiqueta del proveedor a esta plantilla"
+
+msgid "Save a label from this vendor as an alternate alias on the template for future uploads."
+msgstr "Guarda una etiqueta de este proveedor como alias alternativo en la plantilla para futuras cargas."
+
+msgid "Template field"
+msgstr "Campo de plantilla"
+
+msgid "Document label to recognize"
+msgstr "Etiqueta del documento a reconocer"
+
+msgid "e.g. Folio OC or Order Ref"
+msgstr "p. ej. Folio OC o Referencia de pedido"
+
+msgid "Save alias to template"
+msgstr "Guardar alias en plantilla"
+
+msgid "Extracted line items"
+msgstr "Líneas de artículos extraídas"
+
+msgid "SKU / Ref"
+msgstr "SKU / Ref"
+
+msgid "Qty"
+msgstr "Cant."
+
+msgid "Unit price"
+msgstr "Precio unitario"
+
+msgid "Discount"
+msgstr "Descuento"
+
+msgid "Line total"
+msgstr "Total de línea"
+
+msgid "calc"
+msgstr "calc"
+
+msgid "Batch upload multiple PDFs (up to 10 files)"
+msgstr "Carga por lotes de múltiples PDF (hasta 10 archivos)"
+
+msgid "Queue multiple purchase orders for background extraction without blocking the interface."
+msgstr "Encola múltiples órdenes de compra para extracción en segundo plano sin bloquear la interfaz."
+
+msgid "PDF files (1 to 10)"
+msgstr "Archivos PDF (1 a 10)"
+
+msgid "Each PDF up to 8 MiB and 8 pages."
+msgstr "Cada PDF de hasta 8 MiB y 8 páginas."
+
+msgid "Queue batch"
+msgstr "Encolar lote"
+
+msgid "Test"
+msgstr "Probar"
+
+msgid "Test template"
+msgstr "Probar plantilla"
+
+msgid "Template dry-run"
+msgstr "Prueba de plantilla"
+
+msgid "Upload a sample PDF to verify field labels, normalization and line-item extraction without saving a document to the database."
+msgstr "Sube un PDF de muestra para verificar etiquetas, normalización y extracción de líneas sin guardar ningún documento en la base de datos."
+
+msgid "Sample PDF"
+msgstr "PDF de muestra"
+
+msgid "Nothing is stored in PostgreSQL during a template test."
+msgstr "No se guarda nada en PostgreSQL durante una prueba de plantilla."
+
+msgid "Run template test"
+msgstr "Ejecutar prueba de plantilla"
+
+msgid "Extraction preview"
+msgstr "Vista previa de extracción"
+
+msgid "pages"
+msgstr "páginas"
+
+msgid "All required fields extracted and validated cleanly."
+msgstr "Todos los campos requeridos se extrajeron y validaron correctamente."
+
+msgid "Key"
+msgstr "Clave"
+
+msgid "Extracted value"
+msgstr "Valor extraído"
+
+msgid "Evidence"
+msgstr "Evidencia"
+
+msgid "Queued"
+msgstr "En cola"
+
+msgid "Processing"
+msgstr "Procesando"
+
+msgid "Completed"
+msgstr "Completado"
+
+msgid "Completed with issues"
+msgstr "Completado con incidencias"
+
+msgid "One or more line items do not match quantity × unit price minus discount"
+msgstr "Una o más líneas de artículos no coinciden con cantidad × precio unitario menos descuento"
+
+msgid "Sum of extracted line items differs from the document subtotal"
+msgstr "La suma de las líneas de artículos extraídas difiere del subtotal del documento"
+
+msgid "Another document already uses this order number and supplier. Verify before approving"
+msgstr "Otro documento ya utiliza este número de orden y proveedor. Verifícalo antes de aprobar"
+
+msgid "Select between 1 and 10 PDF files for a batch upload."
+msgstr "Selecciona entre 1 y 10 archivos PDF para una carga por lotes."
+
+msgid "That label is already assigned to another field in this template."
+msgstr "Esa etiqueta ya está asignada a otro campo en esta plantilla."
+
+msgid "This field already has the maximum number of alternate labels (20)."
+msgstr "Este campo ya tiene el número máximo de etiquetas alternativas (20)."

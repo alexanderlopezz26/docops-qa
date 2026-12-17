@@ -217,6 +217,9 @@ class CloudflareAccessGuard:
 
 
 class UploadLimit:
+    BATCH_PATHS = ("/documents/batch/", "/api/v1/documents/batch/")
+    BATCH_LIMIT = 40 * 1024 * 1024
+
     def __init__(self, get_response):
         self.get_response = get_response
 
@@ -226,7 +229,8 @@ class UploadLimit:
                 length = int(request.META.get("CONTENT_LENGTH") or "0")
             except ValueError:
                 return HttpResponse("Invalid Content-Length.", status=400)
-            if length < 0 or length > PDF_LIMIT + 64 * 1024:
+            limit = self.BATCH_LIMIT if request.path in self.BATCH_PATHS else PDF_LIMIT + 64 * 1024
+            if length < 0 or length > limit:
                 logger.warning("Rejected request exceeding DocOps body limit")
                 return HttpResponse("Request exceeds the upload limit.", status=413)
         return self.get_response(request)

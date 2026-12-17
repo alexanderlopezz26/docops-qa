@@ -5,9 +5,12 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 from django.utils.translation import gettext_lazy as _
 
-from .domain import DEFAULT_TEMPLATE_FIELDS
+from . import services
+from .domain import DEFAULT_TEMPLATE_FIELDS, schema_fields
 from .models import DocumentTemplate
 from .template_forms import DocumentTemplateForm, TemplateFieldFormSet, MAX_TEMPLATE_FIELDS
+from .template_services import template_snapshot
+from .views import ERROR_TEXT, ISSUE_TEXT
 
 
 @login_required
@@ -76,4 +79,52 @@ def template_editor(request, pk=None):
         "template": template,
         "is_new": pk is None,
         "max_template_fields": MAX_TEMPLATE_FIELDS,
+    })
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def template_test(request, pk):
+    """Test a template against a sample PDF without persisting any document."""
+    template = get_object_or_404(DocumentTemplate, pk=pk, owner=request.user)
+    result = None
+    error = ""
+    extracted_fields = []
+    issues = []
+    line_items = []
+    if request.method == "POST":
+        try:
+            result = services.test_template_pdf(request.user, template, request.FILES.get("pdf"))
+        except services.WorkflowError as failure:
+            error = ERROR_TEXT.get(failure.code, failure.code)
+        else:
+            snapshot = template_snapshot(template)
+            defs = schema_fields(snapshot)
+            labels = {item["key"]: item.get("label", item["key"]) for item in defs}
+            values = result.get("values", {})
+            evidence = result.get("evidence", {})
+            extracted_fields = [
+                {
+                    "key": item["key"],
+                    "label": item.get("label", item["key"]),
+                    "value": values.get(item["key"], ""),
+                    "sources": evidence.get(item["key"], []),
+                    "required": item.get("required", True),
+                }
+                for item in defs
+            ]
+            line_items = result.get("line_items", [])
+            issues = [
+                dict(entry, label=labels.get(entry.get("field", ""), "Document"),
+                     message=ISSUE_TEXT.get(entry["code"], entry["code"]))
+                for entry in result.get("issues", [])
+            ]
+    return render(request, "documents/template_test.html", {
+        "template": template,
+        "result": result,
+        "error": error,
+        "extracted_fields": extracted_fields,
+        "line_items": line_items,
+        "issues": issues,
     })
