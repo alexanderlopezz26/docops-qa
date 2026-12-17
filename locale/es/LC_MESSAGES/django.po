@@ -858,3 +858,30 @@ msgstr "PostgreSQL no está conectado"
 
 msgid "Retry connection"
 msgstr "Reintentar conexión"
+
+msgid "Pending assignments"
+msgstr "Asignaciones pendientes"
+
+msgid "DocOps QA requires a PostgreSQL connection to load accounts, templates, and documents."
+msgstr "DocOps QA requiere una conexión a PostgreSQL para cargar cuentas, plantillas y documentos."
+
+msgid "The configured PostgreSQL server did not accept the connection. Open the DocOps tray icon near the Windows clock and select PostgreSQL Profiles to configure or auto-setup a local PostgreSQL database."
+msgstr "El servidor PostgreSQL configurado no aceptó la conexión. Abre el icono de DocOps junto al reloj de Windows y selecciona Perfiles de PostgreSQL para configurar o preparar automáticamente una base de datos local."
+
+msgid "Approved orders"
+msgstr "Órdenes aprobadas"
+
+msgid "Download selected CSV"
+msgstr "Descargar CSV seleccionado"
+
+msgid "Extraction schema"
+msgstr "Esquema de extracción"
+
+msgid "Name"
+msgstr "Nombre"
+
+msgid "Default for new uploads"
+msgstr "Predeterminada para nuevas cargas"
+
+msgid "Cloudflare Quick Tunnel"
+msgstr "Túnel rápido de Cloudflare"

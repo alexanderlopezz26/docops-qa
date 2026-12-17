@@ -8,7 +8,7 @@
   <link rel="icon" href="{% static 'favicon.png' %}" type="image/png">
   <link rel="stylesheet" href="{% static 'app.css' %}">
 </head>
-<body data-theme="system">
+<body data-theme="{{ request.DOCOPS_THEME|default:'system' }}">
   <header class="top">
     <nav class="wrap nav" aria-label="DocOps QA">
       <a class="brand" href="/">

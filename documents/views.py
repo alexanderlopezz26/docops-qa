@@ -2,7 +2,9 @@ import csv
 import io
 import json
 import logging
+import os
 from functools import wraps
+from pathlib import Path
 from uuid import UUID
 
 from django.conf import settings
@@ -226,6 +228,34 @@ def register(request):
     return render(request, "registration/register.html", {"form": form})
 
 
+def _sync_local_ui_preferences(*, language=None, theme=None):
+    """Mirror local UI language/theme to data_dir/config/ui-preferences.json for the tray launcher."""
+    data_dir = os.environ.get("DOCOPS_DATA_DIR", "").strip()
+    if not data_dir:
+        return
+    try:
+        cfg_dir = Path(data_dir) / "config"
+        cfg_dir.mkdir(parents=True, exist_ok=True)
+        pref_path = cfg_dir / "ui-preferences.json"
+        current = {}
+        if pref_path.is_file():
+            try:
+                current = json.loads(pref_path.read_text(encoding="utf-8"))
+                if not isinstance(current, dict):
+                    current = {}
+            except (OSError, json.JSONDecodeError):
+                current = {}
+        if language in {"en", "es"}:
+            current["language"] = language
+        if theme in {"system", "light", "dark"}:
+            current["theme"] = theme
+        tmp = pref_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, pref_path)
+    except OSError:
+        pass
+
+
 @never_cache
 @require_POST
 def set_language(request):
@@ -238,6 +268,7 @@ def set_language(request):
     request.session.modified = True
     translation.activate(language)
     request.LANGUAGE_CODE = language
+    _sync_local_ui_preferences(language=language)
     target = request.POST.get("next") or request.META.get("HTTP_REFERER", "")
     if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         target = reverse("queue") if request.user.is_authenticated else reverse("login")
@@ -255,6 +286,7 @@ def set_theme(request):
     request.session["docops_theme"] = theme
     request.session.modified = True
     request.DOCOPS_THEME = theme
+    _sync_local_ui_preferences(theme=theme)
     target = request.POST.get("next") or request.META.get("HTTP_REFERER", "")
     if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
         target = reverse("queue") if request.user.is_authenticated else reverse("login")

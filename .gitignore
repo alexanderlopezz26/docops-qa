@@ -15,5 +15,6 @@ __pycache__/
 .coverage
 /build/
 /dist/
+/artifacts/
 /staticfiles/
 *.egg-info/
