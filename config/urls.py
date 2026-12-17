@@ -13,6 +13,7 @@ urlpatterns = [
     path("templates/", template_views.template_list, name="template-list"),
     path("templates/new/", template_views.template_editor, name="template-create"),
     path("templates/<int:pk>/edit/", template_views.template_editor, name="template-edit"),
+    path("templates/<int:pk>/test/", template_views.template_test, name="template-test"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),
     path("", include("documents.urls")),
 ]

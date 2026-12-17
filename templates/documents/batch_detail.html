@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Batch upload" %} — DocOps QA{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'queue' %}">← {% trans "Purchase orders" %}</a>
+  <div class="heading">
+    <span class="eyebrow">{% trans "Background processing" %}</span>
+    <h1>{% trans "Batch upload status" %}</h1>
+    <div class="meta-row">
+      <span class="status {% if batch.status == 'completed' %}ready{% elif batch.status == 'completed_with_errors' %}needs_review{% else %}uploaded{% endif %}" id="batch-status-badge">{{ batch.get_status_display }}</span>
+      <span class="meta-chip" id="batch-progress-chip">{{ batch.processed_files }} / {{ batch.total_files }} {% trans "processed" %}</span>
+      {% if batch.failed_files %}<span class="meta-chip">{{ batch.failed_files }} {% trans "with errors" %}</span>{% endif %}
+    </div>
+  </div>
+  <section class="card" data-batch-poll="{% if in_progress %}{% url 'api-batch-detail' batch.pk %}{% endif %}">
+    <div class="card-title">
+      <h2>{% trans "Documents in this batch" %}</h2>
+      <a class="button quiet" href="{% url 'batch-detail' batch.pk %}">{% trans "Refresh" %}</a>
+    </div>
+    {% if documents %}
+      <div class="table-scroll"><table>
+        <thead>
+          <tr>
+            <th scope="col">{% trans "File" %}</th>
+            <th scope="col">{% trans "Order number" %}</th>
+            <th scope="col">{% trans "Supplier" %}</th>
+            <th scope="col">{% trans "Line items" %}</th>
+            <th scope="col">{% trans "Status" %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for doc in documents %}
+          <tr>
+            <td><a class="doc-title-link" href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a></td>
+            <td>{{ doc.values.order_number|default:"—" }}</td>
+            <td>{{ doc.values.supplier|default:"—" }}</td>
+            <td>{{ doc.line_items|length }}</td>
+            <td><span class="status {{ doc.status }}">{{ doc.get_status_display }}</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+    {% else %}
+      <div class="empty-state">{% trans "No valid PDF files were queued in this batch." %}</div>
+    {% endif %}
+  </section>
+{% endblock %}

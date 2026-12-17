@@ -29,7 +29,10 @@
       {% if document.page_count %}
         {% for page in pages %}
           <figure id="source-page-{{ page }}" tabindex="-1">
-            <img loading="lazy" src="{% url 'preview' document.pk page %}" alt="{% trans 'Raster preview of PDF page' %} {{ page }}">
+            <div class="preview-stage" data-preview-page="{{ page }}">
+              <img loading="lazy" src="{% url 'preview' document.pk page %}" alt="{% trans 'Raster preview of PDF page' %} {{ page }}">
+              <div class="bbox-layer" aria-hidden="true"></div>
+            </div>
             <figcaption>
               <span>{% trans "Page" %} {{ page }} {% trans "of" %} {{ document.page_count }}</span>
               <a href="#review-fields">{% trans 'Review fields' %}</a>
@@ -64,12 +67,13 @@
           {% if editable %}<input id="field-{{ field.key }}" name="{{ field.key }}" value="{{ field.value }}" maxlength="200">
           {% else %}<p class="value">{{ field.value|default:"—" }}</p>{% endif %}
           {% for source in field.sources %}
-            <div class="evidence">
+            <div class="evidence"{% if source.bbox %} data-evidence-page="{{ source.page }}" data-bbox="{{ source.bbox.0 }},{{ source.bbox.1 }},{{ source.bbox.2 }},{{ source.bbox.3 }}" data-field-label="{{ field.label }}"{% endif %}>
               <span class="evidence-quote">“{{ source.raw }}”</span>
               <div class="meta-row">
-                <a class="meta-chip" href="#source-page-{{ source.page }}">{% trans "Page" %} {{ source.page }}<span class="visually-hidden"> {% trans 'source for' %} {{ field.label }}</span></a>
+                <a class="meta-chip evidence-locate" href="#source-page-{{ source.page }}">{% trans "Page" %} {{ source.page }}<span class="visually-hidden"> {% trans 'source for' %} {{ field.label }}</span></a>
                 <span class="meta-chip">{{ source.method }}</span>
                 {% if source.confidence != None %}<span class="meta-chip">{% trans "confidence" %} {{ source.confidence }}</span>{% endif %}
+                {% if source.bbox %}<button type="button" class="meta-chip bbox-trigger">{% trans "Highlight" %}</button>{% endif %}
               </div>
             </div>
           {% empty %}<small class="muted">{% trans 'No extracted value' %}</small>{% endfor %}
@@ -109,8 +113,58 @@
         <a class="button secondary" href="{% url 'export' document.pk %}?format=json">{% trans 'Download JSON' %}</a>
       </div>
       {% endif %}
+      {% if can_promote_alias %}
+      <details class="alias-promote">
+        <summary>{% trans 'Add a supplier label to this template' %}</summary>
+        <p class="muted">{% trans 'Save a label from this vendor as an alternate alias on the template for future uploads.' %}</p>
+        <form method="post" action="{% url 'detail' document.pk %}" class="alias-promote-form">
+          {% csrf_token %}
+          <input type="hidden" name="revision" value="{{ document.revision }}">
+          <label for="alias-field-key">{% trans 'Template field' %}</label>
+          <select name="alias_field_key" id="alias-field-key" required>
+            {% for field in fields %}
+              <option value="{{ field.key }}">{{ field.label }}</option>
+            {% endfor %}
+          </select>
+          <label for="alias-label">{% trans 'Document label to recognize' %}</label>
+          <input id="alias-label" name="alias_label" maxlength="80" placeholder="{% trans 'e.g. Folio OC or Order Ref' %}" required>
+          <button type="submit" name="action" value="promote_alias" class="secondary">{% trans 'Save alias to template' %}</button>
+        </form>
+      </details>
+      {% endif %}
     </section>
   </div>
+  {% if line_items %}
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans 'Extracted line items' %} ({{ line_items|length }})</h2>
+    </div>
+    <div class="table-scroll"><table>
+      <thead>
+        <tr>
+          <th scope="col">{% trans 'SKU / Ref' %}</th>
+          <th scope="col">{% trans 'Description' %}</th>
+          <th scope="col">{% trans 'Qty' %}</th>
+          <th scope="col">{% trans 'Unit price' %}</th>
+          <th scope="col">{% trans 'Discount' %}</th>
+          <th scope="col">{% trans 'Line total' %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in line_items %}
+        <tr>
+          <td>{{ item.sku|default:"—" }}</td>
+          <td>{{ item.description|default:"—" }}</td>
+          <td>{{ item.quantity|default:"—" }}</td>
+          <td>{{ item.unit_price|default:"—" }}</td>
+          <td>{{ item.discount|default:"—" }}</td>
+          <td>{{ item.line_total|default:"—" }}{% if item.computed_total %} <span class="meta-chip">{% trans 'calc' %}</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+  {% endif %}
   <section class="card">
     <h2>{% trans 'Audit history' %}</h2>
     <ol class="audit">{% for item in audit %}

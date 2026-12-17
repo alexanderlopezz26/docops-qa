@@ -27,7 +27,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from . import services
 from .domain import DEFAULT_TEMPLATE_FIELDS, FIELDS, LABELS, schema_fields
 from .extraction import run_worker
-from .models import ApprovedRecord, Document, DocumentTemplate, UserPreference
+from .models import ApprovedRecord, BatchUpload, Document, DocumentTemplate, UserPreference
 from .reviewers import is_reviewer
 from .template_services import ensure_default_template, owned_template, template_field_labels
 
@@ -54,6 +54,9 @@ ISSUE_TEXT = {
     "invalid": _("Value does not match a supported format"),
     "ambiguous_date": _("Date could mean either day/month/year or month/day/year. Set the template format or correct it manually."),
     "inconsistent_total": _("Total differs from subtotal plus tax by more than one cent"),
+    "inconsistent_line_item": _("One or more line items do not match quantity × unit price minus discount"),
+    "inconsistent_subtotal_lines": _("Sum of extracted line items differs from the document subtotal"),
+    "duplicate_order_number": _("Another document already uses this order number and supplier. Verify before approving"),
     "low_ocr_confidence": _("Tesseract reported low confidence. Verify against the source"),
     "confirm_stacked_value": _("OCR linked separate lines. Check the source and save the confirmed field"),
     "invalid_pdf": _("PDF could not be opened"),
@@ -89,6 +92,9 @@ ERROR_TEXT = {
     "independent_review_required": _("The assigned reviewer must approve this order."),
     "not_found": _("This review action is unavailable."),
     "invalid_template": _("Choose an active template that belongs to your account."),
+    "invalid_batch_size": _("Select between 1 and 10 PDF files for a batch upload."),
+    "alias_conflict": _("That label is already assigned to another field in this template."),
+    "alias_limit_reached": _("This field already has the maximum number of alternate labels (20)."),
 }
 
 logger = logging.getLogger(__name__)
@@ -334,7 +340,8 @@ def as_document(document):
     return {
         "id": str(document.pk), "source_name": document.source_name, "status": document.status,
         "uploaded_at": document.created_at, "page_count": document.page_count,
-        "revision": document.revision, "values": document.values, "issues": document.issues,
+        "revision": document.revision, "values": document.values,
+        "line_items": document.line_items, "issues": document.issues,
         "review_state": document.review_state,
         "reviewer": document.reviewer.get_username() if document.reviewer_id else None,
         "review_assigned_at": document.review_assigned_at, "template": document.template_snapshot,
@@ -347,8 +354,8 @@ def run_data(run):
     return {
         "version": run.version, "method": run.method, "duration_ms": run.duration_ms,
         "error_code": run.error_code, "ocr_error": run.ocr_error, "at": run.created_at,
-        "evidence": run.evidence, "values": run.values, "issues": run.issues,
-        "template": run.template_snapshot,
+        "evidence": run.evidence, "values": run.values, "line_items": run.line_items,
+        "issues": run.issues, "template": run.template_snapshot,
     }
 
 def history(document):
@@ -455,6 +462,12 @@ def detail(request, pk):
                 services.process(document, request.user, retry=True, revision=revision)
             elif action == "process":
                 services.process(document, request.user)
+            elif action == "promote_alias":
+                services.promote_template_alias(
+                    document, request.user,
+                    request.POST.get("alias_field_key"),
+                    request.POST.get("alias_label"),
+                )
             else:
                 raise services.WorkflowError("invalid_action")
         except services.WorkflowError as failure:
@@ -487,6 +500,8 @@ def detail(request, pk):
     latest_return = next((item for item in reversed(audit) if item["action"] == "review_returned"), None)
     return render(request, "documents/detail.html", {
         "document": document, "fields": fields, "issues": issues, "run": run,
+        "line_items": document.line_items or [],
+        "can_promote_alias": owner and bool(document.template_id and document.template and document.template.is_active),
         "draft_reason": draft.get("reason", ""),
         "audit": audit, "owner": owner, "pending": pending, "returned": returned,
         "return_reason": latest_return["details"]["reason"] if returned and latest_return else "",
@@ -670,7 +685,10 @@ def approved_export(request, pk):
     record = get_object_or_404(approved_records(request.user), document_id=pk)
     kind = request.GET.get("format", "json")
     if kind == "json":
-        response = JsonResponse({"id": str(pk), "approved_at": record.at, "values": record.values})
+        payload = {"id": str(pk), "approved_at": record.at, "values": record.values}
+        if record.line_items:
+            payload["line_items"] = record.line_items
+        response = JsonResponse(payload)
     elif kind == "csv":
         return csv_download([record], f"{pk}.csv")
     else:
@@ -792,3 +810,67 @@ def api_return(request, pk):
     body = json_body(request)
     document = services.return_review(document, request.user, body.get("revision"), body.get("reason"))
     return JsonResponse(as_document(document))
+
+
+def _as_batch(batch):
+    docs = list(batch.documents.order_by("created_at", "id"))
+    return {
+        "id": str(batch.pk),
+        "status": batch.status,
+        "total_files": batch.total_files,
+        "processed_files": batch.processed_files,
+        "failed_files": batch.failed_files,
+        "created_at": batch.created_at,
+        "completed_at": batch.completed_at,
+        "documents": [as_document(doc) for doc in docs],
+    }
+
+
+@login_required
+@never_cache
+@require_POST
+def batch_upload(request):
+    selected_id = request.POST.get("template_id")
+    template = owned_template(request.user, selected_id) if selected_id else ensure_default_template(request.user)
+    if template is None:
+        return HttpResponse(ERROR_TEXT["invalid_template"], status=404)
+    files = request.FILES.getlist("pdfs")
+    try:
+        batch, _, _ = services.upload_batch(request.user, files, template=template)
+    except services.WorkflowError as failure:
+        return redirect(f"{reverse('queue')}?batch_error={failure.code}")
+    return redirect("batch-detail", pk=batch.pk)
+
+
+@login_required
+@never_cache
+@require_GET
+def batch_detail(request, pk):
+    batch = get_object_or_404(BatchUpload, pk=pk, owner=request.user)
+    docs = list(batch.documents.order_by("created_at", "id"))
+    return render(request, "documents/batch_detail.html", {
+        "batch": batch,
+        "documents": docs,
+        "in_progress": batch.status in {BatchUpload.Status.QUEUED, BatchUpload.Status.PROCESSING},
+    })
+
+
+@api
+@require_POST
+def api_batch_upload(request):
+    template_id = request.POST.get("template_id")
+    template = owned_template(request.user, template_id) if template_id else ensure_default_template(request.user)
+    if template is None:
+        raise services.WorkflowError("invalid_template", 404)
+    files = request.FILES.getlist("pdfs")
+    batch, _, rejected = services.upload_batch(request.user, files, template=template)
+    payload = _as_batch(batch)
+    payload["rejected"] = rejected
+    return JsonResponse(payload, status=202 if batch.status in {BatchUpload.Status.QUEUED, BatchUpload.Status.PROCESSING} else 201)
+
+
+@api
+@require_GET
+def api_batch_detail(request, pk):
+    batch = get_object_or_404(BatchUpload, pk=pk, owner=request.user)
+    return JsonResponse(_as_batch(batch))

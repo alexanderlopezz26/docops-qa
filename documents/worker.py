@@ -1,11 +1,7 @@
-import csv
 import json
 import os
 import re
-import shutil
-import subprocess
 import sys
-from collections import defaultdict
 from pathlib import Path
 from time import monotonic
 
@@ -14,6 +10,7 @@ from .domain import (
     field_lookup, normalize_label, normalize_value, parse, schema_fields,
 )
 from .limits import limit_worker
+from .ocr_engines import OCREngineError, get_ocr_engine
 
 OCR_SECONDS = 8
 OCR_TOTAL_SECONDS = 24
@@ -25,27 +22,30 @@ class ProcessingError(Exception):
 
 
 def ocr_lines(page, page_number, folder, deadline, *, recover_orientation, schema=None):
-    command = os.environ.get("DOCOPS_TESSERACT") or shutil.which("tesseract")
-    if not command:
+    engine = get_ocr_engine()
+    if not engine.is_available():
         raise ProcessingError("ocr_unavailable")
     started = monotonic()
     if started >= deadline:
         raise ProcessingError("ocr_timeout")
-    from PIL import Image, ImageOps
+    from PIL import Image, ImageFilter, ImageOps
 
     deadline = min(deadline, started + OCR_SECONDS)
     raster = folder / "page.png"
     bitmap = page.render(scale=RASTER_SCALE, grayscale=True)
     try:
         image = ImageOps.autocontrast(bitmap.to_pil(), cutoff=1)
+        darkest, lightest = image.getextrema()
+        # Apply gentle sharpening only on low-contrast scans to keep crisp scans untouched.
+        if lightest - darkest < 180 and darkest != lightest:
+            image = image.filter(ImageFilter.SHARPEN)
     finally:
         bitmap.close()
     image.save(raster)
-    primary = read_ocr(command, raster, page_number, deadline, schema=schema)
+    primary = read_ocr(engine, raster, page_number, deadline, schema=schema)
     if not recover_orientation:
         return primary
     _, evidence, _ = parse(primary, schema=schema)
-    darkest, lightest = image.getextrema()
     # Keep the first reading if it found any field evidence, including invalid values.
     if any(evidence.values()) or darkest == lightest:
         return primary
@@ -59,7 +59,7 @@ def ocr_lines(page, page_number, folder, deadline, *, recover_orientation, schem
             break
         image.transpose(operation).save(raster)
         try:
-            rotated = read_ocr(command, raster, page_number, deadline, schema=schema)
+            rotated = read_ocr(engine, raster, page_number, deadline, schema=schema)
         except ProcessingError:
             break
         _, _, issues = parse(rotated, schema=schema)
@@ -69,59 +69,29 @@ def ocr_lines(page, page_number, folder, deadline, *, recover_orientation, schem
     return primary
 
 
-def read_ocr(command, raster, page_number, deadline, *, schema=None):
-    remaining = deadline - monotonic()
-    if remaining <= 0:
-        raise ProcessingError("ocr_timeout")
-    folder = raster.parent
-    output = folder / "ocr.tsv"
+def read_ocr(engine, raster, page_number, deadline, *, schema=None):
     languages = os.environ.get("DOCOPS_OCR_LANGS", "eng")
     if languages not in ALLOWED_OCR_LANGUAGES:
         raise ProcessingError("ocr_language_unsupported")
     try:
-        installed = subprocess.run(
-            [command, "--list-langs"], capture_output=True, text=True,
-            check=True, timeout=min(remaining, 3),
-        ).stdout.splitlines()
-    except (OSError, subprocess.SubprocessError):
-        raise ProcessingError("ocr_unavailable") from None
-    if not set(languages.split("+")).issubset(set(installed)):
-        raise ProcessingError("ocr_language_missing")
-    remaining = deadline - monotonic()
-    if remaining <= 0:
-        raise ProcessingError("ocr_timeout")
-    try:
-        with output.open("wb") as stream:
-            subprocess.run(
-                [command, str(raster), "stdout", "-l", languages, "--psm", "6", "tsv"],
-                stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.DEVNULL,
-                check=True, timeout=remaining,
-            )
-    except subprocess.TimeoutExpired:
-        raise ProcessingError("ocr_timeout") from None
-    except OSError:
-        raise ProcessingError("ocr_unavailable") from None
-    except subprocess.CalledProcessError:
-        raise ProcessingError("ocr_failed") from None
-    if output.stat().st_size > 256 * 1024:
-        raise ProcessingError("text_limit")
-    entries = defaultdict(list)
-    boxes = {}
-    with output.open(encoding="utf-8", errors="replace", newline="") as stream:
-        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
-            key = tuple(row[column] for column in ("block_num", "par_num", "line_num"))
-            if row["level"] == "4":
-                boxes[key] = tuple(int(row[column]) for column in ("left", "top", "height"))
-            elif row["level"] == "5" and row["text"].strip():
-                entries[key].append((row["text"], float(row["conf"])))
-    # A weak word can invalidate an otherwise legible amount or identifier.
-    lines = [
-        {"text": " ".join(word for word, _ in words), "page": page_number, "method": "ocr",
-         "confidence": round(min(score for _, score in words), 1)}
-        for words in entries.values()
-    ]
-    positions = [(key[0], boxes.get(key)) for key in entries]
-    return join_stacked_fields(lines, positions, schema)
+        lines, positions = engine.run_tsv(raster, page_number, languages, deadline, psm="6")
+    except OCREngineError as err:
+        raise ProcessingError(str(err)) from None
+
+    joined = join_stacked_fields(lines, positions, schema)
+    # Multi-PSM fallback for multi-column / tabular scans when PSM 6 finds < 2 fields.
+    if engine.name == "tesseract" and (deadline - monotonic()) > 2.0:
+        vals, _, _ = parse(joined, schema=schema)
+        if len(vals) < 2:
+            try:
+                alt_lines, alt_positions = engine.run_tsv(raster, page_number, languages, deadline, psm="4")
+                alt_joined = join_stacked_fields(alt_lines, alt_positions, schema)
+                alt_vals, _, _ = parse(alt_joined, schema=schema)
+                if len(alt_vals) > len(vals):
+                    return alt_joined
+            except OCREngineError:
+                pass
+    return joined
 
 
 def join_stacked_fields(lines, positions, schema=None):
@@ -151,14 +121,98 @@ def join_stacked_fields(lines, positions, schema=None):
         if not (0 <= value_top - (top + height) <= line_height
                 and abs(value_left - left) <= line_height / 2):
             continue
-        matches[index] = dict(
-            label_line, text=f'{label} {value_line["text"]}', layout="stacked",
+        merged = dict(
+            label_line,
+            text=f'{label} {value_line["text"]}',
+            layout="stacked",
             confidence=min(label_line["confidence"], value_line["confidence"]),
         )
+        if "bbox" in label_line and "bbox" in value_line:
+            lb, vb = label_line["bbox"], value_line["bbox"]
+            merged["bbox"] = [min(lb[0], vb[0]), min(lb[1], vb[1]), max(lb[2], vb[2]), max(lb[3], vb[3])]
+        matches[index] = merged
         fields.add(field)
     if len(fields) < 2:
         return lines
     return [matches.get(index, line) for index, line in enumerate(lines)]
+
+
+def extract_native_spatial_lines(text_page, page_number, page_w, page_h):
+    """Extract native PDF lines using PDFium text rects with normalized [x0, y0, x1, y1] coordinates."""
+    if not hasattr(text_page, "count_rects"):
+        return []
+    rect_count = text_page.count_rects()
+    if rect_count <= 0 or page_w <= 0 or page_h <= 0:
+        return []
+
+    raw_rects = []
+    for idx in range(rect_count):
+        left, bottom, right, top = text_page.get_rect(idx)
+        text = " ".join(text_page.get_text_bounded(left, bottom, right, top).split())
+        if not text:
+            continue
+        y0 = max(0.0, page_h - top)
+        y1 = min(float(page_h), page_h - bottom)
+        raw_rects.append({
+            "text": text,
+            "x0": left,
+            "y0": y0,
+            "x1": right,
+            "y1": y1,
+            "y_mid": (y0 + y1) / 2.0,
+            "height": max(4.0, y1 - y0),
+        })
+
+    if not raw_rects:
+        return []
+
+    raw_rects.sort(key=lambda item: (round(item["y_mid"], 1), item["x0"]))
+    rows = []
+    for rect in raw_rects:
+        placed = False
+        for row in reversed(rows[-4:]):
+            tol = max(rect["height"], row["avg_h"]) * 0.65
+            if abs(rect["y_mid"] - row["y_mid"]) <= tol:
+                row["rects"].append(rect)
+                n = len(row["rects"])
+                row["y_mid"] = (row["y_mid"] * (n - 1) + rect["y_mid"]) / n
+                row["avg_h"] = (row["avg_h"] * (n - 1) + rect["height"]) / n
+                placed = True
+                break
+        if not placed:
+            rows.append({"y_mid": rect["y_mid"], "avg_h": rect["height"], "rects": [rect]})
+
+    rows.sort(key=lambda row: row["y_mid"])
+    lines = []
+    for row in rows:
+        ordered = sorted(row["rects"], key=lambda item: item["x0"])
+        segments = [
+            {
+                "text": item["text"],
+                "bbox": [
+                    round(max(0.0, item["x0"] / page_w), 4),
+                    round(max(0.0, item["y0"] / page_h), 4),
+                    round(min(1.0, item["x1"] / page_w), 4),
+                    round(min(1.0, item["y1"] / page_h), 4),
+                ],
+            }
+            for item in ordered
+        ]
+        full_bbox = [
+            min(seg["bbox"][0] for seg in segments),
+            min(seg["bbox"][1] for seg in segments),
+            max(seg["bbox"][2] for seg in segments),
+            max(seg["bbox"][3] for seg in segments),
+        ]
+        lines.append({
+            "text": " ".join(seg["text"] for seg in segments),
+            "page": page_number,
+            "method": "native",
+            "bbox": full_bbox,
+            "segments": segments,
+        })
+    return lines
+
 
 def examine(folder, mode, page_number, schema=None):
     import pypdfium2 as pdfium
@@ -207,11 +261,14 @@ def read_pages(pdf, folder, mode, selected, schema=None):
                 if text_page.count_chars() > MAX_TEXT - text_size:
                     return {"error": "text_limit"}
                 text = text_page.get_text_bounded()
+                spatial = extract_native_spatial_lines(text_page, number, width, height)
             finally:
                 text_page.close()
             text_size += len(text)
-            page_lines = [{"text": line, "page": number, "method": "native"}
-                          for line in text.splitlines()]
+            page_lines = spatial or [
+                {"text": line, "page": number, "method": "native"}
+                for line in text.splitlines()
+            ]
             # Decide per page so a native cover can coexist with scanned order lines.
             if mode == "extract" and len(re.findall(r"\w", text)) < 35 and not ocr_error:
                 try:

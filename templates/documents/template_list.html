@@ -26,7 +26,10 @@
             <td>{{ item.get_ocr_languages_display }}</td>
             <td>{{ item.fields.count }}</td>
             <td>{% if item.is_active %}<span class="status ready">{% trans "Active" %}</span>{% else %}<span class="status">{% trans "Inactive" %}</span>{% endif %}</td>
-            <td><a class="button quiet" href="{% url 'template-edit' item.pk %}">{% trans "Configure" %}</a></td>
+            <td>
+              <a class="button quiet" href="{% url 'template-edit' item.pk %}">{% trans "Configure" %}</a>
+              <a class="button quiet" href="{% url 'template-test' item.pk %}">{% trans "Test" %}</a>
+            </td>
           </tr>
         {% endfor %}</tbody>
       </table></div>

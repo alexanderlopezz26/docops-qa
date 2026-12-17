@@ -53,6 +53,29 @@
       </div>
       <button type="submit">{% trans 'Upload and extract' %}</button>
     </form>
+    <details class="batch-upload-box">
+      <summary>{% trans 'Batch upload multiple PDFs (up to 10 files)' %}</summary>
+      <p class="muted">{% trans 'Queue multiple purchase orders for background extraction without blocking the interface.' %}</p>
+      <form method="post" action="{% url 'batch-upload' %}" enctype="multipart/form-data" class="upload">
+        {% csrf_token %}
+        <div class="template-choice">
+          <label for="batch-template-id">{% trans 'Document template' %}</label>
+          <select name="template_id" id="batch-template-id" required>
+            {% for item in templates %}
+              <option value="{{ item.pk }}"{% if selected_template.pk == item.pk %} selected{% endif %}>
+                {{ item.name }}{% if item.is_default %} ({% trans 'Default' %}){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="batch-pdfs">{% trans 'PDF files (1 to 10)' %}</label>
+          <input type="file" name="pdfs" id="batch-pdfs" accept=".pdf,application/pdf" multiple required>
+          <small>{% trans 'Each PDF up to 8 MiB and 8 pages.' %}</small>
+        </div>
+        <button type="submit" class="secondary">{% trans 'Queue batch' %}</button>
+      </form>
+    </details>
   </section>
 
   <section class="card">

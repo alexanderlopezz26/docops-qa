@@ -2,6 +2,7 @@
 /.runtime/
 /.playwright-mcp/
 /data/generated/
+/data/external/
 /private/
 /.env
 /.env.*

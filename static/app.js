@@ -8,6 +8,82 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
+  // Interactive bounding-box highlighting on PDF page previews.
+  function clearHighlights() {
+    var layers = document.querySelectorAll(".bbox-layer");
+    for (var l = 0; l < layers.length; l++) {
+      layers[l].textContent = "";
+    }
+  }
+
+  function showBBox(pageNum, bboxStr, labelText) {
+    if (!pageNum || !bboxStr) {
+      return;
+    }
+    var parts = bboxStr.split(",").map(Number);
+    if (parts.length !== 4 || parts.some(isNaN)) {
+      return;
+    }
+    clearHighlights();
+    var stage = document.querySelector('.preview-stage[data-preview-page="' + pageNum + '"]');
+    if (!stage) {
+      return;
+    }
+    var layer = stage.querySelector(".bbox-layer");
+    if (!layer) {
+      return;
+    }
+    var box = document.createElement("div");
+    box.className = "bbox-highlight";
+    box.style.left = (parts[0] * 100) + "%";
+    box.style.top = (parts[1] * 100) + "%";
+    box.style.width = Math.max(2, (parts[2] - parts[0]) * 100) + "%";
+    box.style.height = Math.max(1.5, (parts[3] - parts[1]) * 100) + "%";
+    if (labelText) {
+      box.setAttribute("data-label", labelText);
+    }
+    layer.appendChild(box);
+    var figure = document.getElementById("source-page-" + pageNum);
+    if (figure && typeof figure.scrollIntoView === "function") {
+      figure.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+
+  document.addEventListener("click", function (event) {
+    var btn = event.target.closest(".bbox-trigger, .evidence-locate");
+    if (!btn) {
+      return;
+    }
+    var ev = btn.closest(".evidence[data-bbox]");
+    if (ev) {
+      showBBox(ev.getAttribute("data-evidence-page"), ev.getAttribute("data-bbox"), ev.getAttribute("data-field-label"));
+    }
+  });
+
+  // Polite status polling for in-progress batch uploads.
+  var batchCard = document.querySelector("[data-batch-poll]");
+  if (batchCard && batchCard.getAttribute("data-batch-poll")) {
+    var pollUrl = batchCard.getAttribute("data-batch-poll");
+    var pollTimer = window.setInterval(function () {
+      fetch(pollUrl, { credentials: "same-origin" })
+        .then(function (resp) { return resp.ok ? resp.json() : null; })
+        .then(function (data) {
+          if (!data) {
+            return;
+          }
+          var chip = document.getElementById("batch-progress-chip");
+          if (chip) {
+            chip.textContent = data.processed_files + " / " + data.total_files;
+          }
+          if (data.status !== "queued" && data.status !== "processing") {
+            window.clearInterval(pollTimer);
+            window.location.reload();
+          }
+        })
+        .catch(function () {});
+    }, 1500);
+  }
+
   var fieldsContainer = document.querySelector(".template-fields");
   if (!fieldsContainer) {
     return;

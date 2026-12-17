@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from .domain import ALLOWED_OCR_LANGUAGES, PDF_LIMIT, parse
+from .domain import ALLOWED_OCR_LANGUAGES, PDF_LIMIT, extract_line_items, parse, validate
 
 WORKER_SECONDS = 35
 ROOT = Path(__file__).resolve().parent.parent
@@ -17,7 +17,7 @@ def run_worker(content, mode, *, page=1, schema=None):
     if len(content) > PDF_LIMIT:
         return {"error": "file_too_large"}, None
     allowed = {"path", "systemroot", "windir", "temp", "tmp", "tmpdir",
-               "docops_tesseract", "docops_ocr_langs", "tessdata_prefix", "ld_library_path"}
+               "docops_tesseract", "docops_ocr_langs", "docops_ocr_engine", "tessdata_prefix", "ld_library_path"}
     env = {key: value for key, value in os.environ.items() if key.lower() in allowed}
     env["OMP_THREAD_LIMIT"] = "1"
     languages = schema.get("ocr_languages", "eng") if isinstance(schema, dict) else "eng"
@@ -64,9 +64,16 @@ def extract(content, *, ocr=True, confidence_floor=None, template=None):
         result = {"error": "worker_failed"}
     if "error" not in result:
         arguments = {} if confidence_floor is None else {"confidence_floor": confidence_floor}
-        values, evidence, issues = parse(result.pop("lines"), schema=template, **arguments)
+        raw_lines = result.pop("lines")
+        values, evidence, issues = parse(raw_lines, schema=template, **arguments)
+        line_items = extract_line_items(raw_lines)
+        if line_items:
+            existing_codes = {(item["field"], item["code"]) for item in issues}
+            for extra in validate(values, schema=template, line_items=line_items):
+                if (extra["field"], extra["code"]) not in existing_codes:
+                    issues.append(extra)
         if result.get("ocr_error"):
             issues.append({"field": "", "code": result["ocr_error"]})
-        result.update(values=values, evidence=evidence, issues=issues)
+        result.update(values=values, evidence=evidence, issues=issues, line_items=line_items)
     result["duration_ms"] = round((monotonic() - started) * 1000)
     return result
