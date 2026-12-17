@@ -364,10 +364,11 @@ def promote_template_alias(document, actor, field_key, alias_text):
     return template, True
 
 
-def _run_batch_worker(batch_id, doc_ids, actor_id):
+def _run_batch_worker(batch_id, doc_ids, actor_id, *, manage_connections=True):
     from django.contrib.auth import get_user_model
 
-    close_old_connections()
+    if manage_connections:
+        close_old_connections()
     try:
         actor = get_user_model().objects.get(pk=actor_id)
         batch = BatchUpload.objects.get(pk=batch_id)
@@ -399,7 +400,8 @@ def _run_batch_worker(batch_id, doc_ids, actor_id):
             status=final_status, completed_at=timezone.now(),
         )
     finally:
-        close_old_connections()
+        if manage_connections:
+            close_old_connections()
 
 
 def upload_batch(actor, files, template=None, *, sync=None):
@@ -443,7 +445,7 @@ def upload_batch(actor, files, template=None, *, sync=None):
 
     run_sync = sync if sync is not None else (os.environ.get("DOCOPS_SYNC_BATCH") == "1")
     if run_sync:
-        _run_batch_worker(batch.pk, doc_ids, actor.pk)
+        _run_batch_worker(batch.pk, doc_ids, actor.pk, manage_connections=False)
         batch.refresh_from_db()
     else:
         _BATCH_EXECUTOR.submit(_run_batch_worker, batch.pk, doc_ids, actor.pk)
