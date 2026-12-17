@@ -76,7 +76,10 @@ class TesseractEngine:
         boxes = {}
         page_w = page_h = 0
         with output.open(encoding="utf-8", errors="replace", newline="") as stream:
-            for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+            reader = csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE)
+            if not reader.fieldnames or "level" not in reader.fieldnames or "text" not in reader.fieldnames:
+                raise OCREngineError("ocr_failed")
+            for row in reader:
                 if row["level"] == "1":
                     page_w = max(page_w, int(row.get("width") or 0))
                     page_h = max(page_h, int(row.get("height") or 0))

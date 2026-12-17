@@ -231,7 +231,7 @@ try {
         Write-Host "Bundling optional Apache-2.0 Tesseract OCR runtime..." -ForegroundColor Cyan
         $toolsTess = Join-Path $packageRoot "tools\tesseract"
         New-Item -ItemType Directory -Path $toolsTess -Force | Out-Null
-        Copy-Item -LiteralPath (Join-Path $TesseractDir "*") -Destination $toolsTess -Recurse -Force
+        Get-ChildItem -LiteralPath $TesseractDir -Force | Copy-Item -Destination $toolsTess -Recurse -Force
     }
 
     Write-Host "Compiling native Windows tray launcher (DocOps.exe)..." -ForegroundColor Cyan
