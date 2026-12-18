@@ -31,6 +31,7 @@ namespace DocOps.Launcher
             bool testMenu = false;
             string cliDataDir = "";
             string screenshotDir = "";
+            string cliLang = "";
 
             for (int i = 0; i < args.Length; i++)
             {
@@ -46,6 +47,10 @@ namespace DocOps.Launcher
                 {
                     screenshotDir = args[++i];
                 }
+                else if (string.Equals(args[i], "--lang", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                {
+                    cliLang = args[++i];
+                }
                 else if (string.Equals(args[i], "--data-dir", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
                     cliDataDir = args[++i];
@@ -54,6 +59,10 @@ namespace DocOps.Launcher
 
             if (testMenu)
             {
+                if (!string.IsNullOrWhiteSpace(cliLang))
+                {
+                    LauncherUiPrefs.Language = LauncherUiPrefs.NormalizeLanguage(cliLang);
+                }
                 return RunMenuStressTest(screenshotDir);
             }
 
@@ -72,8 +81,11 @@ namespace DocOps.Launcher
             {
                 if (!createdNew)
                 {
+                    LauncherUiPrefs.DetectOsDefault();
                     MessageBox.Show(
-                        "DocOps QA is already running. Check the system tray icon near the Windows clock.",
+                        LauncherUiPrefs.T(
+                            "DocOps QA is already running. Check the system tray icon near the Windows clock.",
+                            "DocOps QA ya está en ejecución. Revisa el icono de bandeja junto al reloj de Windows."),
                         "DocOps QA",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
@@ -85,9 +97,12 @@ namespace DocOps.Launcher
 
                 if (!File.Exists(pythonExe) || !File.Exists(serverScript))
                 {
+                    LauncherUiPrefs.DetectOsDefault();
                     MessageBox.Show(
-                        "Portable runtime files are incomplete.\nExtract the entire DocOps-Portable-Windows-x64.zip archive before running DocOps.exe.",
-                        "DocOps QA — Incomplete Package",
+                        LauncherUiPrefs.T(
+                            "Portable runtime files are incomplete.\nExtract the entire DocOps-Portable-Windows-x64.zip archive before running DocOps.exe.",
+                            "Los archivos del runtime portable están incompletos.\nExtrae el archivo DocOps-Portable-Windows-x64.zip completo antes de ejecutar DocOps.exe."),
+                        LauncherUiPrefs.T("DocOps QA — Incomplete Package", "DocOps QA — Paquete incompleto"),
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Error);
                     return 2;
@@ -115,16 +130,17 @@ namespace DocOps.Launcher
             int invoked = 0;
             var entries = new List<ModernMenuEntry>
             {
-                ModernMenuEntry.Action("Open DocOps Window", "\uE8A7", delegate { invoked++; }, true, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Open DocOps Window", "Abrir ventana de DocOps"), "\uE8A7", delegate { invoked++; }, true, false),
                 ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("PostgreSQL Profiles...", "\uE968", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Remote Access (Cloudflare Tunnel)...", "\uE774", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("System Diagnostics", "\uE9D9", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("PostgreSQL Profiles...", "Perfiles de PostgreSQL..."), "\uE968", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Remote Access (Cloudflare Tunnel)...", "Acceso remoto (Cloudflare Tunnel)..."), "\uE774", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Language & Theme...", "Idioma y tema..."), "\uE775", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("System Diagnostics", "Diagnóstico del sistema"), "\uE9D9", delegate { invoked++; }, false, false),
                 ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Open Data Folder", "\uE8B7", delegate { invoked++; }, false, false),
-                ModernMenuEntry.Action("Restart DocOps Service", "\uE72C", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Open Data Folder", "Abrir carpeta de datos"), "\uE8B7", delegate { invoked++; }, false, false),
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Restart DocOps Service", "Reiniciar servicio DocOps"), "\uE72C", delegate { invoked++; }, false, false),
                 ModernMenuEntry.Separator(),
-                ModernMenuEntry.Action("Stop DocOps and Exit", "\uE7E8", delegate { invoked++; }, false, true)
+                ModernMenuEntry.Action(LauncherUiPrefs.T("Stop DocOps and Exit", "Detener DocOps y salir"), "\uE7E8", delegate { invoked++; }, false, true)
             };
 
             using (var menu = new ModernTrayMenu(entries))
@@ -156,7 +172,8 @@ namespace DocOps.Launcher
                     if (!string.IsNullOrEmpty(screenshotDir) && cycle < 2)
                     {
                         Directory.CreateDirectory(screenshotDir);
-                        string file = Path.Combine(screenshotDir, dark ? "tray-menu-dark.png" : "tray-menu-light.png");
+                        string suffix = LauncherUiPrefs.Language;
+                        string file = Path.Combine(screenshotDir, (dark ? "tray-menu-dark-" : "tray-menu-light-") + suffix + ".png");
                         menu.SaveRenderToFile(file);
                     }
 
@@ -345,6 +362,16 @@ namespace DocOps.Launcher
         public static string Language = "en";
         public static string Theme = "system";
 
+        public static void DetectOsDefault()
+        {
+            try
+            {
+                string iso = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+                Language = string.Equals(iso, "es", StringComparison.OrdinalIgnoreCase) ? "es" : "en";
+            }
+            catch { Language = "en"; }
+        }
+
         public static string NormalizeLanguage(string value)
         {
             return string.Equals((value ?? "").Trim(), "es", StringComparison.OrdinalIgnoreCase) ? "es" : "en";
@@ -374,7 +401,11 @@ namespace DocOps.Launcher
             try
             {
                 string path = Path.Combine(dataDir, "config", "ui-preferences.json");
-                if (!File.Exists(path)) { return; }
+                if (!File.Exists(path))
+                {
+                    DetectOsDefault();
+                    return;
+                }
                 var ser = new JavaScriptSerializer();
                 var map = ser.Deserialize<Dictionary<string, object>>(File.ReadAllText(path, Encoding.UTF8));
                 if (map == null) { return; }
@@ -690,17 +721,21 @@ namespace DocOps.Launcher
                     OpenAppWindow();
                     _tray.ShowBalloonTip(
                         3500,
-                        "DocOps QA is ready",
-                        "Opened in a standalone window. DocOps stays running in the system tray.",
+                        LauncherUiPrefs.T("DocOps QA is ready", "DocOps QA está listo"),
+                        LauncherUiPrefs.T(
+                            "Opened in a standalone window. DocOps stays running in the system tray.",
+                            "Abierto en una ventana independiente. DocOps sigue ejecutándose en la bandeja del sistema."),
                         ToolTipIcon.Info);
                 }
             }
             else if (healthCode == 503)
             {
-                _tray.Text = string.Format("DocOps QA — DB Setup Needed (:{0})", _port);
+                _tray.Text = string.Format(LauncherUiPrefs.T("DocOps QA — DB Setup Needed (:{0})", "DocOps QA — Requiere configurar BD (:{0})"), _port);
                 var ask = MessageBox.Show(
-                    "DocOps QA started, but PostgreSQL is not connected yet.\nWould you like to configure or auto-setup your PostgreSQL connection now?",
-                    "DocOps QA — PostgreSQL Connection",
+                    LauncherUiPrefs.T(
+                        "DocOps QA started, but PostgreSQL is not connected yet.\nWould you like to configure or auto-setup your PostgreSQL connection now?",
+                        "DocOps QA inició, pero PostgreSQL aún no está conectado.\n¿Deseas configurar o aprovisionar automáticamente tu conexión PostgreSQL ahora?"),
+                    LauncherUiPrefs.T("DocOps QA — PostgreSQL Connection", "DocOps QA — Conexión PostgreSQL"),
                     MessageBoxButtons.YesNo,
                     MessageBoxIcon.Warning);
                 if (ask == DialogResult.Yes)
@@ -715,8 +750,10 @@ namespace DocOps.Launcher
             else
             {
                 MessageBox.Show(
-                    "DocOps QA did not respond on http://127.0.0.1:" + _port + ".\nCheck the logs inside:\n" + Path.Combine(_dataDir, "logs"),
-                    "DocOps QA — Startup Issue",
+                    LauncherUiPrefs.T(
+                        "DocOps QA did not respond on http://127.0.0.1:" + _port + ".\nCheck the logs inside:\n" + Path.Combine(_dataDir, "logs"),
+                        "DocOps QA no respondió en http://127.0.0.1:" + _port + ".\nRevisa los registros dentro de:\n" + Path.Combine(_dataDir, "logs")),
+                    LauncherUiPrefs.T("DocOps QA — Startup Issue", "DocOps QA — Problema de inicio"),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
@@ -882,10 +919,10 @@ namespace DocOps.Launcher
                 return targetExe;
             }
             var ask = MessageBox.Show(
-                "cloudflared.exe is needed for Cloudflare Tunnel remote access.\n"
-                + "Download the official signed cloudflared.exe from Cloudflare GitHub Releases into:\n"
-                + targetExe + "?",
-                "DocOps QA — Download cloudflared",
+                LauncherUiPrefs.T(
+                    "cloudflared.exe is needed for Cloudflare Tunnel remote access.\nDownload the official signed cloudflared.exe from Cloudflare GitHub Releases into:\n" + targetExe + "?",
+                    "Se necesita cloudflared.exe para el acceso remoto por Cloudflare Tunnel.\n¿Descargar el ejecutable oficial firmado cloudflared.exe desde GitHub Releases de Cloudflare en:\n" + targetExe + "?"),
+                LauncherUiPrefs.T("DocOps QA — Download cloudflared", "DocOps QA — Descargar cloudflared"),
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
             if (ask != DialogResult.Yes) { return ""; }
@@ -915,7 +952,13 @@ namespace DocOps.Launcher
                     if (vp.ExitCode != 0)
                     {
                         try { File.Delete(tempFile); } catch { }
-                        MessageBox.Show("Downloaded cloudflared.exe failed Cloudflare Authenticode signature verification.", "DocOps QA — Security", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        MessageBox.Show(
+                            LauncherUiPrefs.T(
+                                "Downloaded cloudflared.exe failed Cloudflare Authenticode signature verification.",
+                                "El archivo cloudflared.exe descargado falló la verificación de firma Authenticode de Cloudflare."),
+                            LauncherUiPrefs.T("DocOps QA — Security", "DocOps QA — Seguridad"),
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Error);
                         return "";
                     }
                 }
@@ -926,7 +969,11 @@ namespace DocOps.Launcher
             catch (Exception ex)
             {
                 try { File.Delete(tempFile); } catch { }
-                MessageBox.Show("Could not download cloudflared.exe:\n" + ex.Message, "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(
+                    LauncherUiPrefs.T("Could not download cloudflared.exe:\n", "No se pudo descargar cloudflared.exe:\n") + ex.Message,
+                    "DocOps QA",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
                 return "";
             }
         }
@@ -990,11 +1037,12 @@ namespace DocOps.Launcher
 
         private void ShowDiagnostics()
         {
+            LauncherUiPrefs.Load(_dataDir);
             var res = Program.RunPythonCommand(_pythonExe, _serverScript, _dataDir, "doctor", null, 12000);
             string text = string.IsNullOrEmpty(res.StdOut) ? res.StdErr : res.StdOut;
             using (var dlg = new Form
             {
-                Text = "DocOps QA — System Diagnostics",
+                Text = LauncherUiPrefs.T("DocOps QA — System Diagnostics", "DocOps QA — Diagnóstico del sistema"),
                 Width = 620,
                 Height = 460,
                 StartPosition = FormStartPosition.CenterScreen
@@ -1016,6 +1064,7 @@ namespace DocOps.Launcher
 
         private void OpenPostgresDialog()
         {
+            LauncherUiPrefs.Load(_dataDir);
             using (var dlg = new PostgresProfileForm(_pythonExe, _serverScript, _dataDir))
             {
                 if (dlg.ShowDialog() == DialogResult.OK && dlg.ProfileChanged)
@@ -1027,6 +1076,7 @@ namespace DocOps.Launcher
 
         private void OpenCloudflareDialog()
         {
+            LauncherUiPrefs.Load(_dataDir);
             using (var dlg = new CloudflareDialog(_pythonExe, _serverScript, _dataDir, _activeRemoteUrl, _activeRemotePin))
             {
                 var res = dlg.ShowDialog();
@@ -1037,7 +1087,13 @@ namespace DocOps.Launcher
                 else if (res == DialogResult.Abort)
                 {
                     StopTunnel();
-                    MessageBox.Show("Cloudflare Tunnel stopped. All remote sessions are revoked and DocOps is local-only.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(
+                        LauncherUiPrefs.T(
+                            "Cloudflare Tunnel stopped. All remote sessions are revoked and DocOps is local-only.",
+                            "Cloudflare Tunnel detenido. Todas las sesiones remotas fueron revocadas y DocOps es solo local."),
+                        "DocOps QA",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
                 }
             }
         }
@@ -1055,7 +1111,13 @@ namespace DocOps.Launcher
             {
                 if (string.IsNullOrEmpty(hostname) || string.IsNullOrEmpty(token))
                 {
-                    MessageBox.Show("Named tunnel requires both a hostname and a Cloudflare Tunnel token.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(
+                        LauncherUiPrefs.T(
+                            "Named tunnel requires both a hostname and a Cloudflare Tunnel token.",
+                            "Un túnel nombrado requiere un nombre de host y un token de Cloudflare Tunnel."),
+                        "DocOps QA",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
                     return;
                 }
                 _activeRemoteHost = hostname;
@@ -1074,7 +1136,11 @@ namespace DocOps.Launcher
                 _tunnelProc = Process.Start(psi);
                 _tunnelProc.ErrorDataReceived += delegate { };
                 _tunnelProc.BeginErrorReadLine();
-                MessageBox.Show("Cloudflare Named Tunnel started for:\n" + _activeRemoteUrl, "DocOps QA — Remote Access Active", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(
+                    LauncherUiPrefs.T("Cloudflare Named Tunnel started for:\n", "Cloudflare Named Tunnel iniciado para:\n") + _activeRemoteUrl,
+                    LauncherUiPrefs.T("DocOps QA — Remote Access Active", "DocOps QA — Acceso remoto activo"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
                 return;
             }
 
@@ -1114,7 +1180,13 @@ namespace DocOps.Launcher
             if (!tunnelReady.Wait(22000) || string.IsNullOrEmpty(foundUrl))
             {
                 StopTunnel();
-                MessageBox.Show("Could not establish Cloudflare Quick Tunnel. Check your Internet connection.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(
+                    LauncherUiPrefs.T(
+                        "Could not establish Cloudflare Quick Tunnel. Check your Internet connection.",
+                        "No se pudo establecer Cloudflare Quick Tunnel. Verifica tu conexión a Internet."),
+                    "DocOps QA",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
                 return;
             }
 
@@ -1123,7 +1195,13 @@ namespace DocOps.Launcher
             if (!PostRemoteControl(true, remoteHost, pin))
             {
                 StopTunnel();
-                MessageBox.Show("Could not register remote tunnel host on local DocOps server.", "DocOps QA", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(
+                    LauncherUiPrefs.T(
+                        "Could not register remote tunnel host on local DocOps server.",
+                        "No se pudo registrar el host remoto en el servidor local de DocOps."),
+                    "DocOps QA",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
                 return;
             }
 
@@ -1137,9 +1215,11 @@ namespace DocOps.Launcher
             try { Clipboard.SetText(string.Format("URL: {0}\r\nPIN: {1}", foundUrl, pin)); } catch { }
             MessageBox.Show(
                 string.Format(
-                    "Remote access is ready (copied to clipboard):\n\nURL: {0}\nTemporary 6-digit PIN: {1}\n\nBoth this PIN and your DocOps account login are required. PostgreSQL is never exposed.",
+                    LauncherUiPrefs.T(
+                        "Remote access is ready (copied to clipboard):\n\nURL: {0}\nTemporary 6-digit PIN: {1}\n\nBoth this PIN and your DocOps account login are required. PostgreSQL is never exposed.",
+                        "El acceso remoto está listo (copiado al portapapeles):\n\nURL: {0}\nPIN temporal de 6 dígitos: {1}\n\nSe requieren tanto este PIN como tu cuenta de DocOps. PostgreSQL nunca se expone."),
                     foundUrl, pin),
-                "DocOps QA — Remote Access Active",
+                LauncherUiPrefs.T("DocOps QA — Remote Access Active", "DocOps QA — Acceso remoto activo"),
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Information);
         }
@@ -1188,45 +1268,45 @@ namespace DocOps.Launcher
             _serverScript = serverScript;
             _dataDir = dataDir;
 
-            Text = "DocOps QA — PostgreSQL Profile (DPAPI Protected)";
+            Text = LauncherUiPrefs.T("DocOps QA — PostgreSQL Profile (DPAPI Protected)", "DocOps QA — Perfil PostgreSQL (protegido con DPAPI)");
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(460, 345);
+            ClientSize = new Size(476, 345);
 
-            AddRow("Profile name:", _nameBox, 21);
-            AddRow("Host:", _hostBox, 53);
-            AddRow("Port:", _portBox, 85);
-            AddRow("Database:", _dbBox, 117);
-            AddRow("Username:", _userBox, 149);
-            AddRow("Password:", _passBox, 181);
+            AddRow(LauncherUiPrefs.T("Profile name:", "Nombre del perfil:"), _nameBox, 21);
+            AddRow(LauncherUiPrefs.T("Host:", "Servidor:"), _hostBox, 53);
+            AddRow(LauncherUiPrefs.T("Port:", "Puerto:"), _portBox, 85);
+            AddRow(LauncherUiPrefs.T("Database:", "Base de datos:"), _dbBox, 117);
+            AddRow(LauncherUiPrefs.T("Username:", "Usuario:"), _userBox, 149);
+            AddRow(LauncherUiPrefs.T("Password:", "Contraseña:"), _passBox, 181);
 
             _sslBox.Items.AddRange(new object[] { "prefer", "require", "verify-ca", "verify-full" });
             _sslBox.SelectedIndex = 0;
-            AddRow("TLS / SSL mode:", _sslBox, 213);
+            AddRow(LauncherUiPrefs.T("TLS / SSL mode:", "Modo TLS / SSL:"), _sslBox, 213);
 
             Controls.Add(_statusLabel);
 
-            var testBtn = new Button { Left = 18, Top = 298, Width = 115, Height = 30, Text = "Test" };
+            var testBtn = new Button { Left = 18, Top = 298, Width = 100, Height = 30, Text = LauncherUiPrefs.T("Test", "Probar") };
             testBtn.Click += delegate { TestProfile(); };
             Controls.Add(testBtn);
 
-            var autoBtn = new Button { Left = 138, Top = 298, Width = 115, Height = 30, Text = "Auto Local DB" };
+            var autoBtn = new Button { Left = 124, Top = 298, Width = 124, Height = 30, Text = LauncherUiPrefs.T("Auto Local DB", "BD local auto") };
             autoBtn.Click += delegate { AutoProvisionLocal(); };
             Controls.Add(autoBtn);
 
-            var saveBtn = new Button { Left = 258, Top = 298, Width = 100, Height = 30, Text = "Save & Apply" };
+            var saveBtn = new Button { Left = 254, Top = 298, Width = 120, Height = 30, Text = LauncherUiPrefs.T("Save & Apply", "Guardar y aplicar") };
             saveBtn.Click += delegate { SaveProfile(); };
             Controls.Add(saveBtn);
 
-            var closeBtn = new Button { Left = 364, Top = 298, Width = 76, Height = 30, Text = "Close", DialogResult = DialogResult.Cancel };
+            var closeBtn = new Button { Left = 380, Top = 298, Width = 78, Height = 30, Text = LauncherUiPrefs.T("Close", "Cerrar"), DialogResult = DialogResult.Cancel };
             Controls.Add(closeBtn);
         }
 
         private void AutoProvisionLocal()
         {
-            _statusLabel.Text = "Setting up isolated local PostgreSQL database...";
+            _statusLabel.Text = LauncherUiPrefs.T("Setting up isolated local PostgreSQL database...", "Configurando base de datos PostgreSQL local aislada...");
             Application.DoEvents();
             var res = Program.RunPythonCommand(_pythonExe, _serverScript, _dataDir, "provision-local-db", null, 45000);
             if (res.ExitCode == 0)
@@ -1244,7 +1324,7 @@ namespace DocOps.Launcher
                 }
                 catch
                 {
-                    _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? "Auto-setup failed." : res.StdErr;
+                    _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? LauncherUiPrefs.T("Auto-setup failed.", "Falló la configuración automática.") : res.StdErr;
                 }
             }
         }
@@ -1272,7 +1352,7 @@ namespace DocOps.Launcher
 
         private void TestProfile()
         {
-            _statusLabel.Text = "Testing PostgreSQL connection...";
+            _statusLabel.Text = LauncherUiPrefs.T("Testing PostgreSQL connection...", "Probando conexión con PostgreSQL...");
             Application.DoEvents();
             var res = Program.RunPythonCommand(_pythonExe, _serverScript, _dataDir, "profile test", SerializeInput(), 10000);
             try
@@ -1282,7 +1362,7 @@ namespace DocOps.Launcher
             }
             catch
             {
-                _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? "Connection test failed." : res.StdErr;
+                _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? LauncherUiPrefs.T("Connection test failed.", "Falló la prueba de conexión.") : res.StdErr;
             }
         }
 
@@ -1297,7 +1377,7 @@ namespace DocOps.Launcher
             }
             else
             {
-                _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? "Could not save profile." : res.StdErr;
+                _statusLabel.Text = string.IsNullOrEmpty(res.StdErr) ? LauncherUiPrefs.T("Could not save profile.", "No se pudo guardar el perfil.") : res.StdErr;
             }
         }
     }
@@ -1305,9 +1385,9 @@ namespace DocOps.Launcher
     internal sealed class CloudflareDialog : Form
     {
         private readonly ComboBox _modeBox = new ComboBox { Left = 150, Top = 20, Width = 310, DropDownStyle = ComboBoxStyle.DropDownList };
-        private readonly Label _hostLbl = new Label { Left = 18, Top = 57, Width = 128, Text = "Hostname:" };
+        private readonly Label _hostLbl = new Label { Left = 18, Top = 57, Width = 128, Text = LauncherUiPrefs.T("Hostname:", "Nombre de host:") };
         private readonly TextBox _hostBox = new TextBox { Left = 150, Top = 54, Width = 310 };
-        private readonly Label _tokenLbl = new Label { Left = 18, Top = 91, Width = 128, Text = "Tunnel token:" };
+        private readonly Label _tokenLbl = new Label { Left = 18, Top = 91, Width = 128, Text = LauncherUiPrefs.T("Tunnel token:", "Token del túnel:") };
         private readonly TextBox _tokenBox = new TextBox { Left = 150, Top = 88, Width = 310, UseSystemPasswordChar = true };
 
         public string SelectedMode { get { return _modeBox.SelectedIndex == 0 ? "quick" : "named"; } }
@@ -1317,7 +1397,7 @@ namespace DocOps.Launcher
 
         public CloudflareDialog(string pythonExe, string serverScript, string dataDir, string activeUrl, string activePin)
         {
-            Text = "DocOps QA — Remote Access (Cloudflare Tunnel)";
+            Text = LauncherUiPrefs.T("DocOps QA — Remote Access (Cloudflare Tunnel)", "DocOps QA — Acceso remoto (Cloudflare Tunnel)");
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -1336,11 +1416,11 @@ namespace DocOps.Launcher
             }
             catch { CloudflaredPath = ""; }
 
-            _modeBox.Items.Add("Quick Tunnel (1-click HTTPS + random 6-digit PIN)");
-            _modeBox.Items.Add("Named Tunnel (Cloudflare Access custom domain)");
+            _modeBox.Items.Add(LauncherUiPrefs.T("Quick Tunnel (1-click HTTPS + random 6-digit PIN)", "Túnel rápido (HTTPS en 1 clic + PIN de 6 dígitos)"));
+            _modeBox.Items.Add(LauncherUiPrefs.T("Named Tunnel (Cloudflare Access custom domain)", "Túnel nombrado (dominio propio Cloudflare Access)"));
             _modeBox.SelectedIndex = 0;
 
-            Controls.Add(new Label { Left = 18, Top = 23, Width = 128, Text = "Tunnel mode:" });
+            Controls.Add(new Label { Left = 18, Top = 23, Width = 128, Text = LauncherUiPrefs.T("Tunnel mode:", "Modo de túnel:") });
             Controls.Add(_modeBox);
             Controls.Add(_hostLbl);
             Controls.Add(_hostBox);
@@ -1359,15 +1439,17 @@ namespace DocOps.Launcher
             syncVisibility();
 
             string statusText = string.IsNullOrEmpty(activeUrl)
-                ? "Status: Disabled (local-only on 127.0.0.1).\nQuick Tunnel generates a random HTTPS URL + 6-digit PIN automatically. PostgreSQL is never exposed."
+                ? LauncherUiPrefs.T(
+                    "Status: Disabled (local-only on 127.0.0.1).\nQuick Tunnel generates a random HTTPS URL + 6-digit PIN automatically. PostgreSQL is never exposed.",
+                    "Estado: Deshabilitado (solo local en 127.0.0.1).\nEl túnel rápido genera una URL HTTPS y un PIN de 6 dígitos automáticamente. PostgreSQL nunca se expone.")
                 : (string.IsNullOrEmpty(activePin)
-                    ? "Active URL: " + activeUrl
-                    : string.Format("Active URL: {0}\nTemporary 6-digit PIN: {1}", activeUrl, activePin));
+                    ? LauncherUiPrefs.T("Active URL: ", "URL activa: ") + activeUrl
+                    : string.Format(LauncherUiPrefs.T("Active URL: {0}\nTemporary 6-digit PIN: {1}", "URL activa: {0}\nPIN temporal de 6 dígitos: {1}"), activeUrl, activePin));
             Controls.Add(new Label { Left = 18, Top = 128, Width = 446, Height = 58, Text = statusText });
 
-            var startBtn = new Button { Left = 18, Top = 204, Width = 145, Height = 32, Text = "Start Tunnel", DialogResult = DialogResult.Yes };
-            var stopBtn = new Button { Left = 172, Top = 204, Width = 135, Height = 32, Text = "Stop Tunnel", DialogResult = DialogResult.Abort, Enabled = !string.IsNullOrEmpty(activeUrl) };
-            var closeBtn = new Button { Left = 370, Top = 204, Width = 90, Height = 32, Text = "Close", DialogResult = DialogResult.Cancel };
+            var startBtn = new Button { Left = 18, Top = 204, Width = 145, Height = 32, Text = LauncherUiPrefs.T("Start Tunnel", "Iniciar túnel"), DialogResult = DialogResult.Yes };
+            var stopBtn = new Button { Left = 172, Top = 204, Width = 135, Height = 32, Text = LauncherUiPrefs.T("Stop Tunnel", "Detener túnel"), DialogResult = DialogResult.Abort, Enabled = !string.IsNullOrEmpty(activeUrl) };
+            var closeBtn = new Button { Left = 370, Top = 204, Width = 90, Height = 32, Text = LauncherUiPrefs.T("Close", "Cerrar"), DialogResult = DialogResult.Cancel };
             Controls.Add(startBtn);
             Controls.Add(stopBtn);
             Controls.Add(closeBtn);
@@ -1423,7 +1505,7 @@ namespace DocOps.Launcher
         private const int OuterPadY = 8;
         private const int ItemHeight = 36;
         private const int SepHeight = 11;
-        private const int MenuWidth = 296;
+        private const int MenuWidth = 336;
 
         protected override CreateParams CreateParams
         {

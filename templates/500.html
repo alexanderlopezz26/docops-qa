@@ -1,0 +1,31 @@
+{% load static i18n %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% trans "Server error" %} — DocOps QA</title>
+  <link rel="icon" href="{% static 'favicon.png' %}" type="image/png">
+  <link rel="stylesheet" href="{% static 'app.css' %}">
+</head>
+<body data-theme="{{ request.DOCOPS_THEME|default:'system' }}">
+  <header class="top">
+    <nav class="wrap nav" aria-label="DocOps QA">
+      <a class="brand" href="/">
+        <span class="brand-mark" aria-hidden="true">D</span>
+        <span>DocOps QA</span>
+      </a>
+    </nav>
+  </header>
+  <main id="main" class="wrap">
+    <section class="card auth-card" role="alert">
+      <span class="eyebrow">HTTP 500</span>
+      <h1>{% trans "Unexpected server error" %}</h1>
+      <p class="notice error">{% trans "DocOps QA encountered an internal error while processing your request. Check the logs folder from the tray icon for technical details." %}</p>
+      <div class="downloads action">
+        <a class="button" href="/">{% trans "Back to purchase orders" %}</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -817,9 +817,6 @@ msgstr "Siguiente"
 msgid "Page %(current)s of %(total)s"
 msgstr "Página %(current)s de %(total)s"
 
-msgid "Approved orders will appear here."
-msgstr "Las órdenes aprobadas aparecerán aquí."
-
 msgid "A page preview is unavailable."
 msgstr "La vista previa de página no está disponible."
 
@@ -1038,3 +1035,36 @@ msgstr "Esa etiqueta ya está asignada a otro campo en esta plantilla."
 
 msgid "This field already has the maximum number of alternate labels (20)."
 msgstr "Este campo ya tiene el número máximo de etiquetas alternativas (20)."
+
+msgid "Invalid request origin."
+msgstr "Origen de solicitud no válido."
+
+msgid "Too many incorrect PIN attempts. Wait 5 minutes and try again."
+msgstr "Demasiados intentos incorrectos de PIN. Espera 5 minutos e inténtalo de nuevo."
+
+msgid "Invalid PIN. Check the 6-digit code in the DocOps launcher."
+msgstr "PIN no válido. Revisa el código de 6 dígitos en el lanzador de DocOps."
+
+msgid "Access denied"
+msgstr "Acceso denegado"
+
+msgid "You do not have permission to access this resource."
+msgstr "No tienes permisos para acceder a este recurso."
+
+msgid "Back to purchase orders"
+msgstr "Volver a órdenes de compra"
+
+msgid "Page not found"
+msgstr "Página no encontrada"
+
+msgid "The requested document, template, or page does not exist."
+msgstr "El documento, plantilla o página solicitada no existe."
+
+msgid "Server error"
+msgstr "Error del servidor"
+
+msgid "Unexpected server error"
+msgstr "Error inesperado del servidor"
+
+msgid "DocOps QA encountered an internal error while processing your request. Check the logs folder from the tray icon for technical details."
+msgstr "DocOps QA encontró un error interno al procesar tu solicitud. Revisa la carpeta de registros desde el icono de bandeja para ver los detalles técnicos."
