@@ -167,12 +167,7 @@ class DatabaseUnavailableGuard:
         with translation.override(local_lang):
             request.LANGUAGE_CODE = local_lang
             if request.path.startswith("/api/") or request.path.startswith("/healthz"):
-                msg = (
-                    "PostgreSQL no está conectado. Abre el icono de bandeja de DocOps para configurar la conexión."
-                    if local_lang == "es"
-                    else "PostgreSQL is not connected. Open the DocOps tray icon to configure the connection."
-                )
-                return JsonResponse({"error": "database_unavailable", "message": msg}, status=503)
+                return JsonResponse({"error": "database_unavailable"}, status=503)
             return render(request, "documents/database_unavailable.html", status=503)
 
     def __call__(self, request):

@@ -126,8 +126,7 @@ def test_database_unavailable_503_respects_local_ui_preferences(tmp_path, monkey
     api_resp = mw(rf.get("/api/v1/documents/"))
     assert api_resp.status_code == 503
     payload = json.loads(api_resp.content.decode("utf-8"))
-    assert payload["error"] == "database_unavailable"
-    assert "PostgreSQL no está conectado" in payload["message"]
+    assert payload == {"error": "database_unavailable"}
 
 
 def test_error_pages_and_remote_pin_messages_compiled_in_mo():
