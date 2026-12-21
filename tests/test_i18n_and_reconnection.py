@@ -98,3 +98,52 @@ def test_docops_icon_asset_exists():
     ico = repo_root / "launcher" / "DocOps.ico"
     assert ico.is_file()
     assert ico.stat().st_size > 1024
+
+
+def test_database_unavailable_503_respects_local_ui_preferences(tmp_path, monkeypatch):
+    from django.db import OperationalError
+    from django.test import RequestFactory
+
+    from documents.middleware import DatabaseUnavailableGuard
+
+    monkeypatch.setenv("DOCOPS_DATA_DIR", str(tmp_path))
+    cfg = tmp_path / "config"
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / "ui-preferences.json").write_text(json.dumps({"language": "es", "theme": "dark"}), encoding="utf-8")
+
+    def boom(_req):
+        raise OperationalError("connection refused")
+
+    mw = DatabaseUnavailableGuard(boom)
+    rf = RequestFactory()
+    html_resp = mw(rf.get("/"))
+    assert html_resp.status_code == 503
+    body = html_resp.content.decode("utf-8")
+    assert 'lang="es"' in body
+    assert 'data-theme="dark"' in body
+    assert "PostgreSQL no está conectado" in body
+
+    api_resp = mw(rf.get("/api/v1/documents/"))
+    assert api_resp.status_code == 503
+    payload = json.loads(api_resp.content.decode("utf-8"))
+    assert payload == {"error": "database_unavailable"}
+
+
+def test_error_pages_and_remote_pin_messages_compiled_in_mo():
+    with translation.override("es"):
+        assert translation.gettext("Access denied") == "Acceso denegado"
+        assert translation.gettext("Page not found") == "Página no encontrada"
+        assert translation.gettext("Unexpected server error") == "Error inesperado del servidor"
+        assert translation.gettext("Invalid PIN. Check the 6-digit code in the DocOps launcher.") == (
+            "PIN no válido. Revisa el código de 6 dígitos en el lanzador de DocOps."
+        )
+
+
+def test_launcher_source_localizes_all_dialogs():
+    repo_root = Path(__file__).resolve().parent.parent
+    src = (repo_root / "launcher" / "Program.cs").read_text(encoding="utf-8")
+    assert "LauncherUiPrefs.DetectOsDefault()" in src
+    assert 'LauncherUiPrefs.T("DocOps QA — System Diagnostics"' in src
+    assert 'LauncherUiPrefs.T("DocOps QA — PostgreSQL Profile (DPAPI Protected)"' in src
+    assert 'LauncherUiPrefs.T("DocOps QA — Remote Access (Cloudflare Tunnel)"' in src
+    assert 'LauncherUiPrefs.T("DocOps QA is ready"' in src

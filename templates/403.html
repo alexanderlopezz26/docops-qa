@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans "Access denied" %} — DocOps QA{% endblock %}
+{% block content %}
+<section class="card auth-card" role="alert">
+  <span class="eyebrow">HTTP 403</span>
+  <h1>{% trans "Access denied" %}</h1>
+  <p class="notice error">{% trans "You do not have permission to access this resource." %}</p>
+  <div class="downloads action">
+    <a class="button" href="{% url 'queue' %}">{% trans "Back to purchase orders" %}</a>
+  </div>
+</section>
+{% endblock %}

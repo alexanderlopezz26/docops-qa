@@ -11,8 +11,27 @@ from time import monotonic
 
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
+from django.utils.translation import gettext as _
+
+from config.runtime_paths import get_data_dir
 
 from .domain import PDF_LIMIT
+
+
+def _read_local_ui_preferences() -> tuple[str, str, bool]:
+    """Read local language/theme preferences shared with the Windows tray launcher without touching PostgreSQL."""
+    try:
+        path = get_data_dir() / "config" / "ui-preferences.json"
+        if not path.is_file():
+            return "en", "system", False
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict):
+            return "en", "system", False
+        lang = str(data.get("language") or "en").strip().lower()
+        theme = str(data.get("theme") or "system").strip().lower()
+        return (lang if lang in {"en", "es"} else "en"), (theme if theme in {"system", "light", "dark"} else "system"), True
+    except (OSError, ValueError, TypeError):
+        return "en", "system", False
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +105,7 @@ class RemotePinGuard:
         if request.method == "POST":
             origin = (request.META.get("HTTP_ORIGIN") or "").strip().lower()
             if origin and origin != f"https://{active_host}":
-                return HttpResponse("Invalid request origin.", status=403)
+                return HttpResponse(_("Invalid request origin."), status=403)
             now = monotonic()
             with _REMOTE_PIN_LOCK:
                 bucket = _REMOTE_PIN_STATE["attempts"].setdefault(client_key, deque())
@@ -97,7 +116,7 @@ class RemotePinGuard:
                         request,
                         "registration/remote_pin.html",
                         {
-                            "error": "Too many incorrect PIN attempts. Wait 5 minutes and try again.",
+                            "error": _("Too many incorrect PIN attempts. Wait 5 minutes and try again."),
                             "request_path": request.get_full_path(),
                         },
                         status=429,
@@ -119,7 +138,7 @@ class RemotePinGuard:
             return render(
                 request,
                 "registration/remote_pin.html",
-                {"error": "Invalid PIN. Check the 6-digit code in the DocOps launcher.", "request_path": request.get_full_path()},
+                {"error": _("Invalid PIN. Check the 6-digit code in the DocOps launcher."), "request_path": request.get_full_path()},
                 status=401,
             )
 
@@ -137,18 +156,34 @@ class DatabaseUnavailableGuard:
     def __init__(self, get_response):
         self.get_response = get_response
 
-    def __call__(self, request):
-        from django.db import InterfaceError, OperationalError
+    def _render_503(self, request):
         from django.http import JsonResponse
         from django.shortcuts import render
+        from django.utils import translation
+
+        logger.warning("Database connection error while serving %s", request.path)
+        local_lang, local_theme, _ = _read_local_ui_preferences()
+        request.DOCOPS_THEME = local_theme
+        with translation.override(local_lang):
+            request.LANGUAGE_CODE = local_lang
+            if request.path.startswith("/api/") or request.path.startswith("/healthz"):
+                return JsonResponse({"error": "database_unavailable"}, status=503)
+            return render(request, "documents/database_unavailable.html", status=503)
+
+    def __call__(self, request):
+        from django.db import InterfaceError, OperationalError
 
         try:
             return self.get_response(request)
         except (OperationalError, InterfaceError):
-            logger.warning("Database connection error while serving %s", request.path)
-            if request.path.startswith("/api/") or request.path.startswith("/healthz"):
-                return JsonResponse({"error": "database_unavailable"}, status=503)
-            return render(request, "documents/database_unavailable.html", status=503)
+            return self._render_503(request)
+
+    def process_exception(self, request, exception):
+        from django.db import InterfaceError, OperationalError
+
+        if isinstance(exception, (OperationalError, InterfaceError)):
+            return self._render_503(request)
+        return None
 
 
 class CloudflareAccessGuard:
@@ -247,8 +282,9 @@ class UserLanguage:
 
         from .models import UserPreference
 
-        language = request.session.get("docops_language", "en")
-        theme = request.session.get("docops_theme", "system")
+        local_lang, local_theme, _ = _read_local_ui_preferences()
+        language = request.session.get("docops_language") or local_lang
+        theme = request.session.get("docops_theme") or local_theme
         if getattr(request, "user", None) is not None and request.user.is_authenticated:
             try:
                 saved = UserPreference.objects.filter(user=request.user).values("language", "theme").first()
