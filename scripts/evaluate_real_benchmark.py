@@ -12,7 +12,6 @@ import argparse
 import json
 import math
 from collections import Counter
-from decimal import Decimal
 from pathlib import Path
 
 from documents.domain import FIELDS

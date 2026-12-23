@@ -25,11 +25,11 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from . import services
-from .domain import DEFAULT_TEMPLATE_FIELDS, FIELDS, LABELS, schema_fields
+from .domain import FIELDS, schema_fields
 from .extraction import run_worker
 from .models import ApprovedRecord, BatchUpload, Document, DocumentTemplate, UserPreference
 from .reviewers import is_reviewer
-from .template_services import ensure_default_template, owned_template, template_field_labels
+from .template_services import ensure_default_template, owned_template
 
 Status = Document.Status
 ReviewState = Document.ReviewState

@@ -16,9 +16,8 @@ from django.urls import reverse
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen.canvas import Canvas
 
-from documents.domain import extract_line_items, parse, validate
 from documents.extraction import extract
-from documents.models import ApprovedRecord, AuditEvent, BatchUpload, Document, DocumentTemplate
+from documents.models import ApprovedRecord, AuditEvent, BatchUpload, Document
 from documents.ocr_engines import TesseractEngine, get_ocr_engine
 from documents.template_services import ensure_default_template
 

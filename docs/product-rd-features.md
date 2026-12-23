@@ -1,13 +1,15 @@
-# DocOps — Product R&D, Market Benchmark & Feature Documentation
+# DocOps QA — Extraction Architecture, Benchmarks & Feature Documentation
 
-## 1. Market Research & Competitive Positioning
+## 1. Local-First Design Positioning
 
-| Dimension | Rossum (Enterprise IDP) | ABBYY Vantage | Nanonets | Docparser | Cloud APIs (Azure / AWS / Google) | **DocOps (Local-First)** |
-| --- | --- | --- | --- | --- | --- | --- |
-| **Core strength** | Cognitive template-free PO/invoice capture & ergonomic HITL UI | Best-in-class legacy scan OCR & marketplace skills | No-code custom ML models & API-first workflows | Fast rule-based parsing for predictable PDFs | Prebuilt invoice/expense models ($10/1k pages) | **Spatial multi-layout header + line-item extraction, visual BBox HITL, PostgreSQL auditability** |
-| **Pricing** | Custom enterprise (high barrier for SMBs) | Custom enterprise annual commitment | From ~$49/mo; scales sharply with volume/models | $39–$159/mo (100–1,000 docs) | ~$10/1k pages (Google rounds to 10-page blocks) | **$0/page local execution** (no mandatory cloud/subscription) |
-| **Reported limitations** | Expensive for SMBs; rigid backend routing without services | Steep learning curve & heavy implementation overhead | Cost scaling on multiple layouts; onboarding effort | Breaks when supplier changes layout | Privacy/compliance concerns sending B2B POs to third-party cloud | Local CPU-bound OCR (Tesseract default; optional RapidOCR ONNX) |
-| **Sources** | G2 / rossum.ai (2025–2026) | G2 / abbyy.com (2025–2026) | G2 / thecfoclub.com (2025–2026) | G2 / Capterra / docparser.com (2025–2026) | Microsoft / AWS / Google official pricing (2025–2026) | Direct codebase & benchmark evaluation |
+DocOps QA is designed as a **local-first** alternative to cloud-only document extraction APIs, prioritizing deterministic auditability, zero mandatory external document transmission, spatial multi-layout header and line-item capture, visual bounding-box HITL review, and transactional PostgreSQL traceability.
+
+| Dimension | Cloud-Only IDP / APIs | **DocOps QA (Local-First)** |
+| --- | --- | --- |
+| **Execution model** | External cloud inference | **100% local execution** (no third-party document transmission) |
+| **Extraction** | Managed black-box models | **Spatial multi-layout header + line-item extraction** with normalized bounding-box evidence |
+| **Verification** | External web console | **Visual BBox HITL review**, optimistic concurrency (`revision`), and independent two-account approval |
+| **OCR trade-off** | Managed GPU scaling | Local CPU-bound OCR (`Tesseract` default; optional `RapidOCR` ONNX adapter) |
 
 ## 2. Authorized Public Datasets & Reproducibility
 
@@ -50,15 +52,15 @@ DocOps implements a pluggable adapter in [`documents/ocr_engines.py`](../documen
 - **Problem**: Users couldn't validate a template on a real vendor PDF without polluting the database, and manual corrections didn't improve future recognition.
 - **How it works**: `/templates/<pk>/test/` runs full header + line-item extraction in memory with zero DB writes. During document review, owners can explicitly promote a supplier label to a `TemplateField` alias (`action="promote_alias"`), with collision protection (`409`), revision bump, and `AuditEvent` logging (zero unsafe auto-training).
 
-## 5. Measurable Evaluation Results (Baseline vs v5)
+## 5. Measurable Evaluation Results (Baseline vs Current Spatial Extractor)
 
 Run reproducibly via:
 ```powershell
 $env:PYTHONPATH="."
-.\.venv\Scripts\python.exe scripts/evaluate_real_benchmark.py --output artifacts/v5_benchmark.json
+.\.venv\Scripts\python.exe scripts/evaluate_real_benchmark.py --output artifacts/benchmark.json
 ```
 
-| Dataset / Metric | Baseline (v4) | Improved (v5) | Delta |
+| Dataset / Metric | Baseline | Current Spatial Extractor | Delta |
 | --- | ---: | ---: | ---: |
 | **Northwind Apache-2.0 POs (20 external PDFs)** — `order_number` | 0.0% | **100.0%** | +100.0 pp |
 | **Northwind Apache-2.0 POs** — `issue_date` | 0.0% | **100.0%** | +100.0 pp |

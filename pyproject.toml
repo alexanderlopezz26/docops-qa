@@ -3,3 +3,17 @@ DJANGO_SETTINGS_MODULE = "config.test_settings"
 pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "--strict-markers"
+
+[tool.ruff]
+exclude = [
+    ".git",
+    ".venv",
+    ".runtime",
+    "artifacts",
+    "dist",
+    "staticfiles",
+    "__pycache__",
+]
+
+[tool.ruff.lint]
+select = ["E9", "F"]

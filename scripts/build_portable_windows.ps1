@@ -152,11 +152,21 @@ try {
         Copy-Item -LiteralPath $entry.FullName -Destination $appRoot -Recurse -Force
     }
 
-    # Exclude dev/test/build-only directories from runtime app payload
-    foreach ($relative in @(".github", ".gitignore", "tests", "launcher", "data", "dist", "scripts\build_portable_windows.ps1")) {
+    # Exclude dev/test/build-only directories and internal documents from runtime app payload
+    foreach ($relative in @(
+        ".github", ".gitignore", ".gitattributes", "tests", "launcher", "data", "dist",
+        "scripts\build_portable_windows.ps1", "AGENTS.md", "PORTFOLIO_GUIDE.md",
+        "PROJECT_PLAN.md", "TASKS.md", "DESIGN.md"
+    )) {
         $path = Join-Path $appRoot $relative
         if (Test-Path -LiteralPath $path) {
             Remove-Item -LiteralPath $path -Recurse -Force
+        }
+    }
+
+    foreach ($forbidden in @("AGENTS.md", "DESIGN.md", "PORTFOLIO_GUIDE.md", "PROJECT_PLAN.md", "TASKS.md", ".github")) {
+        if (Test-Path -LiteralPath (Join-Path $appRoot $forbidden)) {
+            throw ("Forbidden internal development artifact found in portable payload: {0}" -f $forbidden)
         }
     }
 

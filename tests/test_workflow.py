@@ -15,7 +15,7 @@ from django.urls import reverse
 
 from documents import services
 from documents.domain import EXTRACTOR_VERSION, PDF_LIMIT
-from documents.models import ApprovedRecord, AuditEvent, Document, ExtractionRun, RejectedUpload
+from documents.models import ApprovedRecord, Document, ExtractionRun, RejectedUpload
 from scripts.evaluate_layout import layout_pdf
 from scripts.evaluate_orientation import scanned_order
 from scripts.generate_documents import expected, make_pdf
@@ -156,7 +156,7 @@ def test_upgrade_flags_open_stacked_orders_without_changing_approved_history(cli
             }
             if name == "inline_corroborated":
                 evidence["tax"].append({"value": values["tax"], "confidence": 90})
-            run = OldExtractionRun.objects.create(
+            OldExtractionRun.objects.create(
                 document=document,
                 version="3",
                 method="ocr",

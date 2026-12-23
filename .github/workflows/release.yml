@@ -1,0 +1,68 @@
+name: Release Portable Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows-portable:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14 for wheel download
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Build Windows portable ZIP package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:RUNNER_TEMP "docops-release-output"
+          pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_portable_windows.ps1 -OutputDirectory $out
+
+      - name: Publish or update GitHub Release with portable assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tag = $env:GITHUB_REF_NAME
+          $out = Join-Path $env:RUNNER_TEMP "docops-release-output"
+          $zip = Join-Path $out "DocOps-Portable-Windows-x64.zip"
+          $checksum = "$zip.sha256"
+          if (-not (Test-Path -LiteralPath $zip)) { throw "Portable ZIP was not generated." }
+          if (-not (Test-Path -LiteralPath $checksum)) { throw "SHA-256 checksum file is missing." }
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sizeMb = [math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1)
+
+          $notes = @"
+          ## DocOps QA $tag — Portable Windows x64 & Full ES/EN Internationalization
+
+          ### Español
+          - **Paquete portable Windows x64 (`DocOps-Portable-Windows-x64.zip`, $sizeMb MB)**: CPython 3.14.11 embebido, lanzador nativo de bandeja (`DocOps.exe`), gestión de hasta 5 perfiles PostgreSQL cifrados con DPAPI y soporte opcional de Cloudflare Tunnel + PIN de 6 dígitos.
+          - **Internacionalización completa ES / EN**: páginas `403`/`404`/`500`, recuperación localizada HTTP `503` (respetando contrato JSON estricto en API), catálogo `django.po`/`django.mo` completo y diálogos nativos localizados.
+          - **SHA-256 (`DocOps-Portable-Windows-x64.zip`)**: ``$hash``
+
+          ### English
+          - **Self-contained Windows x64 portable package (`DocOps-Portable-Windows-x64.zip`, $sizeMb MB)**: embedded CPython 3.14.11, native system-tray launcher (`DocOps.exe`), up to 5 DPAPI-encrypted PostgreSQL profiles, and opt-in Cloudflare Tunnel + 6-digit PIN remote access.
+          - **Full ES / EN internationalization**: localized `403`/`404`/`500` error pages, localized HTTP `503` recovery (preserving strict JSON API contract), complete `django.po`/`django.mo` catalog, and localized native launcher dialogs.
+          - **SHA-256 (`DocOps-Portable-Windows-x64.zip`)**: ``$hash``
+          "@
+
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip $checksum --clobber
+            gh release edit $tag --notes $notes --latest
+          } else {
+            gh release create $tag $zip $checksum --title "DocOps QA $tag — Portable Windows x64 & Full ES/EN Internationalization" --notes $notes --latest
+          }

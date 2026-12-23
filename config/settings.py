@@ -1,4 +1,3 @@
-import os
 from pathlib import Path
 
 from config.deployment import deployment_config

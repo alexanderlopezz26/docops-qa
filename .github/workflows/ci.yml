@@ -51,8 +51,14 @@ jobs:
       - name: Install pinned Python dependencies
         run: python -m pip install -r requirements.txt
 
+      - name: Install CI lint and coverage tools
+        run: python -m pip install ruff pytest-cov
+
       - name: Validate dependency environment
         run: python -m pip check
+
+      - name: Lint Python source with Ruff
+        run: ruff check .
 
       - name: Compile Python source
         run: python -m compileall -q config documents scripts tests docops_server.py
@@ -69,8 +75,8 @@ jobs:
       - name: Verify static asset collection
         run: python manage.py collectstatic --noinput --clear
 
-      - name: Run test suite on SQLite
-        run: python -m pytest -q
+      - name: Run test suite on SQLite with coverage
+        run: python -m pytest -q --cov=documents --cov=config --cov-report=term
 
   postgres:
     name: PostgreSQL / Python ${{ matrix.python-version }}
@@ -130,6 +136,9 @@ jobs:
       - name: Install pinned Python dependencies
         run: python -m pip install -r requirements.txt
 
+      - name: Install CI coverage tool
+        run: python -m pip install pytest-cov
+
       - name: Validate dependency environment
         run: python -m pip check
 
@@ -145,8 +154,8 @@ jobs:
       - name: Apply migrations on PostgreSQL
         run: python manage.py migrate --noinput
 
-      - name: Run full PostgreSQL integration suite
-        run: python -m pytest -q
+      - name: Run full PostgreSQL integration suite with coverage
+        run: python -m pytest -q --cov=documents --cov=config --cov-report=term
 
   windows-portable:
     name: Windows Portable ZIP / x64
@@ -236,7 +245,7 @@ jobs:
           }
 
       - name: Upload Windows portable ZIP and SHA-256 artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: DocOps-Portable-Windows-x64
           path: |
