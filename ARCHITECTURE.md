@@ -63,10 +63,3 @@ The PDF renderer produces PNG previews on authenticated routes. The application 
 The preview endpoint returns a plain 503 on local worker I/O or result-decoding failures. The operator can reload to retry. The preview has no workflow write side effects.
 
 The [offline architecture tour](docs/architecture-tour.html) links the upload, OCR, review, and export stages to their implementations. The [maintenance guide](docs/maintenance.md) covers backing up the database and rehearsing recovery into an empty target.
-
-## Interview notes
-
-- **ES** Justifico el monolito porque la auditoría y el estado aprobado requieren consistencia transaccional. Acepté la latencia de un proceso síncrono para evitar una cola adicional en un MVP local.
-- **EN** The review signal has two jobs. Business rules catch contradictions and missing fields. The OCR score flags uncertain text, while a human still controls every approved export.
-- **ES** Separé el error de extracción del error que las reglas dejan pasar. El segundo mide el riesgo de presentar un registro incorrecto como listo para aprobar, aunque todas las exportaciones requieran aprobación.
-- **ES** El bloqueo de fila y la revisión optimista resuelven una carrera concreta. Si el propietario reasigna mientras el primer revisor intenta aprobar, sólo una operación puede modificar la versión que ambos abrieron.
