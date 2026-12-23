@@ -1,6 +1,23 @@
 /.venv/
 /.runtime/
 /.playwright-mcp/
+
+# Local agent instructions, plans, design handoffs, and development notes
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/DESIGN.md
+/PORTFOLIO_GUIDE.md
+/PROJECT_PLAN.md
+/TASKS.md
+/docs/shared-server-ux.md
+/docs/releases/
+/.agents/
+/.claude/
+/.codex/
+/.cursor/
+/.vscode/
+/.idea/
 /data/generated/
 /data/external/
 /private/

@@ -1,26 +1,24 @@
 # Changelog
 
-Notable changes to DocOps QA are recorded here. The detailed release notes include compatibility, verification evidence and known limitations.
+Los cambios principales de **DocOps QA** se registran en este archivo. Los binarios portables de Windows x64 están disponibles en [GitHub Releases](https://github.com/alexanderlopezz26/docops-qa/releases).
+
+## v0.7.0 — 2026-12-21
+
+### Agregado / Mejorado
+- **Internacionalización completa ES / EN**: páginas de error localizadas (`403`, `404`, `500`), recuperación localizada HTTP `503` (PostgreSQL no disponible) respetando el contrato estricto JSON en API, `RemotePinGuard` localizado y catálogo Django `django.po`/`django.mo` completo.
+- **Lanzador Windows (`DocOps.exe`)**: menús de bandeja, diálogos de perfiles PostgreSQL y Cloudflare Tunnel completamente localizados en español e inglés con detección automática de idioma del SO.
+
+## v0.6.0 — 2026-12-17
+
+### Agregado / Mejorado
+- **Extracción espacial multi-layout y partidas (line items)**: parser espacial de 5 pasadas para encabezados y tablas de partidas con validación aritmética y migración `0009_line_items_and_batches`.
+- **Revisión visual con bounding boxes (HITL)**: resaltado seguro con CSP sobre la vista previa del PDF y promoción explícita de alias a plantillas con auditoría.
+- **Carga por lotes (batch) y prueba en seco (dry-run)**: carga asíncrona acotada de múltiples PDFs, detección de duplicados de negocio y simulador de plantillas sin escritura en base de datos.
+- **Distribución portable Windows x64 (`DocOps-Portable-Windows-x64.zip`)**: CPython 3.14.11 embebido, lanzador nativo con perfiles PostgreSQL cifrados con DPAPI y soporte opcional de Cloudflare Tunnel + PIN de 6 dígitos.
 
 ## v0.5.0 — 2026-12-02
 
-### Added
-- Local operator account registration and bilingual English/Spanish interface.
-- Per-user language preference persistence and bilingual purchase-order template configuration, including OCR language selection.
-- Initial opt-in shared-server configuration and Django security-validation foundation. This is architectural groundwork, not a production-ready team deployment.
-- GitHub Actions CI for SQLite and PostgreSQL, Dependabot update monitoring, and a pull-request template.
-
-### Improved
-- CI now verifies the application against PostgreSQL 18 with Python 3.12, 3.13, 3.14 and 3.15, in addition to the SQLite/Python 3.15 job.
-- Corrected explicit database-engine configuration in deployment settings and restored execution of OCR workflow tests that require the subprocess module.
-- Expanded operational, architecture, server-mode and CI/CD documentation.
-
-### Verification
-- SQLite / Python 3.15: 131 passed, 2 skipped.
-- PostgreSQL / Python 3.12–3.15: 133 passed in each matrix job.
-- GitHub Actions run: [CI #11](https://github.com/alexanderlopezz26/docops-qa/actions/runs/47032186938).
-
-### Known limitations
-- Local mode remains the supported default.
-- Shared-server mode is not production-ready. Workspace isolation, invitations and membership lifecycle, role enforcement, administrator member management, and a durable multi-worker-safe OCR queue remain incomplete.
-- Continuous deployment is intentionally not configured. A production host, deployment identity, protected environment, backup/restore rehearsal and rollback procedure must be established first.
+### Agregado / Mejorado
+- Registro local de operadores, interfaz bilingüe inicial (inglés/español) y plantillas configurables con selección de idioma OCR (`eng`, `spa`, `spa+eng`).
+- Base inicial opt-in de configuración y validaciones de seguridad para modo servidor compartido.
+- GitHub Actions CI con matriz Python 3.12–3.15 contra PostgreSQL 18 y SQLite.
