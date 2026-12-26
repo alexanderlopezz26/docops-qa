@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from config.deployment import deployment_config
@@ -99,16 +100,18 @@ SESSION_COOKIE_AGE = 28800
 
 # Shared-server defaults are deliberately strict. The reverse proxy must be the
 # only network path to Django when trusted forwarded headers are enabled.
+_HTTPS_ONLY_FLAG = os.environ.get("DOCOPS_HTTPS_ONLY") == "1"
+DOCOPS_HTTPS_ONLY = _HTTPS_ONLY_FLAG or DOCOPS_DEPLOYMENT_MODE == "server"
 USE_X_FORWARDED_HOST = False
 SECURE_PROXY_SSL_HEADER = (
-    ("HTTP_X_FORWARDED_PROTO", "https") if DEPLOYMENT["trusted_proxy"] else None
+    ("HTTP_X_FORWARDED_PROTO", "https") if (DEPLOYMENT["trusted_proxy"] or _HTTPS_ONLY_FLAG) else None
 )
-SECURE_SSL_REDIRECT = DOCOPS_DEPLOYMENT_MODE == "server"
-SESSION_COOKIE_SECURE = DOCOPS_DEPLOYMENT_MODE == "server"
-CSRF_COOKIE_SECURE = DOCOPS_DEPLOYMENT_MODE == "server"
-SECURE_HSTS_SECONDS = 15_552_000 if DOCOPS_DEPLOYMENT_MODE == "server" else 0
-SECURE_HSTS_INCLUDE_SUBDOMAINS = DEPLOYMENT["hsts_include_subdomains"]
-SECURE_HSTS_PRELOAD = False
+SECURE_SSL_REDIRECT = DOCOPS_HTTPS_ONLY
+SESSION_COOKIE_SECURE = DOCOPS_HTTPS_ONLY
+CSRF_COOKIE_SECURE = DOCOPS_HTTPS_ONLY
+SECURE_HSTS_SECONDS = 31_536_000 if _HTTPS_ONLY_FLAG else (15_552_000 if DOCOPS_DEPLOYMENT_MODE == "server" else 0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = DEPLOYMENT["hsts_include_subdomains"] or _HTTPS_ONLY_FLAG
+SECURE_HSTS_PRELOAD = _HTTPS_ONLY_FLAG
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_REFERRER_POLICY = "same-origin"
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin" if _HTTPS_ONLY_FLAG else "same-origin"
 X_FRAME_OPTIONS = "DENY"

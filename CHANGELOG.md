@@ -9,7 +9,8 @@ All notable changes to **DocOps QA** are documented in this file. Prebuilt Windo
 - Hardened `RemotePinGuard`: prevented open redirects via `url_has_allowed_host_and_scheme`, enforced `Referer`/`Origin` validation and `SameSite=Strict` cookies, and bounded the `attempts` map.
 - Added JWT `exp` / `nbf` timestamp enforcement in `CloudflareAccessGuard._claims_match()`.
 - Added `select_for_update()` locking on user templates in `template_editor` to prevent concurrent `is_default` / `revision` race conditions, and replaced fixed `.tmp` filename in `_sync_local_ui_preferences` with atomic `tempfile.mkstemp`.
-- Hardened `Dockerfile` (non-root `appuser`, `.dockerignore`) and required explicit secrets in `docker-compose.yml`.
+- Hardened `Dockerfile` (non-root `appuser`, `.dockerignore`, dynamic `${PORT:-8000}`) and required explicit secrets in `docker-compose.yml`.
+- Standardized `DOCOPS_HTTPS_ONLY=1` (`SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS with preload, `RemotePinGuard` secure cookie, `Permissions-Policy`, `Cross-Origin-Opener-Policy`), and added `DATABASE_URL` PostgreSQL parsing with opt-in `DOCOPS_USE_SYSTEM_CA=1` for managed cloud TLS databases.
 
 ## v0.8.0 — 2026-12-26
 

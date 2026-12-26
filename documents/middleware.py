@@ -142,7 +142,7 @@ class RemotePinGuard:
                         _PIN_COOKIE_NAME,
                         expected,
                         httponly=True,
-                        secure=request.is_secure(),
+                        secure=request.is_secure() or getattr(settings, "DOCOPS_HTTPS_ONLY", False),
                         samesite="Strict",
                         max_age=28800,
                     )
@@ -187,7 +187,10 @@ class DatabaseUnavailableGuard:
         from django.db import InterfaceError, OperationalError
 
         try:
-            return self.get_response(request)
+            response = self.get_response(request)
+            response.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+            response.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+            return response
         except (OperationalError, InterfaceError):
             return self._render_503(request)
 

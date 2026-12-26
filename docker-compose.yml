@@ -27,6 +27,7 @@ services:
       DOCOPS_DB_NAME: docops
       DOCOPS_DB_USER: docops
       DOCOPS_DB_PASSWORD: ${DOCOPS_DB_PASSWORD:?Set DOCOPS_DB_PASSWORD in environment}
+      DOCOPS_HTTPS_ONLY: ${DOCOPS_HTTPS_ONLY:-0}
     ports:
       - "127.0.0.1:8000:8000"
 
