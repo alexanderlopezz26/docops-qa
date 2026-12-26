@@ -1,10 +1,11 @@
 {% load static i18n %}
 <!doctype html>
-<html lang="{{ LANGUAGE_CODE|default:'en' }}" data-server-theme="{{ request.DOCOPS_THEME|default:'system' }}" data-theme="{{ request.DOCOPS_THEME|default:'system' }}">
+<html lang="{{ LANGUAGE_CODE|default:'en' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
+  <meta name="docops-theme" content="{{ request.DOCOPS_THEME|default:'system' }}">
   <title>{% block title %}DocOps QA{% endblock %}</title>
   <link rel="icon" href="{% static 'favicon.png' %}" type="image/png">
   <script src="{% static 'theme-init.js' %}"></script>

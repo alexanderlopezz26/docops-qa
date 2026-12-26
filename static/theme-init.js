@@ -4,8 +4,9 @@
   var saved = null;
   try { saved = localStorage.getItem("docops.theme"); } catch (e) {}
   var root = document.documentElement;
-  var initial = (saved && VALID[saved]) ? saved : (root.getAttribute("data-server-theme") || "system");
-  if (!VALID[initial]) initial = "system";
+  var serverMeta = document.querySelector('meta[name="docops-theme"]');
+  var serverTheme = serverMeta ? serverMeta.getAttribute("content") : "system";
+  var initial = (saved && VALID[saved]) ? saved : (VALID[serverTheme] ? serverTheme : "system");
   root.setAttribute("data-theme", initial);
   var meta = document.querySelector('meta[name="color-scheme"]');
   if (meta) meta.setAttribute("content", initial === "system" ? "light dark" : initial);
