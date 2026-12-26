@@ -1068,3 +1068,31 @@ msgstr "Error inesperado del servidor"
 
 msgid "DocOps QA encountered an internal error while processing your request. Check the logs folder from the tray icon for technical details."
 msgstr "DocOps QA encontró un error interno al procesar tu solicitud. Revisa la carpeta de registros desde el icono de bandeja para ver los detalles técnicos."
+
+
+msgid "Upload purchase orders or invoices, verify extracted fields against source evidence, and approve for export."
+msgstr "Sube órdenes de compra o facturas, verifica los campos extraídos contra la evidencia original y apruébalas para exportar."
+
+msgid "Drag and drop a PDF here or click to browse"
+msgstr "Arrastra y suelta un PDF aquí o haz clic para seleccionarlo"
+
+msgid "Extracting…"
+msgstr "Extrayendo…"
+
+msgid "Quick sample documents"
+msgstr "Documentos de muestra rápidos"
+
+msgid "Try a sample in 1 click:"
+msgstr "Prueba una muestra en 1 clic:"
+
+msgid "Loading…"
+msgstr "Cargando…"
+
+msgid "Purchase Order (EN)"
+msgstr "Orden de Compra (EN)"
+
+msgid "Purchase Order (ES)"
+msgstr "Orden de Compra (ES)"
+
+msgid "Math Discrepancy (HITL)"
+msgstr "Discrepancia Matemática (HITL)"

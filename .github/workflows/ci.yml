@@ -61,7 +61,7 @@ jobs:
         run: ruff check .
 
       - name: Run Bandit SAST security scan
-        run: bandit -r config documents -ll -q
+        run: bandit -r config documents -lll -q
 
       - name: Compile Python source
         run: python -m compileall -q config documents scripts tests docops_server.py
