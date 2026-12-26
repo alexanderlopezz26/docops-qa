@@ -13,6 +13,8 @@ services:
         value: "1"
       - key: DOCOPS_USE_SYSTEM_CA
         value: "1"
+      - key: DOCOPS_DEMO_MODE
+        value: "1"
       - key: DOCOPS_SECRET_KEY
         generateValue: true
       - key: DOCOPS_ALLOWED_HOSTS

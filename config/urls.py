@@ -6,6 +6,7 @@ from documents import template_views, views
 urlpatterns = [
     path("healthz/", views.healthz, name="healthz"),
     path("login/", views.sign_in, name="login"),
+    path("demo-login/", views.demo_sign_in, name="demo-login"),
     path("register/", views.register, name="register"),
     path("preferences/language/", views.set_language, name="set-language"),
     path("preferences/theme/", views.set_theme, name="set-theme"),

@@ -13,6 +13,7 @@ All notable changes to **DocOps QA** are documented in this file. Prebuilt Windo
 - Standardized `DOCOPS_HTTPS_ONLY=1` (`SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS with preload, `RemotePinGuard` secure cookie, `Permissions-Policy`, `Cross-Origin-Opener-Policy`), and added `DATABASE_URL` PostgreSQL parsing with opt-in `DOCOPS_USE_SYSTEM_CA=1` for managed cloud TLS databases.
 - Added 1-click realistic B2B sample PDF loader (`/samples/load/`: EN PO, ES PO, and math-discrepancy HITL review sample), Drag & Drop PDF dropzone with loading feedback, skeleton shimmer utilities, Bandit SAST in CI, and optional `.github/workflows/deploy-web.yml`.
 - Added color-coded OCR confidence pills, keyboard-shortcut review toolbar, responsive mobile split-pane switcher (`< 900px`) on `detail.html`, 4th EU service invoice sample, and bounded per-user upload rate limiting (`429`).
+- Added opt-in 1-click Demo Operator sign-in (`DOCOPS_DEMO_MODE=1`, `/demo-login/` with non-staff `demo_operator` and unusable password), public sandbox privacy notice, and 3-step quick-start guide on `login.html`.
 
 ## v0.8.0 — 2026-12-26
 
