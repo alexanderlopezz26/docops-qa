@@ -7,10 +7,11 @@ import os
 import secrets
 from collections import deque
 from threading import Lock
-from time import monotonic
+from time import monotonic, time as unix_time
 
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 
 from config.runtime_paths import get_data_dir
@@ -104,11 +105,20 @@ class RemotePinGuard:
 
         if request.method == "POST":
             origin = (request.META.get("HTTP_ORIGIN") or "").strip().lower()
-            if origin and origin != f"https://{active_host}":
+            referer = (request.META.get("HTTP_REFERER") or "").strip().lower()
+            expected_origin = f"https://{active_host}"
+            if (origin and origin != expected_origin) or (not origin and referer and not referer.startswith(expected_origin + "/")):
                 return HttpResponse(_("Invalid request origin."), status=403)
             now = monotonic()
             with _REMOTE_PIN_LOCK:
-                bucket = _REMOTE_PIN_STATE["attempts"].setdefault(client_key, deque())
+                attempts_map = _REMOTE_PIN_STATE["attempts"]
+                if len(attempts_map) >= 1024:
+                    stale = [k for k, v in attempts_map.items() if not v or now - v[-1] > _PIN_WINDOW_SECONDS]
+                    for k in stale:
+                        attempts_map.pop(k, None)
+                    while len(attempts_map) >= 1024:
+                        attempts_map.pop(next(iter(attempts_map)))
+                bucket = attempts_map.setdefault(client_key, deque())
                 while bucket and now - bucket[0] > _PIN_WINDOW_SECONDS:
                     bucket.popleft()
                 if len(bucket) >= _PIN_MAX_ATTEMPTS:
@@ -124,13 +134,16 @@ class RemotePinGuard:
                 submitted = (request.POST.get("pin") or "").strip()
                 if hmac.compare_digest(submitted, active_pin):
                     bucket.clear()
-                    resp = HttpResponseRedirect(request.get_full_path() or "/")
+                    target = request.get_full_path() or "/"
+                    if not url_has_allowed_host_and_scheme(target, allowed_hosts={active_host}, require_https=request.is_secure()):
+                        target = "/"
+                    resp = HttpResponseRedirect(target)
                     resp.set_cookie(
                         _PIN_COOKIE_NAME,
                         expected,
                         httponly=True,
                         secure=request.is_secure(),
-                        samesite="Lax",
+                        samesite="Strict",
                         max_age=28800,
                     )
                     return resp
@@ -247,6 +260,21 @@ class CloudflareAccessGuard:
         if expected_team:
             issuer = str(claims.get("iss") or "").rstrip("/")
             if issuer != expected_team:
+                return False
+        now_ts = unix_time()
+        exp = claims.get("exp")
+        if exp is not None:
+            try:
+                if float(exp) <= now_ts:
+                    return False
+            except (TypeError, ValueError):
+                return False
+        nbf = claims.get("nbf")
+        if nbf is not None:
+            try:
+                if float(nbf) > now_ts + 60:
+                    return False
+            except (TypeError, ValueError):
                 return False
         return True
 

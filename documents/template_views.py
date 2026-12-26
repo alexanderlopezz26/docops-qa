@@ -54,6 +54,7 @@ def template_editor(request, pk=None):
     if request.method == "POST" and "add_fields" not in request.POST and form.is_valid() and formset.is_valid():
         try:
             with transaction.atomic():
+                list(DocumentTemplate.objects.select_for_update().filter(owner=request.user).values_list("pk", flat=True))
                 template = form.save(commit=False)
                 template.owner = request.user
                 template.revision = 1 if not template.pk else template.revision + 1

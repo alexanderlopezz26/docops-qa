@@ -3,8 +3,12 @@ import io
 import json
 import logging
 import os
+import tempfile
+import threading
+from collections import deque
 from functools import wraps
 from pathlib import Path
+from time import monotonic
 from uuid import UUID
 
 from django.conf import settings
@@ -164,15 +168,66 @@ def database_status(request):
     })
 
 
+_LOGIN_LOCK = threading.Lock()
+_LOGIN_ATTEMPTS: dict[str, deque] = {}
+_LOGIN_MAX_ATTEMPTS = 10
+_LOGIN_WINDOW_SECONDS = 300.0
+
+
+def _login_throttle_key(request) -> str:
+    ip = (request.META.get("REMOTE_ADDR") or "unknown").strip()[:64]
+    username = (request.POST.get("username") or "").strip().lower()[:64]
+    return f"{ip}:{username}"
+
+
+def _login_is_rate_limited(key: str) -> bool:
+    now = monotonic()
+    with _LOGIN_LOCK:
+        bucket = _LOGIN_ATTEMPTS.get(key)
+        if not bucket:
+            return False
+        while bucket and now - bucket[0] > _LOGIN_WINDOW_SECONDS:
+            bucket.popleft()
+        if not bucket:
+            _LOGIN_ATTEMPTS.pop(key, None)
+            return False
+        return len(bucket) >= _LOGIN_MAX_ATTEMPTS
+
+
+def _record_login_failure(key: str) -> None:
+    now = monotonic()
+    with _LOGIN_LOCK:
+        if len(_LOGIN_ATTEMPTS) >= 1024:
+            stale = [k for k, v in _LOGIN_ATTEMPTS.items() if not v or now - v[-1] > _LOGIN_WINDOW_SECONDS]
+            for k in stale:
+                _LOGIN_ATTEMPTS.pop(k, None)
+            while len(_LOGIN_ATTEMPTS) >= 1024:
+                _LOGIN_ATTEMPTS.pop(next(iter(_LOGIN_ATTEMPTS)))
+        bucket = _LOGIN_ATTEMPTS.setdefault(key, deque())
+        while bucket and now - bucket[0] > _LOGIN_WINDOW_SECONDS:
+            bucket.popleft()
+        bucket.append(now)
+
+
+def _clear_login_failures(key: str) -> None:
+    with _LOGIN_LOCK:
+        _LOGIN_ATTEMPTS.pop(key, None)
+
+
 @never_cache
 def sign_in(request):
     if not get_user_model().objects.exists():
         if settings.DOCOPS_DEPLOYMENT_MODE == "server":
             return render(request, "registration/registration_disabled.html", status=503)
         return redirect("register")
+    throttle_key = _login_throttle_key(request) if request.method == "POST" else ""
+    if throttle_key and _login_is_rate_limited(throttle_key):
+        return HttpResponse(_("Too many failed login attempts. Wait 5 minutes and try again."), status=429)
     response = LoginView.as_view(template_name="registration/login.html")(request)
     if request.user.is_authenticated:
-        preference, _ = UserPreference.objects.get_or_create(
+        if throttle_key:
+            _clear_login_failures(throttle_key)
+        preference, _created = UserPreference.objects.get_or_create(
             user=request.user,
             defaults={
                 "language": request.session.get("docops_language", "en"),
@@ -184,6 +239,8 @@ def sign_in(request):
         translation.activate(preference.language)
         request.LANGUAGE_CODE = preference.language
         request.DOCOPS_THEME = preference.theme
+    elif throttle_key and request.method == "POST":
+        _record_login_failure(throttle_key)
     return response
 
 
@@ -256,9 +313,17 @@ def _sync_local_ui_preferences(*, language=None, theme=None):
             current["language"] = language
         if theme in {"system", "light", "dark"}:
             current["theme"] = theme
-        tmp = pref_path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
-        os.replace(tmp, pref_path)
+        fd, tmp_name = tempfile.mkstemp(prefix=".ui-prefs-", suffix=".tmp", dir=str(cfg_dir))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(current, handle, ensure_ascii=False, indent=2)
+            os.replace(tmp_name, pref_path)
+        except OSError:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
     except OSError:
         pass
 
