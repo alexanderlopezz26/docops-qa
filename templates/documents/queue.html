@@ -5,7 +5,7 @@
   <div class="heading">
     <span class="eyebrow">{% trans 'Document workflow' %}</span>
     <h1>{% trans 'Purchase orders' %}</h1>
-    <p class="muted">{% trans 'Upload a synthetic PDF, review the extracted fields, and approve it for export.' %}</p>
+    <p class="muted">{% trans 'Upload purchase orders or invoices, verify extracted fields against source evidence, and approve for export.' %}</p>
   </div>
 
   <section class="kpi-grid" aria-label="{% trans 'Queue summary' %}">
@@ -46,13 +46,29 @@
         </select>
         <small>{% trans 'Each template controls OCR languages, field labels and validation.' %}</small>
       </div>
-      <div>
+      <div class="dropzone" data-dropzone>
         <label for="pdf">{% trans 'PDF file' %}</label>
         <input type="file" name="pdf" id="pdf" accept=".pdf,application/pdf" required aria-describedby="upload-limit">
+        <span class="dropzone-hint" data-dropzone-label>{% trans 'Drag and drop a PDF here or click to browse' %}</span>
         <small id="upload-limit">{% trans 'Up to 8 MiB and 8 pages.' %}</small>
       </div>
-      <button type="submit">{% trans 'Upload and extract' %}</button>
+      <button type="submit" data-loading-label="{% trans 'Extracting…' %}">{% trans 'Upload and extract' %}</button>
     </form>
+    <div class="sample-bar" aria-label="{% trans 'Quick sample documents' %}">
+      <span class="muted">{% trans 'Try a sample in 1 click:' %}</span>
+      <form method="post" action="{% url 'load-sample' %}" class="inline-form">
+        {% csrf_token %}<input type="hidden" name="sample" value="po_en">
+        <button type="submit" class="button quiet button-small" data-loading-label="{% trans 'Loading…' %}">{% trans 'Purchase Order (EN)' %}</button>
+      </form>
+      <form method="post" action="{% url 'load-sample' %}" class="inline-form">
+        {% csrf_token %}<input type="hidden" name="sample" value="factura_es">
+        <button type="submit" class="button quiet button-small" data-loading-label="{% trans 'Loading…' %}">{% trans 'Purchase Order (ES)' %}</button>
+      </form>
+      <form method="post" action="{% url 'load-sample' %}" class="inline-form">
+        {% csrf_token %}<input type="hidden" name="sample" value="discrepancy_po">
+        <button type="submit" class="button quiet button-small" data-loading-label="{% trans 'Loading…' %}">{% trans 'Math Discrepancy (HITL)' %}</button>
+      </form>
+    </div>
     <details class="batch-upload-box">
       <summary>{% trans 'Batch upload multiple PDFs (up to 10 files)' %}</summary>
       <p class="muted">{% trans 'Queue multiple purchase orders for background extraction without blocking the interface.' %}</p>

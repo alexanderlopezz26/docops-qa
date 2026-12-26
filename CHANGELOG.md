@@ -11,6 +11,7 @@ All notable changes to **DocOps QA** are documented in this file. Prebuilt Windo
 - Added `select_for_update()` locking on user templates in `template_editor` to prevent concurrent `is_default` / `revision` race conditions, and replaced fixed `.tmp` filename in `_sync_local_ui_preferences` with atomic `tempfile.mkstemp`.
 - Hardened `Dockerfile` (non-root `appuser`, `.dockerignore`, dynamic `${PORT:-8000}`) and required explicit secrets in `docker-compose.yml`.
 - Standardized `DOCOPS_HTTPS_ONLY=1` (`SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`, HSTS with preload, `RemotePinGuard` secure cookie, `Permissions-Policy`, `Cross-Origin-Opener-Policy`), and added `DATABASE_URL` PostgreSQL parsing with opt-in `DOCOPS_USE_SYSTEM_CA=1` for managed cloud TLS databases.
+- Added 1-click realistic B2B sample PDF loader (`/samples/load/`: EN PO, ES PO, and math-discrepancy HITL review sample), Drag & Drop PDF dropzone with loading feedback, skeleton shimmer utilities, Bandit SAST in CI, and optional `.github/workflows/deploy-web.yml`.
 
 ## v0.8.0 — 2026-12-26
 

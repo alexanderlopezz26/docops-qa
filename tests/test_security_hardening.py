@@ -83,3 +83,14 @@ def test_security_headers_include_permissions_policy_and_coop(client):
     resp = client.get("/healthz")
     assert resp["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
     assert resp["Cross-Origin-Opener-Policy"] == "same-origin"
+
+
+def test_load_sample_creates_and_extracts_realistic_pdf(client, django_user_model):
+    user = django_user_model.objects.create_user(username="sample_op", password="StrongPassword!2026")
+    client.force_login(user)
+    resp = client.post("/samples/load/", {"sample": "po_en"})
+    assert resp.status_code == 302
+    assert resp["Location"].startswith("/documents/")
+    detail = client.get(resp["Location"])
+    assert detail.status_code == 200
+    assert b"PO-2026-4812" in detail.content

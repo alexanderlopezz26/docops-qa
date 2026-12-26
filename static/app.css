@@ -1280,3 +1280,45 @@ figcaption {
   transform-origin: top left;
   transition: transform 200ms ease-out;
 }
+
+/* Dropzone, 1-click sample bar, loading button state & skeleton shimmer */
+.dropzone {
+  padding: 0.75rem 0.9rem;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+.dropzone.is-dragover,
+.dropzone.has-file {
+  border-color: var(--accent, #0f766e);
+  background: color-mix(in srgb, var(--accent, #0f766e) 8%, var(--bg-subtle));
+}
+.dropzone-hint {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+.sample-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.95rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.inline-form { display: inline-flex; margin: 0; }
+.button-small { min-height: 34px; padding: 0.35rem 0.75rem; font-size: 0.84rem; }
+button.is-loading { opacity: 0.72; cursor: progress; }
+@keyframes docops-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton {
+  border-radius: var(--radius-sm);
+  background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--border-subtle) 50%, var(--bg-subtle) 75%);
+  background-size: 200% 100%;
+  animation: docops-shimmer 1.4s ease-in-out infinite;
+}

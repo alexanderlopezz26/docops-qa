@@ -134,6 +134,57 @@ document.addEventListener("DOMContentLoaded", function () {
     }, 1500);
   }
 
+  // Drag & drop PDF dropzone + loading state on form submit.
+  var dropzones = document.querySelectorAll("[data-dropzone]");
+  for (var d = 0; d < dropzones.length; d++) {
+    (function (zone) {
+      var input = zone.querySelector("input[type='file']");
+      var label = zone.querySelector("[data-dropzone-label]");
+      if (!input) {
+        return;
+      }
+      function updateLabel() {
+        if (label && input.files && input.files.length) {
+          var f = input.files[0];
+          label.textContent = f.name + " (" + Math.max(1, Math.round(f.size / 1024)) + " KB)";
+          zone.classList.add("has-file");
+        }
+      }
+      input.addEventListener("change", updateLabel);
+      ["dragenter", "dragover"].forEach(function (evtName) {
+        zone.addEventListener(evtName, function (ev) {
+          ev.preventDefault();
+          zone.classList.add("is-dragover");
+        });
+      });
+      ["dragleave", "drop"].forEach(function (evtName) {
+        zone.addEventListener(evtName, function (ev) {
+          ev.preventDefault();
+          zone.classList.remove("is-dragover");
+        });
+      });
+      zone.addEventListener("drop", function (ev) {
+        if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+          input.files = ev.dataTransfer.files;
+          updateLabel();
+        }
+      });
+    })(dropzones[d]);
+  }
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form || form.method.toLowerCase() !== "post") {
+      return;
+    }
+    var btn = form.querySelector("button[data-loading-label]");
+    if (btn && !btn.disabled) {
+      btn.setAttribute("aria-busy", "true");
+      btn.classList.add("is-loading");
+      btn.textContent = btn.getAttribute("data-loading-label");
+    }
+  });
+
   var fieldsContainer = document.querySelector(".template-fields");
   if (!fieldsContainer) {
     return;

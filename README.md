@@ -151,7 +151,7 @@ $env:PYTHONPATH = "."
 - **Confianza OCR ≠ exactitud**: un campo puede reportar alta confianza OCR y seguir siendo incorrecto. La coincidencia exacta mide calidad de extracción, mientras que los campos faltantes, evidencia conflictiva y validaciones aritméticas deciden cuándo derivar a revisión humana.
 - **Concurrencia y trazabilidad**: bloqueos de fila en PostgreSQL serializan las escrituras de revisión, el chequeo de `revision` evita sobrescribir vistas desactualizadas y el snapshot aprobado se guarda en la misma transacción que su evento de auditoría.
 - **Modo local vs. servidor compartido**: el modo **Local** es el modo soportado. **No habilites `DOCOPS_DEPLOYMENT_MODE=server`** para operación de equipos hasta completar el aislamiento de espacios de trabajo, invitaciones, gestión de miembros y cola OCR multi-worker (ver [docs/shared-server-architecture.md](docs/shared-server-architecture.md) y [docs/shared-server-runbook.md](docs/shared-server-runbook.md) *(en inglés)*).
-- **Despliegue web / Docker con HTTPS**: detrás de un proxy TLS (Hugging Face Spaces, Render, AWS ALB o Nginx), configura `DOCOPS_HTTPS_ONLY=1`, `DATABASE_URL=postgresql://...` (con `DOCOPS_USE_SYSTEM_CA=1` en Linux para usar el bundle CA del sistema) y `${PORT:-8000}` (mantiene `0` por defecto en local).
+- **Despliegue web / Docker con HTTPS**: detrás de un proxy TLS (Hugging Face Spaces, Render, AWS ALB o Nginx), configura `DOCOPS_HTTPS_ONLY=1`, `DATABASE_URL=postgresql://...` (con `DOCOPS_USE_SYSTEM_CA=1` en Linux para usar el bundle CA del sistema) y `${PORT:-8000}` (mantiene `0` por defecto en local). Incluye carga de muestras B2B realistas en 1 clic (`/samples/load/`), dropzone Drag & Drop y workflow opcional `.github/workflows/deploy-web.yml`.
 
 ---
 
