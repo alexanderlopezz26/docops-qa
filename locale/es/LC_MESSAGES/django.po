@@ -1109,3 +1109,25 @@ msgstr "Cambiar panel de revisión"
 
 msgid "Shortcuts: Alt+J / Alt+K navigate fields, Ctrl+Enter submit, click page to zoom."
 msgstr "Atajos: Alt+J / Alt+K navega campos, Ctrl+Enter envía, clic en página para hacer zoom."
+
+
+msgid "Demo access is disabled."
+msgstr "El acceso de demostración está desactivado."
+
+msgid "Enter as Demo Operator (1 click)"
+msgstr "Entrar como Operador Demo (1 clic)"
+
+msgid "Public demo sandbox — do not upload confidential documents."
+msgstr "Sandbox público de demostración: no subas documentos confidenciales."
+
+msgid "Quick start guide (3 steps)"
+msgstr "Guía rápida de uso (3 pasos)"
+
+msgid "Sign in (or open Demo mode) and load a realistic B2B sample PDF in 1 click or drag your own PDF."
+msgstr "Inicia sesión (o abre el modo Demo) y carga una muestra B2B en 1 clic o arrastra tu propio PDF."
+
+msgid "Click or focus any extracted field to highlight its bounding box on the source PDF and check confidence badges."
+msgstr "Haz clic o enfoca cualquier campo extraído para resaltar su caja en el PDF original y revisar la confianza."
+
+msgid "Save corrections if needed, approve the document, and download audited CSV or JSON."
+msgstr "Guarda correcciones si hace falta, aprueba el documento y descarga el CSV o JSON auditado."

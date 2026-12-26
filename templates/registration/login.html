@@ -11,6 +11,23 @@
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <button type="submit">{% trans 'Sign in' %}</button>
     </form>
+    {% if demo_mode %}
+      <div class="demo-access-box">
+        <form method="post" action="{% url 'demo-login' %}">
+          {% csrf_token %}
+          <button type="submit" class="secondary">{% trans 'Enter as Demo Operator (1 click)' %}</button>
+        </form>
+        <p class="muted">{% trans 'Public demo sandbox — do not upload confidential documents.' %}</p>
+      </div>
+    {% endif %}
+    <details class="quick-guide">
+      <summary>{% trans 'Quick start guide (3 steps)' %}</summary>
+      <ol>
+        <li>{% trans 'Sign in (or open Demo mode) and load a realistic B2B sample PDF in 1 click or drag your own PDF.' %}</li>
+        <li>{% trans 'Click or focus any extracted field to highlight its bounding box on the source PDF and check confidence badges.' %}</li>
+        <li>{% trans 'Save corrections if needed, approve the document, and download audited CSV or JSON.' %}</li>
+      </ol>
+    </details>
     <p class="account-prompt">{% trans 'New to DocOps QA?' %} <a href="{% url 'register' %}">{% trans 'Create a local account' %}</a>.</p>
   </section>
 {% endblock %}

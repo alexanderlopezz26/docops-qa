@@ -106,3 +106,14 @@ def test_load_sample_enforces_upload_rate_limit(client, django_user_model):
     blocked = client.post("/samples/load/", {"sample": "service_invoice_eu"})
     assert blocked.status_code == 429
     views._UPLOAD_ATTEMPTS.clear()
+
+
+def test_demo_sign_in_respects_demo_mode_flag(client, settings):
+    settings.DOCOPS_DEMO_MODE = False
+    denied = client.post("/demo-login/")
+    assert denied.status_code == 403
+
+    settings.DOCOPS_DEMO_MODE = True
+    allowed = client.post("/demo-login/")
+    assert allowed.status_code == 302
+    assert allowed["Location"] == "/"

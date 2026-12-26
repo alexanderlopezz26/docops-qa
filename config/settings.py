@@ -102,6 +102,7 @@ SESSION_COOKIE_AGE = 28800
 # only network path to Django when trusted forwarded headers are enabled.
 _HTTPS_ONLY_FLAG = os.environ.get("DOCOPS_HTTPS_ONLY") == "1"
 DOCOPS_HTTPS_ONLY = _HTTPS_ONLY_FLAG or DOCOPS_DEPLOYMENT_MODE == "server"
+DOCOPS_DEMO_MODE = os.environ.get("DOCOPS_DEMO_MODE") == "1"
 USE_X_FORWARDED_HOST = False
 SECURE_PROXY_SSL_HEADER = (
     ("HTTP_X_FORWARDED_PROTO", "https") if (DEPLOYMENT["trusted_proxy"] or _HTTPS_ONLY_FLAG) else None

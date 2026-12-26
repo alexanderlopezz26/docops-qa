@@ -214,16 +214,49 @@ def _clear_login_failures(key: str) -> None:
         _LOGIN_ATTEMPTS.pop(key, None)
 
 
+def _ensure_demo_operator():
+    user_model = get_user_model()
+    user, created = user_model.objects.get_or_create(
+        username="demo_operator",
+        defaults={"is_active": True, "is_staff": False, "is_superuser": False},
+    )
+    if created:
+        user.set_unusable_password()
+        user.save(update_fields=["password"])
+    ensure_default_template(user)
+    return user
+
+
+@never_cache
+@require_POST
+def demo_sign_in(request):
+    if not getattr(settings, "DOCOPS_DEMO_MODE", False):
+        return HttpResponse(_("Demo access is disabled."), status=403)
+    user = _ensure_demo_operator()
+    auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    language = request.session.get("docops_language", "en")
+    theme = request.session.get("docops_theme", "system")
+    UserPreference.objects.get_or_create(user=user, defaults={"language": language, "theme": theme})
+    return redirect("queue")
+
+
 @never_cache
 def sign_in(request):
+    demo_mode = bool(getattr(settings, "DOCOPS_DEMO_MODE", False))
     if not get_user_model().objects.exists():
-        if settings.DOCOPS_DEPLOYMENT_MODE == "server":
+        if demo_mode:
+            _ensure_demo_operator()
+        elif settings.DOCOPS_DEPLOYMENT_MODE == "server":
             return render(request, "registration/registration_disabled.html", status=503)
-        return redirect("register")
+        else:
+            return redirect("register")
     throttle_key = _login_throttle_key(request) if request.method == "POST" else ""
     if throttle_key and _login_is_rate_limited(throttle_key):
         return HttpResponse(_("Too many failed login attempts. Wait 5 minutes and try again."), status=429)
-    response = LoginView.as_view(template_name="registration/login.html")(request)
+    response = LoginView.as_view(
+        template_name="registration/login.html",
+        extra_context={"demo_mode": demo_mode},
+    )(request)
     if request.user.is_authenticated:
         if throttle_key:
             _clear_login_failures(throttle_key)
