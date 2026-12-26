@@ -51,12 +51,62 @@ document.addEventListener("DOMContentLoaded", function () {
 
   document.addEventListener("click", function (event) {
     var btn = event.target.closest(".bbox-trigger, .evidence-locate");
-    if (!btn) {
+    if (btn) {
+      var ev = btn.closest(".evidence[data-bbox]");
+      if (ev) {
+        showBBox(ev.getAttribute("data-evidence-page"), ev.getAttribute("data-bbox"), ev.getAttribute("data-field-label"));
+      }
       return;
     }
-    var ev = btn.closest(".evidence[data-bbox]");
+    var stage = event.target.closest(".preview-stage");
+    if (stage) {
+      stage.classList.toggle("is-zoomed");
+    }
+  });
+
+  // Bidirectional highlight: focusing a field input locates its PDF bounding box automatically.
+  document.addEventListener("focusin", function (event) {
+    var field = event.target.closest("input, textarea, select");
+    if (!field) {
+      return;
+    }
+    var container = field.closest(".field-card, .field-row, .field, tr, fieldset");
+    if (!container) {
+      return;
+    }
+    var ev = container.querySelector(".evidence[data-bbox]");
     if (ev) {
       showBBox(ev.getAttribute("data-evidence-page"), ev.getAttribute("data-bbox"), ev.getAttribute("data-field-label"));
+    }
+  });
+
+  // Reviewer keyboard shortcuts: Alt+J / Alt+K navigate issue fields, Ctrl+Enter submits active form.
+  document.addEventListener("keydown", function (event) {
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      var activeForm = document.activeElement && document.activeElement.form;
+      if (activeForm) {
+        event.preventDefault();
+        if (typeof activeForm.requestSubmit === "function") {
+          activeForm.requestSubmit();
+        } else {
+          activeForm.submit();
+        }
+      }
+      return;
+    }
+    if (event.altKey && (event.key === "j" || event.key === "k" || event.key === "J" || event.key === "K")) {
+      var targets = Array.prototype.slice.call(
+        document.querySelectorAll(".field-card input, .field-row input, .review-form input, .review-form textarea")
+      ).filter(function (el) { return !el.disabled && el.type !== "hidden"; });
+      if (!targets.length) {
+        return;
+      }
+      event.preventDefault();
+      var idx = targets.indexOf(document.activeElement);
+      var step = (event.key === "j" || event.key === "J") ? 1 : -1;
+      var next = targets[(idx + step + targets.length) % targets.length];
+      next.focus();
+      next.scrollIntoView({ behavior: "smooth", block: "center" });
     }
   });
 

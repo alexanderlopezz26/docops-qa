@@ -145,6 +145,7 @@ class Document(models.Model):
         indexes = [
             models.Index(fields=["reviewer", "review_state", "review_assigned_at"], name="reviewer_queue_idx"),
             models.Index(fields=["owner", "template", "created_at"], name="owner_template_created_idx"),
+            models.Index(fields=["owner", "status", "-created_at"], name="owner_status_created_idx"),
         ]
         constraints = [
             models.UniqueConstraint(fields=["owner", "checksum"], name="unique_owner_pdf"),

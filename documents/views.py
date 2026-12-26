@@ -12,6 +12,7 @@ from django.contrib.auth import get_user_model, login as auth_login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.views import LoginView
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import connection, transaction
 from django.db.models import CharField, Count, Q
@@ -519,21 +520,37 @@ def detail(request, pk):
 
 
 @login_required
-@never_cache
 @require_GET
 def preview(request, pk, page):
     document = visible(request, pk)
     if not 1 <= page <= document.page_count:
         raise Http404
-    content = bytes(document.source.content)
-    try:
-        result, image = run_worker(content, "preview", page=page)
-    except (OSError, ValueError):
-        return HttpResponse("Preview temporarily unavailable. Reload to retry.", status=503,
-                            content_type="text/plain; charset=utf-8")
+    etag = f'"{document.checksum}-p{page}"'
+    if request.headers.get("If-None-Match") == etag:
+        resp = HttpResponse(status=304)
+        resp["ETag"] = etag
+        resp["Cache-Control"] = "private, max-age=86400, immutable"
+        return resp
+    cache_key = f"docops:preview:{document.checksum}:{page}"
+    image = cache.get(cache_key)
     if image is None:
-        return HttpResponse(ISSUE_TEXT.get(result.get("error"), "Preview unavailable"), status=422)
-    return HttpResponse(image, content_type="image/png")
+        content = bytes(document.source.content)
+        try:
+            result, image = run_worker(content, "preview", page=page)
+        except (OSError, ValueError):
+            resp = HttpResponse("Preview temporarily unavailable. Reload to retry.", status=503,
+                                content_type="text/plain; charset=utf-8")
+            resp["Cache-Control"] = "no-store"
+            return resp
+        if image is None:
+            resp = HttpResponse(ISSUE_TEXT.get(result.get("error"), "Preview unavailable"), status=422)
+            resp["Cache-Control"] = "no-store"
+            return resp
+        cache.set(cache_key, image, timeout=86400)
+    resp = HttpResponse(image, content_type="image/png")
+    resp["ETag"] = etag
+    resp["Cache-Control"] = "private, max-age=86400, immutable"
+    return resp
 
 
 @login_required

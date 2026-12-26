@@ -181,15 +181,13 @@ The setup and management screens should be progressive rather than showing every
 - **Access denial:** explain what permission is missing and whom to contact without exposing internal IDs or SQL details.
 - **Connection failures:** distinguish the server URL/VPN problem, HTTPS/certificate problem, application unavailable, and database unavailable. Offer a safe retry and a concise next step.
 
-Apply the Apple Design Skill to the web app as cross-platform principles, not as an attempt to imitate macOS. Follow Purpose, Agency, Responsibility, Familiarity, Flexibility, Simplicity and Craft. Group settings, use progressive disclosure, make the primary next step clear, keep destructive controls separate and reversible where possible, provide explicit status text rather than color alone, and support keyboard operation and text scaling. Review at wide desktop and narrow workstation/tablet widths.
+Follow cross-platform accessibility and interface design principles: group settings logically, use progressive disclosure, make the primary next step clear, keep destructive controls separate and reversible where possible, provide explicit status text rather than color alone, and support keyboard operation and text scaling across wide desktop and narrow workstation widths.
 
-Relevant skill references for this scope: `SKILL.md`, `references/hig/settings.md`, `managing-accounts.md`, `privacy.md`, `onboarding.md`, `entering-data.md`, `layout.md`, `accessibility.md`, `typography.md`, `color.md` and `references/cross-platform.md`.
+## 11. Security review gates
 
-## 11. ECC security review gates
+Run a structured application security review after changes to authentication, permissions, invitations, workspace query scopes, API routes, database access, uploads, or secrets. The review must explicitly cover authorization, parameterized SQL/ORM usage, session/CSRF, XSS, SSRF, error leakage, secret handling, and concurrency.
 
-Use the official [ECC `security-review` workflow](https://github.com/affaan-m/ECC/tree/main/skills/security-review) after changes to authentication, permissions, invitations, workspace query scopes, API routes, database access, uploads or secrets. Its review must explicitly cover authorization, parameterized SQL/ORM usage, session/CSRF, XSS, SSRF, error leakage, secret handling and concurrency.
-
-[ECC AgentShield / `security-scan`](https://github.com/affaan-m/ECC/tree/main/skills/security-scan) is a separate scanner for the agent harness configuration: agent instructions, hooks, MCP servers, permissions and secrets. It is useful for the Codex/ECC configuration, but it is not a Django penetration test and does not certify the runtime web application. Report these results separately. Only use an installed and reviewed AgentShield release; do not run an unpinned remote script on the server.
+Run automated dependency and secret scanning (`gitleaks`, Dependabot alerts, and `manage.py check --deploy`) before each release; these complement, rather than replace, runtime penetration and authorization testing.
 
 ## 12. Release gates
 
@@ -202,9 +200,9 @@ Shared mode is not ready for production until all of these pass:
 - role matrix tests including attempts to self-promote, assign platform privileges or use a revoked membership;
 - invitation replay, expiry, revocation, account-enumeration and CSRF tests;
 - production settings and `manage.py check --deploy`;
-- ECC security review and separately recorded AgentShield configuration scan;
+- application security review and automated secret/dependency scan;
 - HTTPS/VPN test from at least two real workstation devices;
-- desktop/narrow layout, keyboard-only and accessibility review using the Apple Design Skill;
+- desktop/narrow layout, keyboard-only and accessibility review;
 - backup/restore rehearsal on an isolated environment.
 
 Until the release gates pass, the README must label shared mode as planned or experimental, and the local mode remains the supported default.

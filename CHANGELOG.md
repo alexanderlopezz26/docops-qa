@@ -2,6 +2,21 @@
 
 All notable changes to **DocOps QA** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/docops-qa/releases).
 
+## v0.8.0 — 2026-12-26
+
+### Security
+- Upgraded `Django` from `6.1.3` to `6.1.4` in `requirements.txt` and `requirements-portable.txt`, resolving all 14 open Django Dependabot advisories.
+- Removed internal tool references from `docs/shared-server-architecture.md` and `docs/shared-server-runbook.md`.
+
+### Performance
+- Added in-memory caching (`(checksum, page)`) plus `ETag` and `Cache-Control: private, max-age=86400, immutable` (`304 Not Modified`) to PDF page previews, avoiding repeated cold Python worker spawns while keeping `Cache-Control: no-store` on error responses.
+- Cached `tesseract --list-langs` per binary path via `@lru_cache` to eliminate repeated subprocess probes across pages and rotations.
+- Added PostgreSQL `CONN_MAX_AGE=60` + `CONN_HEALTH_CHECKS=True` and composite index `owner_status_created_idx` (`0010_owner_status_created_index.py`).
+
+### Added / Improved
+- Bidirectional Document AI review UX: focusing any extracted field automatically highlights and scrolls to its PDF bounding box with a labeled pulse, click-to-zoom preview stage, keyboard reviewer shortcuts (`Alt+J` / `Alt+K`, `Ctrl+Enter`), and cross-document CSS View Transitions.
+- Added multi-environment `Dockerfile` (with Tesseract `eng`/`spa`) and `docker-compose.yml` (PostgreSQL 18 + Waitress).
+
 ## v0.7.1 — 2026-12-22
 
 ### Added
