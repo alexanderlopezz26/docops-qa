@@ -1096,3 +1096,16 @@ msgstr "Orden de Compra (ES)"
 
 msgid "Math Discrepancy (HITL)"
 msgstr "Discrepancia Matemática (HITL)"
+
+
+msgid "Too many document uploads. Wait a few minutes before trying again."
+msgstr "Demasiadas cargas de documentos. Espera unos minutos antes de intentarlo de nuevo."
+
+msgid "Review controls"
+msgstr "Controles de revisión"
+
+msgid "Switch review pane"
+msgstr "Cambiar panel de revisión"
+
+msgid "Shortcuts: Alt+J / Alt+K navigate fields, Ctrl+Enter submit, click page to zoom."
+msgstr "Atajos: Alt+J / Alt+K navega campos, Ctrl+Enter envía, clic en página para hacer zoom."

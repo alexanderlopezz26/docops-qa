@@ -1322,3 +1322,30 @@ button.is-loading { opacity: 0.72; cursor: progress; }
   background-size: 200% 100%;
   animation: docops-shimmer 1.4s ease-in-out infinite;
 }
+
+/* Ergonomic HITL toolbar, confidence pills & responsive split-pane tabs */
+.review-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.85rem;
+}
+.shortcuts-hint {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.mobile-pane-tabs { display: none; gap: 0.45rem; }
+.mobile-pane-tabs button[aria-selected="true"] {
+  border-color: var(--accent, #0f766e);
+  background: color-mix(in srgb, var(--accent, #0f766e) 12%, var(--bg-subtle));
+}
+.confidence-chip.conf-high { border-color: #16a34a; color: #15803d; }
+.confidence-chip.conf-med { border-color: #d97706; color: #b45309; }
+.confidence-chip.conf-low { border-color: #dc2626; color: #b91c1c; }
+@media (max-width: 900px) {
+  .mobile-pane-tabs { display: inline-flex; }
+  .review-grid[data-active-pane="source"] > section:not(.source) { display: none; }
+  .review-grid[data-active-pane="fields"] > section.source { display: none; }
+}

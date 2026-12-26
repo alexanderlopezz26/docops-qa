@@ -432,12 +432,38 @@ def history(document):
     ]
 
 
+_UPLOAD_LOCK = threading.Lock()
+_UPLOAD_ATTEMPTS: dict[str, deque[float]] = {}
+_UPLOAD_MAX_ATTEMPTS = 40
+_UPLOAD_WINDOW_SECONDS = 300.0
+
+
+def _consume_upload_quota(user_key: str) -> bool:
+    now = monotonic()
+    with _UPLOAD_LOCK:
+        if len(_UPLOAD_ATTEMPTS) >= 1024:
+            stale = [k for k, v in _UPLOAD_ATTEMPTS.items() if not v or now - v[-1] > _UPLOAD_WINDOW_SECONDS]
+            for k in stale:
+                _UPLOAD_ATTEMPTS.pop(k, None)
+            while len(_UPLOAD_ATTEMPTS) >= 1024:
+                _UPLOAD_ATTEMPTS.pop(next(iter(_UPLOAD_ATTEMPTS)))
+        bucket = _UPLOAD_ATTEMPTS.setdefault(user_key, deque())
+        while bucket and now - bucket[0] > _UPLOAD_WINDOW_SECONDS:
+            bucket.popleft()
+        if len(bucket) >= _UPLOAD_MAX_ATTEMPTS:
+            return False
+        bucket.append(now)
+        return True
+
+
 @login_required
 @never_cache
 @require_POST
 def load_sample(request):
     from .samples import build_sample_pdf
 
+    if not _consume_upload_quota(f"u:{request.user.pk}"):
+        return HttpResponse(_("Too many document uploads. Wait a few minutes before trying again."), status=429)
     sample_key = (request.POST.get("sample") or "po_en").strip()
     try:
         filename, content = build_sample_pdf(sample_key)
