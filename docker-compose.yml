@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: docops
       POSTGRES_USER: docops
-      POSTGRES_PASSWORD: ${DOCOPS_DB_PASSWORD:-docops-dev}
+      POSTGRES_PASSWORD: ${DOCOPS_DB_PASSWORD:?Set DOCOPS_DB_PASSWORD in environment}
     volumes:
       - docops_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,12 +19,14 @@ services:
       db:
         condition: service_healthy
     environment:
+      DOCOPS_SECRET_KEY: ${DOCOPS_SECRET_KEY:?Set DOCOPS_SECRET_KEY (50+ random chars)}
+      DOCOPS_ALLOW_EXTERNAL_DB: "1"
       DOCOPS_DB_ENGINE: postgresql
       DOCOPS_DB_HOST: db
       DOCOPS_DB_PORT: "5432"
       DOCOPS_DB_NAME: docops
       DOCOPS_DB_USER: docops
-      DOCOPS_DB_PASSWORD: ${DOCOPS_DB_PASSWORD:-docops-dev}
+      DOCOPS_DB_PASSWORD: ${DOCOPS_DB_PASSWORD:?Set DOCOPS_DB_PASSWORD in environment}
     ports:
       - "127.0.0.1:8000:8000"
 

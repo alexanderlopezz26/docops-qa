@@ -8,7 +8,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \
     tesseract-ocr-eng \
     tesseract-ocr-spa \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system appuser && useradd --system --gid appuser --create-home appuser
 
 WORKDIR /app
 
@@ -17,7 +18,9 @@ RUN pip install --no-cache-dir -r requirements-portable.txt
 
 COPY . .
 
-RUN python manage.py collectstatic --noinput
+RUN python manage.py collectstatic --noinput && chown -R appuser:appuser /app
+
+USER appuser
 
 EXPOSE 8000
 
