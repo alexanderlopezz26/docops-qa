@@ -9,6 +9,7 @@ from collections import deque
 from threading import Lock
 from time import monotonic, time as unix_time
 
+from django.conf import settings
 from django.http import HttpResponse, HttpResponseRedirect
 from django.shortcuts import render
 from django.utils.http import url_has_allowed_host_and_scheme
