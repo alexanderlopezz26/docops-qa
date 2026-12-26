@@ -1,0 +1,35 @@
+name: Deploy Web (Optional)
+
+on:
+  workflow_dispatch:
+    inputs:
+      smoke_url:
+        description: "Optional public HTTPS URL to smoke-test after deploy (e.g. https://docops.onrender.com)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger Render Deploy Hook (when configured)
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK" ]; then
+            echo "RENDER_DEPLOY_HOOK secret is not configured. Skipping deploy trigger."
+            exit 0
+          fi
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
+          echo "Triggered Render deploy hook."
+
+      - name: Optional HTTPS post-deploy smoke test
+        if: ${{ inputs.smoke_url != '' }}
+        env:
+          SMOKE_URL: ${{ inputs.smoke_url }}
+        run: |
+          curl -fsSI "${SMOKE_URL%/}/healthz" | grep -iE "strict-transport-security|200"

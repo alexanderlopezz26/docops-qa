@@ -151,7 +151,7 @@ $env:PYTHONPATH = "."
 - **OCR confidence ≠ correctness**: a field can have high OCR confidence and still be wrong. Exact matching measures extraction quality, while missing fields, conflicting evidence, and arithmetic checks determine whether an operator should inspect a result.
 - **Concurrency & auditability**: PostgreSQL row locks serialize review writes, optimistic `revision` checks catch stale views, and storing the approved snapshot in the same transaction as its audit event guarantees traceability.
 - **Local mode vs. shared server**: **Local mode** is the supported default. **Do not set `DOCOPS_DEPLOYMENT_MODE=server`** for team operation until workspace isolation, invitations, administrator member management, and a durable multi-worker OCR queue pass release gates (see [docs/shared-server-architecture.md](docs/shared-server-architecture.md) and [docs/shared-server-runbook.md](docs/shared-server-runbook.md)).
-- **Web / Docker HTTPS deployment**: behind a TLS reverse proxy (Hugging Face Spaces, Render, AWS ALB, or Nginx), set `DOCOPS_HTTPS_ONLY=1`, `DATABASE_URL=postgresql://...` (with `DOCOPS_USE_SYSTEM_CA=1` on Linux to use the system CA bundle), and `${PORT:-8000}` (defaults to `0` for local runs).
+- **Web / Docker HTTPS deployment**: behind a TLS reverse proxy (Hugging Face Spaces, Render, AWS ALB, or Nginx), set `DOCOPS_HTTPS_ONLY=1`, `DATABASE_URL=postgresql://...` (with `DOCOPS_USE_SYSTEM_CA=1` on Linux to use the system CA bundle), and `${PORT:-8000}` (defaults to `0` for local runs). Includes 1-click realistic B2B sample loading (`/samples/load/`), Drag & Drop PDF dropzone, Bandit SAST in CI, and optional `.github/workflows/deploy-web.yml`.
 
 ---
 

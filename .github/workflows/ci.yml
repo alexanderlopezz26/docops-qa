@@ -52,13 +52,16 @@ jobs:
         run: python -m pip install -r requirements.txt
 
       - name: Install CI lint and coverage tools
-        run: python -m pip install ruff pytest-cov
+        run: python -m pip install ruff pytest-cov bandit
 
       - name: Validate dependency environment
         run: python -m pip check
 
       - name: Lint Python source with Ruff
         run: ruff check .
+
+      - name: Run Bandit SAST security scan
+        run: bandit -r config documents -lll -q
 
       - name: Compile Python source
         run: python -m compileall -q config documents scripts tests docops_server.py

@@ -434,6 +434,26 @@ def history(document):
 
 @login_required
 @never_cache
+@require_POST
+def load_sample(request):
+    from .samples import build_sample_pdf
+
+    sample_key = (request.POST.get("sample") or "po_en").strip()
+    try:
+        filename, content = build_sample_pdf(sample_key)
+    except ValueError:
+        return redirect("queue")
+    template = ensure_default_template(request.user)
+    document, created = services.store_pdf(request.user, filename, content, template=template)
+    services.process(document, request.user)
+    target = redirect("detail", pk=document.pk)
+    if not created:
+        target["Location"] += "?duplicate=1"
+    return target
+
+
+@login_required
+@never_cache
 @require_http_methods(["GET", "POST"])
 def queue(request):
     error = None
