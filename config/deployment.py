@@ -2,7 +2,7 @@ import os
 import re
 from ipaddress import ip_address, ip_network
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
@@ -145,11 +145,31 @@ def deployment_config(environ=None):
     if mode not in {"local", "server"}:
         raise ImproperlyConfigured("DOCOPS_DEPLOYMENT_MODE must be 'local' or 'server'.")
 
-    db_host = env.get("DOCOPS_DB_HOST", "127.0.0.1").strip()
-    db_port = env.get("DOCOPS_DB_PORT", "5432").strip()
-    db_name = env.get("DOCOPS_DB_NAME", "docops_qa").strip()
-    db_user = env.get("DOCOPS_DB_USER", "docops_qa").strip()
-    db_password = env.get("DOCOPS_DB_PASSWORD", "")
+    database_url = env.get("DATABASE_URL", "").strip()
+    url_sslmode = ""
+    if database_url.startswith(("postgres://", "postgresql://")):
+        parsed_db = urlsplit(database_url)
+        query_db = parse_qs(parsed_db.query)
+        db_host = (parsed_db.hostname or "127.0.0.1").strip()
+        db_port = str(parsed_db.port or 5432)
+        db_name = unquote(parsed_db.path.lstrip("/")).strip() or "docops_qa"
+        db_user = unquote(parsed_db.username or "").strip() or "docops_qa"
+        db_password = unquote(parsed_db.password or "")
+        if "sslmode" in query_db and query_db["sslmode"]:
+            url_sslmode = query_db["sslmode"][0].strip().lower()
+    else:
+        db_host = env.get("DOCOPS_DB_HOST", "127.0.0.1").strip()
+        db_port = env.get("DOCOPS_DB_PORT", "5432").strip()
+        db_name = env.get("DOCOPS_DB_NAME", "docops_qa").strip()
+        db_user = env.get("DOCOPS_DB_USER", "docops_qa").strip()
+        db_password = env.get("DOCOPS_DB_PASSWORD", "")
+
+    system_ca = "/etc/ssl/certs/ca-certificates.crt"
+    default_root_cert = (
+        system_ca
+        if env.get("DOCOPS_USE_SYSTEM_CA") == "1" and Path(system_ca).is_file()
+        else ""
+    )
 
     try:
         port_number = int(db_port)
@@ -170,13 +190,13 @@ def deployment_config(environ=None):
                 raise ImproperlyConfigured(
                     "External PostgreSQL host must be a private IPv4/IPv6 address or a valid DNS hostname."
                 )
-            sslmode = env.get("DOCOPS_DB_SSLMODE", "verify-full").strip().lower()
+            sslmode = env.get("DOCOPS_DB_SSLMODE", url_sslmode or "verify-full").strip().lower()
             if sslmode not in {"require", "verify-ca", "verify-full"}:
                 raise ImproperlyConfigured(
                     "External PostgreSQL connections in local mode require TLS (require, verify-ca, or verify-full)."
                 )
             database_options["sslmode"] = sslmode
-            root_certificate = env.get("DOCOPS_DB_SSLROOTCERT", "").strip()
+            root_certificate = env.get("DOCOPS_DB_SSLROOTCERT", "").strip() or default_root_cert
             if sslmode in {"verify-ca", "verify-full"}:
                 if not root_certificate or not Path(root_certificate).is_file():
                     raise ImproperlyConfigured(
@@ -250,8 +270,8 @@ def deployment_config(environ=None):
 
     database_options = {"connect_timeout": 5}
     if not is_loopback_host(db_host):
-        sslmode = env.get("DOCOPS_DB_SSLMODE", "verify-full").strip().lower()
-        root_certificate = env.get("DOCOPS_DB_SSLROOTCERT", "").strip()
+        sslmode = env.get("DOCOPS_DB_SSLMODE", url_sslmode or "verify-full").strip().lower()
+        root_certificate = env.get("DOCOPS_DB_SSLROOTCERT", "").strip() or default_root_cert
         if sslmode != "verify-full" or not root_certificate or not Path(root_certificate).is_file():
             raise ImproperlyConfigured(
                 "A remote PostgreSQL host requires DOCOPS_DB_SSLMODE=verify-full and an existing DOCOPS_DB_SSLROOTCERT file."

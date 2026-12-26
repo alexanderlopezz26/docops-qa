@@ -1,9 +1,13 @@
 import base64
 import json
+import os
+import subprocess
+import sys
 import time
 
 import pytest
 
+from config.deployment import deployment_config
 from documents import middleware, views
 
 pytestmark = pytest.mark.django_db
@@ -35,3 +39,47 @@ def test_sign_in_enforces_rate_limit(client, django_user_model):
     blocked = client.post("/login/", {"username": "rl_user", "password": "wrong-password"})
     assert blocked.status_code == 429
     views._LOGIN_ATTEMPTS.clear()
+
+
+def test_docops_https_only_enables_strict_transport_settings():
+    env = os.environ.copy()
+    env.update(
+        {
+            "DOCOPS_HTTPS_ONLY": "1",
+            "DOCOPS_DEPLOYMENT_MODE": "local",
+            "DJANGO_SETTINGS_MODULE": "config.settings",
+        }
+    )
+    code = (
+        "from django.conf import settings; "
+        "assert settings.DOCOPS_HTTPS_ONLY is True; "
+        "assert settings.SECURE_SSL_REDIRECT is True; "
+        "assert settings.SESSION_COOKIE_SECURE is True; "
+        "assert settings.CSRF_COOKIE_SECURE is True; "
+        "assert settings.SECURE_HSTS_SECONDS == 31536000; "
+        "assert settings.SECURE_HSTS_INCLUDE_SUBDOMAINS is True; "
+        "assert settings.SECURE_HSTS_PRELOAD is True; "
+        "assert settings.SECURE_PROXY_SSL_HEADER == ('HTTP_X_FORWARDED_PROTO', 'https')"
+    )
+    result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def test_deployment_config_parses_database_url():
+    cfg = deployment_config(
+        {
+            "DOCOPS_DEPLOYMENT_MODE": "local",
+            "DOCOPS_ALLOW_EXTERNAL_DB": "1",
+            "DATABASE_URL": "postgresql://appuser:s3cr3t@db.neon.tech:5432/docops?sslmode=require",
+        }
+    )
+    assert cfg["database"]["HOST"] == "db.neon.tech"
+    assert cfg["database"]["NAME"] == "docops"
+    assert cfg["database"]["USER"] == "appuser"
+    assert cfg["database"]["OPTIONS"]["sslmode"] == "require"
+
+
+def test_security_headers_include_permissions_policy_and_coop(client):
+    resp = client.get("/healthz")
+    assert resp["Permissions-Policy"] == "camera=(), microphone=(), geolocation=()"
+    assert resp["Cross-Origin-Opener-Policy"] == "same-origin"

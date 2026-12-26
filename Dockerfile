@@ -24,4 +24,4 @@ USER appuser
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "python manage.py migrate --noinput && waitress-serve --host=0.0.0.0 --port=8000 config.wsgi:application"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && waitress-serve --host=0.0.0.0 --port=${PORT:-8000} config.wsgi:application"]
