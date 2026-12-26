@@ -20,7 +20,14 @@
   {% if returned %}<p class="notice"><strong>{% trans 'Returned by' %} {{ document.reviewer.get_username }}:</strong> {{ return_reason }}</p>
   {% elif pending and owner %}<p class="notice">{% trans 'Assigned to' %} <strong>{{ document.reviewer.get_username }}</strong> {% trans 'for independent review.' %}</p>
   {% elif not owner %}<p class="notice">{% trans 'Prepared by' %} <strong>{{ document.owner.get_username }}</strong>.</p>{% endif %}
-  <div class="review-grid">
+  <div class="review-toolbar" aria-label="{% trans 'Review controls' %}">
+    <div class="mobile-pane-tabs" role="tablist" aria-label="{% trans 'Switch review pane' %}">
+      <button type="button" class="button quiet button-small" data-pane-tab="source" aria-selected="true">{% trans 'Source PDF' %}</button>
+      <button type="button" class="button quiet button-small" data-pane-tab="fields" aria-selected="false">{% trans 'Review fields' %}</button>
+    </div>
+    <span class="shortcuts-hint">{% trans 'Shortcuts: Alt+J / Alt+K navigate fields, Ctrl+Enter submit, click page to zoom.' %}</span>
+  </div>
+  <div class="review-grid" data-review-grid data-active-pane="source">
     <section class="card source">
       <div class="card-title">
         <h2>{% trans 'Source PDF' %}</h2>
@@ -72,7 +79,7 @@
               <div class="meta-row">
                 <a class="meta-chip evidence-locate" href="#source-page-{{ source.page }}">{% trans "Page" %} {{ source.page }}<span class="visually-hidden"> {% trans 'source for' %} {{ field.label }}</span></a>
                 <span class="meta-chip">{{ source.method }}</span>
-                {% if source.confidence != None %}<span class="meta-chip">{% trans "confidence" %} {{ source.confidence }}</span>{% endif %}
+                {% if source.confidence != None %}<span class="meta-chip confidence-chip {% if source.confidence >= 90 %}conf-high{% elif source.confidence >= 70 %}conf-med{% else %}conf-low{% endif %}">{% trans "confidence" %} {{ source.confidence }}</span>{% endif %}
                 {% if source.bbox %}<button type="button" class="meta-chip bbox-trigger">{% trans "Highlight" %}</button>{% endif %}
               </div>
             </div>

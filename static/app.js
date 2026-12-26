@@ -134,6 +134,21 @@ document.addEventListener("DOMContentLoaded", function () {
     }, 1500);
   }
 
+  // Mobile split-pane switcher for document review (< 900px).
+  var reviewGrid = document.querySelector("[data-review-grid]");
+  if (reviewGrid) {
+    var paneTabs = document.querySelectorAll("[data-pane-tab]");
+    for (var p = 0; p < paneTabs.length; p++) {
+      paneTabs[p].addEventListener("click", function (ev) {
+        var target = ev.currentTarget.getAttribute("data-pane-tab") || "source";
+        reviewGrid.setAttribute("data-active-pane", target);
+        for (var t = 0; t < paneTabs.length; t++) {
+          paneTabs[t].setAttribute("aria-selected", String(paneTabs[t] === ev.currentTarget));
+        }
+      });
+    }
+  }
+
   // Drag & drop PDF dropzone + loading state on form submit.
   var dropzones = document.querySelectorAll("[data-dropzone]");
   for (var d = 0; d < dropzones.length; d++) {

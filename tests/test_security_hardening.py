@@ -94,3 +94,15 @@ def test_load_sample_creates_and_extracts_realistic_pdf(client, django_user_mode
     detail = client.get(resp["Location"])
     assert detail.status_code == 200
     assert b"PO-2026-4812" in detail.content
+
+
+def test_load_sample_enforces_upload_rate_limit(client, django_user_model):
+    views._UPLOAD_ATTEMPTS.clear()
+    user = django_user_model.objects.create_user(username="rl_up_user", password="StrongPassword!2026")
+    client.force_login(user)
+    key = f"u:{user.pk}"
+    for _ in range(views._UPLOAD_MAX_ATTEMPTS):
+        assert views._consume_upload_quota(key) is True
+    blocked = client.post("/samples/load/", {"sample": "service_invoice_eu"})
+    assert blocked.status_code == 429
+    views._UPLOAD_ATTEMPTS.clear()

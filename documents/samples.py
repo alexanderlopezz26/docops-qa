@@ -47,6 +47,21 @@ SAMPLES: dict[str, dict[str, object]] = {
             "Total: 810.00",
         ],
     },
+    "service_invoice_eu": {
+        "filename": "INV-2026-5520-Helios-Robotics.pdf",
+        "lines": [
+            "COMMERCIAL INVOICE",
+            "Order Number: INV-2026-5520",
+            "Order Date: 2026-12-10",
+            "Supplier: Helios Robotics GmbH",
+            "Currency: EUR",
+            "PLC Calibration Service | Qty 6 | Unit Price 180.00 | Line Total 1080.00",
+            "Safety Relay Module | Qty 3 | Unit Price 140.00 | Line Total 420.00",
+            "Subtotal: 1500.00",
+            "Tax: 285.00",
+            "Total: 1785.00",
+        ],
+    },
 }
 
 
