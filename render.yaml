@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: docops-qa-web
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: DOCOPS_DEPLOYMENT_MODE
+        value: "server"
+      - key: DOCOPS_HTTPS_ONLY
+        value: "1"
+      - key: DOCOPS_TRUST_PROXY
+        value: "1"
+      - key: DOCOPS_USE_SYSTEM_CA
+        value: "1"
+      - key: DOCOPS_SECRET_KEY
+        generateValue: true
+      - key: DOCOPS_ALLOWED_HOSTS
+        sync: false
+      - key: DOCOPS_CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
