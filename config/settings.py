@@ -43,7 +43,18 @@ TEMPLATES = [{
         "django.template.context_processors.request",
     ]},
 }]
-DATABASES = {"default": DEPLOYMENT["database"]}
+_DB_DEFAULT = dict(DEPLOYMENT["database"])
+if _DB_DEFAULT.get("ENGINE") == "django.db.backends.postgresql":
+    _DB_DEFAULT.setdefault("CONN_MAX_AGE", 60)
+    _DB_DEFAULT.setdefault("CONN_HEALTH_CHECKS", True)
+DATABASES = {"default": _DB_DEFAULT}
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "docops-preview-cache",
+        "OPTIONS": {"MAX_ENTRIES": 512},
+    }
+}
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"

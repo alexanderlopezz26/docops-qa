@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 from time import monotonic
 
@@ -18,6 +19,16 @@ from .domain import ALLOWED_OCR_LANGUAGES
 
 class OCREngineError(Exception):
     pass
+
+
+@lru_cache(maxsize=8)
+def _installed_tesseract_langs(command: str) -> frozenset[str]:
+    output = subprocess.run(
+        [command, "--list-langs"],
+        capture_output=True, text=True, check=True,
+        timeout=3,
+    ).stdout.splitlines()
+    return frozenset(line.strip() for line in output if line.strip())
 
 
 class TesseractEngine:
@@ -32,15 +43,14 @@ class TesseractEngine:
     def _check_languages(self, languages: str, remaining: float) -> None:
         if languages not in ALLOWED_OCR_LANGUAGES:
             raise OCREngineError("ocr_language_unsupported")
+        if remaining <= 0:
+            raise OCREngineError("ocr_timeout")
         try:
-            installed = subprocess.run(
-                [self.command, "--list-langs"],
-                capture_output=True, text=True, check=True,
-                timeout=min(remaining, 3),
-            ).stdout.splitlines()
+            installed = _installed_tesseract_langs(self.command)
         except (OSError, subprocess.SubprocessError):
+            _installed_tesseract_langs.cache_clear()
             raise OCREngineError("ocr_unavailable") from None
-        if not set(languages.split("+")).issubset(set(installed)):
+        if not set(languages.split("+")).issubset(installed):
             raise OCREngineError("ocr_language_missing")
 
     def run_tsv(self, raster: Path, page_number: int, languages: str, deadline: float, *, psm: str = "6"):
