@@ -1,4 +1,100 @@
 document.addEventListener("DOMContentLoaded", function () {
+  var THEME_KEY = "docops.theme";
+  var VALID_THEMES = { system: 0, light: 1, dark: 2 };
+  var mediaDark = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  var reducedMotion = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+
+  function effectiveTheme(choice) {
+    if (choice === "light" || choice === "dark") return choice;
+    return mediaDark && mediaDark.matches ? "dark" : "light";
+  }
+
+  function applyThemeState(choice) {
+    var normalized = Object.prototype.hasOwnProperty.call(VALID_THEMES, choice) ? choice : "system";
+    document.documentElement.setAttribute("data-theme", normalized);
+    document.body.setAttribute("data-theme", normalized);
+    var meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) meta.setAttribute("content", normalized === "system" ? "light dark" : normalized);
+    var nativeSel = document.getElementById("ui-theme");
+    if (nativeSel && nativeSel.value !== normalized) nativeSel.value = normalized;
+    var groups = document.querySelectorAll(".theme-segmented");
+    for (var g = 0; g < groups.length; g++) {
+      groups[g].setAttribute("data-active-index", String(VALID_THEMES[normalized]));
+    }
+    var btns = document.querySelectorAll("button[data-theme-choice]");
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].setAttribute("aria-pressed", btns[b].getAttribute("data-theme-choice") === normalized ? "true" : "false");
+    }
+  }
+
+  var initialTheme = document.documentElement.getAttribute("data-theme") || document.body.getAttribute("data-theme") || "system";
+  applyThemeState(initialTheme);
+
+  function switchThemeWithReveal(nextTheme, triggerEvent, triggerEl) {
+    var prevChoice = document.documentElement.getAttribute("data-theme") || "system";
+    var prevMode = effectiveTheme(prevChoice);
+    var nextMode = effectiveTheme(nextTheme);
+    try { localStorage.setItem(THEME_KEY, nextTheme); } catch (e) {}
+
+    var canTransition =
+      prevMode !== nextMode &&
+      typeof document.startViewTransition === "function" &&
+      !(reducedMotion && reducedMotion.matches);
+
+    if (canTransition) {
+      var x, y;
+      if (triggerEvent && typeof triggerEvent.clientX === "number" && triggerEvent.detail > 0) {
+        x = triggerEvent.clientX;
+        y = triggerEvent.clientY;
+      } else if (triggerEl && typeof triggerEl.getBoundingClientRect === "function") {
+        var r = triggerEl.getBoundingClientRect();
+        x = r.left + r.width / 2;
+        y = r.top + r.height / 2;
+      } else {
+        x = window.innerWidth / 2;
+        y = 34;
+      }
+      var endRadius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+      document.documentElement.classList.add("theme-transitioning");
+      try {
+        var vt = document.startViewTransition(function () { applyThemeState(nextTheme); });
+        vt.ready.then(function () {
+          document.documentElement.animate(
+            { clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + endRadius + "px at " + x + "px " + y + "px)"] },
+            { duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)", pseudoElement: "::view-transition-new(root)" }
+          );
+        }).catch(function () {});
+        vt.finished.finally(function () { document.documentElement.classList.remove("theme-transitioning"); });
+      } catch (e) {
+        document.documentElement.classList.remove("theme-transitioning");
+        applyThemeState(nextTheme);
+      }
+    } else {
+      applyThemeState(nextTheme);
+    }
+
+    var themeForm = document.querySelector("form[data-theme-form]");
+    if (themeForm && typeof window.fetch === "function") {
+      var fd = new FormData(themeForm);
+      fd.set("theme", nextTheme);
+      window.fetch(themeForm.action, { method: "POST", body: fd, credentials: "same-origin" }).catch(function () {});
+    }
+  }
+
+  var themeButtons = document.querySelectorAll("button[data-theme-choice]");
+  for (var tb = 0; tb < themeButtons.length; tb++) {
+    themeButtons[tb].addEventListener("click", function (ev) {
+      var btn = ev.currentTarget;
+      switchThemeWithReveal(btn.getAttribute("data-theme-choice") || "system", ev, btn);
+    });
+  }
+
+  window.addEventListener("storage", function (ev) {
+    if (ev.key === THEME_KEY && ev.newValue && Object.prototype.hasOwnProperty.call(VALID_THEMES, ev.newValue)) {
+      applyThemeState(ev.newValue);
+    }
+  });
+
   var selectors = document.querySelectorAll("select[data-autosubmit]");
   for (var i = 0; i < selectors.length; i++) {
     selectors[i].addEventListener("change", function (event) {

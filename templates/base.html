@@ -4,8 +4,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="docops-theme" content="{{ request.DOCOPS_THEME|default:'system' }}">
   <title>{% block title %}DocOps QA{% endblock %}</title>
   <link rel="icon" href="{% static 'favicon.png' %}" type="image/png">
+  <script src="{% static 'theme-init.js' %}"></script>
   <link rel="stylesheet" href="{% static 'app.css' %}">
   <script src="{% static 'app.js' %}" defer></script>
 </head>
@@ -32,10 +35,22 @@
           <form method="post" action="{% url 'logout' %}" class="pref-form">{% csrf_token %}<button class="quiet" type="submit">{% trans "Sign out" %}</button></form>
         {% endif %}
         <div class="pref-controls">
-          <form method="post" action="{% url 'set-theme' %}" class="pref-form">
+          <form method="post" action="{% url 'set-theme' %}" class="pref-form" data-theme-form>
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <div class="theme-segmented" role="group" aria-label="{% trans 'Theme' %}" data-active-index="{% if request.DOCOPS_THEME == 'light' %}1{% elif request.DOCOPS_THEME == 'dark' %}2{% else %}0{% endif %}">
+              <span class="theme-segmented-indicator" aria-hidden="true"></span>
+              <button type="button" class="theme-seg-btn" data-theme-choice="system" aria-pressed="{% if request.DOCOPS_THEME == 'system' or not request.DOCOPS_THEME %}true{% else %}false{% endif %}" title="{% trans 'System' %}" aria-label="{% trans 'System' %}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+              </button>
+              <button type="button" class="theme-seg-btn" data-theme-choice="light" aria-pressed="{% if request.DOCOPS_THEME == 'light' %}true{% else %}false{% endif %}" title="{% trans 'Light' %}" aria-label="{% trans 'Light' %}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+              </button>
+              <button type="button" class="theme-seg-btn" data-theme-choice="dark" aria-pressed="{% if request.DOCOPS_THEME == 'dark' %}true{% else %}false{% endif %}" title="{% trans 'Dark' %}" aria-label="{% trans 'Dark' %}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              </button>
+            </div>
             <label class="visually-hidden" for="ui-theme">{% trans "Theme" %}</label>
-            <select id="ui-theme" name="theme" aria-label="{% trans 'Theme' %}" data-autosubmit="1">
+            <select id="ui-theme" class="visually-hidden theme-native-select" name="theme" tabindex="-1" aria-hidden="true" data-autosubmit="1">
               <option value="system"{% if request.DOCOPS_THEME == "system" or not request.DOCOPS_THEME %} selected{% endif %}>{% trans "System" %}</option>
               <option value="light"{% if request.DOCOPS_THEME == "light" %} selected{% endif %}>{% trans "Light" %}</option>
               <option value="dark"{% if request.DOCOPS_THEME == "dark" %} selected{% endif %}>{% trans "Dark" %}</option>
@@ -44,11 +59,14 @@
           </form>
           <form method="post" action="{% url 'set-language' %}" class="pref-form">
             {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-            <label class="visually-hidden" for="ui-language">{% trans "Interface language" %}</label>
-            <select id="ui-language" name="language" aria-label="{% trans 'Interface language' %}" data-autosubmit="1">
-              <option value="en"{% if LANGUAGE_CODE == "en" %} selected{% endif %}>English</option>
-              <option value="es"{% if LANGUAGE_CODE == "es" %} selected{% endif %}>Español</option>
-            </select>
+            <label class="lang-pill" for="ui-language">
+              <svg class="util-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14.5 14.5 0 0 0 0 18M12 3a14.5 14.5 0 0 1 0 18"/></svg>
+              <span class="visually-hidden">{% trans "Interface language" %}</span>
+              <select id="ui-language" name="language" aria-label="{% trans 'Interface language' %}" data-autosubmit="1">
+                <option value="en"{% if LANGUAGE_CODE == "en" %} selected{% endif %}>English</option>
+                <option value="es"{% if LANGUAGE_CODE == "es" %} selected{% endif %}>Español</option>
+              </select>
+            </label>
             <noscript><button class="quiet" type="submit">{% trans "Apply" %}</button></noscript>
           </form>
         </div>

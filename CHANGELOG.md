@@ -14,6 +14,7 @@ All notable changes to **DocOps QA** are documented in this file. Prebuilt Windo
 - Added 1-click realistic B2B sample PDF loader (`/samples/load/`: EN PO, ES PO, and math-discrepancy HITL review sample), Drag & Drop PDF dropzone with loading feedback, skeleton shimmer utilities, Bandit SAST in CI, and optional `.github/workflows/deploy-web.yml`.
 - Added color-coded OCR confidence pills, keyboard-shortcut review toolbar, responsive mobile split-pane switcher (`< 900px`) on `detail.html`, 4th EU service invoice sample, and bounded per-user upload rate limiting (`429`).
 - Added opt-in 1-click Demo Operator sign-in (`DOCOPS_DEMO_MODE=1`, `/demo-login/` with non-staff `demo_operator` and unusable password), public sandbox privacy notice, and 3-step quick-start guide on `login.html`.
+- Redesigned appearance controls with a 3-state segmented control (System / Light / Dark), zero-FOUC `theme-init.js`, and circular `document.startViewTransition()` clip-path reveal with async server persistence; unified PDF dropzone styling and improved mobile header and 2×2 KPI ergonomics.
 
 ## v0.8.0 — 2026-12-26
 
