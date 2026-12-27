@@ -48,7 +48,7 @@ from documents.models import (
     TolerancePolicy,
     Vendor,
 )
-from documents.onboarding_demo import SAMPLE_CFDI_40_XML, _render_procurement_pdf, load_enterprise_demo_dataset
+from documents.onboarding_demo import SAMPLE_CFDI_40_XML, _render_procurement_pdf
 from documents.reconciliation import run_reconciliation
 from documents.reviewers import REVIEWER_GROUP
 from documents.services import WorkflowError

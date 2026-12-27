@@ -398,6 +398,7 @@ def parse_and_validate_cfdi40(xml_bytes: bytes) -> dict[str, Any]:
             "emisor_rfc": emisor_rfc,
             "emisor_regimen": emisor_regimen,
             "receptor_rfc": receptor_rfc,
+            "receptor_nombre": receptor_nombre,
             "receptor_uso_cfdi": receptor_uso,
             "receptor_regimen": receptor_regimen,
             "metodo_pago": metodo_pago,

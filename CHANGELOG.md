@@ -2,6 +2,18 @@
 
 All notable changes to **DocOps QA** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/docops-qa/releases).
 
+## v0.9.0 — 2026-12-27
+
+### Added — Enterprise Procurement Document Intelligence
+- **2-Way & 3-Way Document Reconciliation (`documents/reconciliation.py`, `/reconciliation/`):** matches Purchase Orders, Goods Receipts, and Supplier Invoices (including multi-PO invoices and partial receipts) with vendor SKU cross-references, fuzzy product matching, hierarchical tolerances (`field > doc_type > vendor > company`), 8 discrepancy detectors (`qty_mismatch`, `missing_line_item`, `duplicate_invoice`, `price_variance`, `tax_amount_inconsistency`, `pending_receipt`, `incomplete_document`, `unknown_vendor`), and a strict invariant preventing matches based solely on equal totals.
+- **Exception & Approval Workbench with Segregation of Duties (`documents/exceptions.py`, `/exceptions/`):** prioritized queue (`critical`/`high`/`medium`/`low`), reviewer assignment, escalation, comments, evidence, optimistic `revision` locking (`409`), and SoD policy enforcement (`403`) blocking preparers/modifiers from self-approving restricted exceptions.
+- **Per-Field Calibrated Confidence & Risk Policies (`documents/calibration.py`, `/analytics/`):** replaced global confidence thresholds with per-field/per-document-type calibration, mandatory critical-field checks, unknown-format detection, `auto_approved`/`human_review`/`rejected` policies, and empirical ECE & False-Accept Rate analytics by field and vendor.
+- **Multi-Document Coverage & Isolated SAT CFDI 4.0 Validator (`documents/document_types.py`, `documents/fiscal_mx.py`):** added reusable templates and classification for POs, supplier invoices, goods receipts, credit notes, delivery notes, account statements, and XXE-safe Mexican SAT CFDI 4.0 XML validation with Anexo 20 catalogs, XML-vs-PDF cross-checking, and an explicit non-certification legal disclaimer.
+- **Enterprise Integrations & Native Excel Export (`documents/integrations.py`, `documents/xlsx_export.py`, `/integrations/`, `/documents/exports/xlsx/`):** added REST API, HMAC-SHA256 Webhook, ERPNext, Odoo, and zero-dependency native `.xlsx` OOXML export adapters with connectivity tests, field mapping, dry-run previews, idempotent deduplication, retries, diagnostics, and credential masking.
+- **Scalable Persistent Job Queue (`documents/job_queue.py`, `manage.py run_docops_worker`):** scaled batch uploads to 50 files (`BATCH_MAX_FILES = 50`, `DATA_UPLOAD_MAX_NUMBER_FILES = 50`) backed by durable `ProcessingJob` records with duplicate prevention, cancellation, retries, restart recovery (`recover_stale_jobs`), and strict per-document OCR fault isolation.
+- **Enterprise Setup Wizard & 1-Click Onboarding Demo (`/setup/`, `/vendors/`, `documents/onboarding_demo.py`):** guided 4-step setup wizard, vendor & tolerance catalog, reviewer role management, 1-click end-to-end procurement demo dataset, 241 new Spanish translations compiled into `django.mo`, and operational documentation (`docs/enterprise-procurement-guide.md`).
+- **Expanded Benchmarks (`scripts/evaluate_enterprise_benchmark.py`):** preserved Northwind (20 POs, 100% detection) and multi-vendor realistic (38 POs, 100% field & line-item accuracy, review F1 1.00) suites while adding a 7-case unseen-vendor stress benchmark with live Tesseract OCR (90.57% overall field accuracy, 0 false accepts under auto-processing).
+
 ## v0.8.1 — 2026-12-26
 
 ### Security

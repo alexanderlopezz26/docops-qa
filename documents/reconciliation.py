@@ -532,7 +532,6 @@ def run_reconciliation(
                 })
         else:
             # 2-way: compare invoiced vs ordered
-            qty_diff = abs(invoiced - ordered)
             qty_tol = max(tols["qty_abs"], ordered * tols["qty_pct"] / Decimal("100"))
             if invoiced > ordered + qty_tol:
                 findings.append({
