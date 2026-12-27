@@ -365,7 +365,7 @@ def push_sync(
 @transaction.atomic
 def retry_sync_log(sync_log: IntegrationSyncLog, actor) -> IntegrationSyncLog:
     """Retry a previously failed IntegrationSyncLog, updating attempt count and diagnostics."""
-    locked = IntegrationSyncLog.objects.select_for_update().select_related("connection", "document", "reconciliation_case").get(
+    locked = IntegrationSyncLog.objects.select_for_update().select_related("connection").get(
         pk=sync_log.pk, owner=actor,
     )
     conn = locked.connection
