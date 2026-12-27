@@ -23,9 +23,15 @@
       {% if user.is_authenticated %}
       <div class="nav-links">
         <a class="nav-link" href="{% url 'queue' %}"{% if request.resolver_match.url_name == 'queue' %} aria-current="page"{% endif %}>{% trans "Purchase orders" %}</a>
+        <a class="nav-link" href="{% url 'reconciliation-list' %}"{% if request.resolver_match.url_name == 'reconciliation-list' or request.resolver_match.url_name == 'reconciliation-detail' %} aria-current="page"{% endif %}>{% trans "Reconciliation" %}</a>
+        <a class="nav-link" href="{% url 'exception-inbox' %}"{% if request.resolver_match.url_name == 'exception-inbox' or request.resolver_match.url_name == 'exception-detail' %} aria-current="page"{% endif %}>{% trans "Exceptions" %}</a>
+        <a class="nav-link" href="{% url 'vendor-list' %}"{% if request.resolver_match.url_name == 'vendor-list' %} aria-current="page"{% endif %}>{% trans "Vendors" %}</a>
+        <a class="nav-link" href="{% url 'integration-list' %}"{% if request.resolver_match.url_name == 'integration-list' %} aria-current="page"{% endif %}>{% trans "Integrations" %}</a>
+        <a class="nav-link" href="{% url 'analytics-dashboard' %}"{% if request.resolver_match.url_name == 'analytics-dashboard' %} aria-current="page"{% endif %}>{% trans "Analytics" %}</a>
         <a class="nav-link" href="{% url 'template-list' %}"{% if request.resolver_match.url_name == 'template-list' or request.resolver_match.url_name == 'template-create' or request.resolver_match.url_name == 'template-edit' %} aria-current="page"{% endif %}>{% trans "Templates" %}</a>
         <a class="nav-link" href="{% url 'assigned-reviews' %}"{% if request.resolver_match.url_name == 'assigned-reviews' %} aria-current="page"{% endif %}>{% trans "Assigned reviews" %}</a>
         <a class="nav-link" href="{% url 'export-orders' %}"{% if request.resolver_match.url_name == 'export-orders' %} aria-current="page"{% endif %}>{% trans "Exports" %}</a>
+        <a class="nav-link" href="{% url 'setup-wizard' %}"{% if request.resolver_match.url_name == 'setup-wizard' %} aria-current="page"{% endif %}>{% trans "Setup" %}</a>
         <a class="nav-link" href="{% url 'database-settings' %}"{% if request.resolver_match.url_name == 'database-settings' %} aria-current="page"{% endif %}>{% trans "Database" %}</a>
       </div>
       {% endif %}

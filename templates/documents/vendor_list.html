@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans 'Vendors and tolerances' %} — DocOps QA{% endblock %}
+{% block content %}
+  <div class="heading">
+    <span class="eyebrow">{% trans 'Master data and rules' %}</span>
+    <h1>{% trans 'Vendor catalog and tolerances' %}</h1>
+    <p class="muted">{% trans 'Maintain approved suppliers, SKU cross-references, and configurable tolerance and confidence policies.' %}</p>
+  </div>
+
+  {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="review-grid">
+    <section class="card">
+      <h2>{% trans 'Add or update vendor' %}</h2>
+      <form method="post" class="enterprise-form">
+        {% csrf_token %}
+        <input type="hidden" name="form_kind" value="vendor">
+        <label for="v-name">{% trans 'Legal name' %}</label>
+        <input id="v-name" name="name" maxlength="160" required>
+        <div class="form-grid-2">
+          <div>
+            <label for="v-tax">{% trans 'Tax ID / RFC' %}</label>
+            <input id="v-tax" name="tax_id" maxlength="40" placeholder="TPM180522K89">
+          </div>
+          <div>
+            <label for="v-code">{% trans 'Vendor code' %}</label>
+            <input id="v-code" name="vendor_code" maxlength="60" placeholder="VEND-001">
+          </div>
+        </div>
+        <label for="v-currency">{% trans 'Default currency' %}</label>
+        <input id="v-currency" name="default_currency" maxlength="3" value="USD" required>
+        <label for="v-aliases">{% trans 'Alternate names (one per line)' %}</label>
+        <textarea id="v-aliases" name="aliases" rows="2"></textarea>
+        <label for="v-skus">{% trans 'Vendor SKU mappings (vendor_sku=internal_sku per line)' %}</label>
+        <textarea id="v-skus" name="sku_mappings" rows="3" placeholder="NW-OPT-24=SKU-OPT-01"></textarea>
+        <button type="submit">{% trans 'Save vendor' %}</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>{% trans 'Add tolerance and confidence policy' %}</h2>
+      <form method="post" class="enterprise-form">
+        {% csrf_token %}
+        <input type="hidden" name="form_kind" value="policy">
+        <label for="p-name">{% trans 'Policy name' %}</label>
+        <input id="p-name" name="policy_name" maxlength="120" required>
+        <div class="form-grid-2">
+          <div>
+            <label for="p-vendor">{% trans 'Scope vendor (optional)' %}</label>
+            <select id="p-vendor" name="policy_vendor">
+              <option value="">{% trans 'All vendors (company default)' %}</option>
+              {% for v in vendors %}<option value="{{ v.pk }}">{{ v.name }}</option>{% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="p-doctype">{% trans 'Document type (optional)' %}</label>
+            <select id="p-doctype" name="policy_doc_type">
+              <option value="">{% trans 'All document types' %}</option>
+              {% for code, label in doc_types %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div>
+            <label for="p-price-pct">{% trans 'Price tolerance (%)' %}</label>
+            <input id="p-price-pct" name="price_tolerance_pct" value="2.00">
+          </div>
+          <div>
+            <label for="p-price-abs">{% trans 'Price tolerance (abs)' %}</label>
+            <input id="p-price-abs" name="price_tolerance_abs" value="1.00">
+          </div>
+          <div>
+            <label for="p-qty-pct">{% trans 'Qty tolerance (%)' %}</label>
+            <input id="p-qty-pct" name="qty_tolerance_pct" value="0.00">
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div>
+            <label for="p-conf-auto">{% trans 'Auto confidence floor' %}</label>
+            <input id="p-conf-auto" name="min_confidence_auto" value="0.92">
+          </div>
+          <div>
+            <label for="p-conf-rev">{% trans 'Review confidence floor' %}</label>
+            <input id="p-conf-rev" name="min_confidence_review" value="0.72">
+          </div>
+          <div>
+            <label for="p-sod">{% trans 'Require SoD above amount' %}</label>
+            <input id="p-sod" name="require_segregation_above" value="1000.00">
+          </div>
+        </div>
+        <label for="p-crit">{% trans 'Critical fields (comma-separated)' %}</label>
+        <input id="p-crit" name="critical_fields" value="order_number,supplier,total,tax_id">
+        <label class="confirm"><input type="checkbox" name="allow_auto_approve"> {% trans 'Allow automatic approval when all calibrated thresholds pass' %}</label>
+        <button type="submit" class="secondary">{% trans 'Save policy' %}</button>
+      </form>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>{% trans 'Registered vendors' %} ({{ vendors|length }})</h2>
+    {% if vendors %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Registered vendors' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Vendor' %}</th>
+              <th scope="col">{% trans 'Tax ID / RFC' %}</th>
+              <th scope="col">{% trans 'Code' %}</th>
+              <th scope="col">{% trans 'Currency' %}</th>
+              <th scope="col">{% trans 'SKU mappings' %}</th>
+              <th scope="col">{% trans 'Documents' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for v in vendors %}
+            <tr>
+              <td><strong>{{ v.name }}</strong></td>
+              <td><code>{{ v.tax_id|default:"—" }}</code></td>
+              <td>{{ v.vendor_code|default:"—" }}</td>
+              <td>{{ v.default_currency }}</td>
+              <td>{{ v.sku_mappings|length }}</td>
+              <td>{{ v.doc_count }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">{% trans 'No vendors registered yet.' %}</div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>{% trans 'Active tolerance policies' %} ({{ policies|length }})</h2>
+    {% if policies %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Active tolerance policies' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Policy' %}</th>
+              <th scope="col">{% trans 'Scope' %}</th>
+              <th scope="col">{% trans 'Price tol' %}</th>
+              <th scope="col">{% trans 'Qty tol' %}</th>
+              <th scope="col">{% trans 'Auto floor' %}</th>
+              <th scope="col">{% trans 'SoD limit' %}</th>
+              <th scope="col">{% trans 'Auto-approve' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in policies %}
+            <tr>
+              <td><strong>{{ p.name }}</strong></td>
+              <td>{{ p.vendor.name|default:"Company" }}{% if p.document_type %} / {{ p.document_type }}{% endif %}{% if p.field_key %} / {{ p.field_key }}{% endif %}</td>
+              <td>{{ p.price_tolerance_pct }}% / {{ p.price_tolerance_abs }}</td>
+              <td>{{ p.qty_tolerance_pct }}% / {{ p.qty_tolerance_abs }}</td>
+              <td>{{ p.min_confidence_auto }}</td>
+              <td>{{ p.require_segregation_above }}</td>
+              <td>{% if p.allow_auto_approve %}{% trans 'Enabled' %}{% else %}{% trans 'Review only' %}{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">{% trans 'Using default built-in tolerances.' %}</div>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -74,6 +74,12 @@ def extract(content, *, ocr=True, confidence_floor=None, template=None):
                     issues.append(extra)
         if result.get("ocr_error"):
             issues.append({"field": "", "code": result["ocr_error"]})
-        result.update(values=values, evidence=evidence, issues=issues, line_items=line_items)
+        result.update(
+            values=values,
+            evidence=evidence,
+            issues=issues,
+            line_items=line_items,
+            raw_lines=[{"text": ln.get("text", ""), "page": ln.get("page", 1)} for ln in raw_lines[:40]],
+        )
     result["duration_ms"] = round((monotonic() - started) * 1000)
     return result

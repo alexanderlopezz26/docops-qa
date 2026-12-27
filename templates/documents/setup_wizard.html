@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans 'Setup wizard' %} — DocOps QA{% endblock %}
+{% block content %}
+  <div class="heading">
+    <span class="eyebrow">{% trans 'Onboarding and administration' %}</span>
+    <h1>{% trans 'Enterprise setup wizard' %}</h1>
+    <p class="muted">{% trans 'Configure your organization profile, reusable procurement templates, Segregation of Duties roles, and 1-click demo dataset.' %}</p>
+  </div>
+
+  {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+  <section class="kpi-grid" aria-label="{% trans 'Workspace readiness' %}">
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Vendors' %}</span>
+      <span class="kpi-value">{{ vendor_count }}</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Tolerance policies' %}</span>
+      <span class="kpi-value">{{ policy_count }}</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Documents' %}</span>
+      <span class="kpi-value">{{ doc_count }}</span>
+    </div>
+    <div class="kpi-card kpi-approved">
+      <span class="kpi-label">{% trans 'Reconciliation cases' %}</span>
+      <span class="kpi-value">{{ case_count }}</span>
+    </div>
+  </section>
+
+  <div class="review-grid">
+    <section class="card">
+      <h2>{% trans 'Step 1 — Organization profile' %}</h2>
+      <form method="post" class="enterprise-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="save_org">
+        <label for="org-name">{% trans 'Company name' %}</label>
+        <input id="org-name" name="company_name" value="{{ setup.company_name }}" maxlength="160" required>
+        <div class="form-grid-2">
+          <div>
+            <label for="org-currency">{% trans 'Base currency' %}</label>
+            <input id="org-currency" name="base_currency" value="{{ setup.base_currency }}" maxlength="3" required>
+          </div>
+          <div>
+            <label for="org-jur">{% trans 'Fiscal jurisdiction' %}</label>
+            <select id="org-jur" name="jurisdiction">
+              <option value="MX"{% if setup.jurisdiction == "MX" %} selected{% endif %}>MX (SAT CFDI 4.0)</option>
+              <option value="US"{% if setup.jurisdiction == "US" %} selected{% endif %}>US (Generic Procurement)</option>
+              <option value="EU"{% if setup.jurisdiction == "EU" %} selected{% endif %}>EU (Generic Procurement)</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit">{% trans 'Save organization profile' %}</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>{% trans 'Step 2 — Reusable procurement templates' %}</h2>
+      <p class="muted">{% trans 'Install ready-to-use bilingual templates for Purchase Orders, Supplier Invoices, Goods Receipts, Credit Notes, Delivery Notes, and Account Statements.' %}</p>
+      <form method="post" class="action">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="install_templates">
+        <button type="submit" class="secondary">{% trans 'Install all procurement templates' %}</button>
+      </form>
+      <hr class="divider">
+      <h2>{% trans 'Step 4 — Enterprise demo dataset' %}</h2>
+      <p class="muted">{% trans 'Load a reproducible end-to-end procurement scenario: clean 3-way match, discrepant 3-way match with Exception Ticket, and SAT CFDI 4.0 XML validation.' %}</p>
+      <form method="post" class="action">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="load_demo">
+        <button type="submit" data-loading-label="{% trans 'Loading demo dataset…' %}">{% trans 'Load enterprise demo dataset' %}</button>
+      </form>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>{% trans 'Step 3 — Users and Segregation of Duties roles' %}</h2>
+    {% if can_manage_roles and users %}
+      <p class="muted">{% trans 'Grant or revoke the independent reviewer role. Under Segregation of Duties, operators who upload or edit a document cannot approve restricted exceptions.' %}</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Users and roles' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Username' %}</th>
+              <th scope="col">{% trans 'Role' %}</th>
+              <th scope="col">{% trans 'Action' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for u in users %}
+            <tr>
+              <td><strong>{{ u.username }}</strong></td>
+              <td>
+                {% if u.pk in reviewer_ids %}<span class="status approved">{% trans 'Independent reviewer' %}</span>
+                {% else %}<span class="status">{% trans 'Operator' %}</span>{% endif %}
+              </td>
+              <td>
+                <form method="post" class="inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="toggle_reviewer">
+                  <input type="hidden" name="user_id" value="{{ u.pk }}">
+                  <button type="submit" class="button quiet button-small">
+                    {% if u.pk in reviewer_ids %}{% trans 'Revoke reviewer' %}{% else %}{% trans 'Grant reviewer' %}{% endif %}
+                  </button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">{% trans 'Role administration is restricted to administrator accounts or local CLI management (manage.py set_reviewer).' %}</p>
+    {% endif %}
+  </section>
+{% endblock %}

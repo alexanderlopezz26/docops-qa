@@ -285,7 +285,7 @@ class CloudflareAccessGuard:
 
 class UploadLimit:
     BATCH_PATHS = ("/documents/batch/", "/api/v1/documents/batch/")
-    BATCH_LIMIT = 40 * 1024 * 1024
+    BATCH_LIMIT = 100 * 1024 * 1024
 
     def __init__(self, get_response):
         self.get_response = get_response

@@ -1582,3 +1582,150 @@ button:active:not(:disabled), .button:active:not(:disabled) {
   .review-grid[data-active-pane="source"] > section:not(.source) { display: none; }
   .review-grid[data-active-pane="fields"] > section.source { display: none; }
 }
+
+
+/* Enterprise Procurement Intelligence additions (semantic tokens only) */
+@media (min-width: 681px) {
+  .nav {
+    row-gap: 0.5rem;
+    padding-block: 0.6rem 0.45rem;
+  }
+  .brand {
+    order: 1;
+  }
+  .account {
+    order: 2;
+  }
+  .nav-links {
+    order: 3;
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--border-subtle);
+    scrollbar-width: thin;
+  }
+}
+
+@media (max-width: 680px) {
+  .nav-links {
+    mask-image: linear-gradient(to right, #000 0%, #000 94%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 94%, transparent 100%);
+  }
+}
+
+.nav-links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.nav-link {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.enterprise-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.form-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.code-preview {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  overflow-x: auto;
+  max-height: 360px;
+}
+
+.divider {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: var(--space-4) 0;
+}
+
+:is(input, select, textarea):user-invalid {
+  border-color: var(--danger-fg);
+  background: var(--danger-bg);
+}
+
+.status-matched,
+.status-completed,
+.status-success,
+.status-approved,
+.status-resolved {
+  background: var(--success-bg);
+  color: var(--success-fg);
+  border-color: var(--success-border);
+}
+
+.status-partial,
+.status-in_review,
+.status-retrying,
+.status-dry_run,
+.status-open,
+.prio-medium {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+  border-color: var(--warning-border);
+}
+
+.status-discrepancy,
+.status-duplicate,
+.status-escalated,
+.status-rejected,
+.status-failed,
+.prio-critical,
+.prio-high {
+  background: var(--danger-bg);
+  color: var(--danger-fg);
+  border-color: var(--danger-border);
+}
+
+.prio-low,
+.status-queued,
+.status-running,
+.status-cancelled,
+.status-incomplete {
+  background: var(--neutral-bg);
+  color: var(--neutral-fg);
+  border-color: var(--neutral-border);
+}
+
+@media (max-width: 900px) {
+  .form-grid-2,
+  .form-grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .nav-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}

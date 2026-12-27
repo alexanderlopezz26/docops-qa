@@ -115,7 +115,7 @@ def test_upgrade_flags_open_stacked_orders_without_changing_approved_history(cli
     from django.utils import timezone
 
     before = [("documents", "0003_independent_review")]
-    after = [("documents", "0009_line_items_and_batches")]
+    after = [("documents", "0011_enterprise_procurement_intelligence")]
     MigrationExecutor(connection).migrate(before)
     try:
         historical_apps = MigrationExecutor(connection).loader.project_state(before).apps

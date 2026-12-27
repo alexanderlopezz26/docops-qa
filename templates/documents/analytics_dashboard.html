@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans 'Analytics and queue' %} — DocOps QA{% endblock %}
+{% block content %}
+  <div class="heading">
+    <span class="eyebrow">{% trans 'Quality, calibration and throughput' %}</span>
+    <h1>{% trans 'Procurement analytics and job queue' %}</h1>
+    <p class="muted">{% trans 'Monitor calibrated extraction precision, false-accept rates, reconciliation match rates, and persistent background job isolation.' %}</p>
+  </div>
+
+  {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+  <section class="kpi-grid" aria-label="{% trans 'Operational KPIs' %}">
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Total documents' %}</span>
+      <span class="kpi-value">{{ total_docs }}</span>
+    </div>
+    <div class="kpi-card kpi-approved">
+      <span class="kpi-label">{% trans 'Reconciliation match rate' %}</span>
+      <span class="kpi-value">{{ match_rate }}%</span>
+    </div>
+    <div class="kpi-card kpi-ready">
+      <span class="kpi-label">{% trans 'Auto-approval rate' %}</span>
+      <span class="kpi-value">{{ auto_rate }}%</span>
+    </div>
+    <div class="kpi-card kpi-attention">
+      <span class="kpi-label">{% trans 'Human review rate' %}</span>
+      <span class="kpi-value">{{ review_rate }}%</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans 'Confidence calibration and empirical accuracy' %}</h2>
+      <a class="button quiet" href="{% url 'analytics-dashboard' %}?format=json">{% trans 'Export JSON report' %}</a>
+    </div>
+    <div class="meta-row">
+      <span class="meta-chip">{% trans 'Observations' %}: {{ calibration.total_observations }}</span>
+      <span class="meta-chip">{% trans 'Unknown formats flagged' %}: {{ unknown_fmt_docs }}</span>
+      {% if calibration.overall_accuracy != None %}
+        <span class="meta-chip">{% trans 'Empirical accuracy' %}: {{ calibration.overall_accuracy|floatformat:3 }}</span>
+        <span class="meta-chip">{% trans 'False accept rate' %}: {{ calibration.false_accept_rate|floatformat:3 }}</span>
+        <span class="meta-chip">ECE: {{ calibration.expected_calibration_error|floatformat:3 }}</span>
+      {% endif %}
+    </div>
+
+    {% if calibration.by_field %}
+      <h3>{% trans 'Accuracy by field' %}</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Accuracy by field' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Field' %}</th>
+              <th scope="col">{% trans 'Samples' %}</th>
+              <th scope="col">{% trans 'Empirical accuracy' %}</th>
+              <th scope="col">{% trans 'Avg calibrated confidence' %}</th>
+              <th scope="col">{% trans 'False accept rate' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for key, m in calibration.by_field.items %}
+            <tr>
+              <td><code>{{ key }}</code></td>
+              <td>{{ m.count }}</td>
+              <td>{{ m.accuracy|floatformat:3 }}</td>
+              <td>{{ m.avg_confidence|floatformat:3 }}</td>
+              <td>{{ m.false_accept_rate|floatformat:3 }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">{% trans 'Approve or correct documents to populate empirical field calibration metrics.' %}</p>
+    {% endif %}
+
+    {% if calibration.by_vendor %}
+      <h3>{% trans 'Accuracy by vendor' %}</h3>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Accuracy by vendor' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Vendor' %}</th>
+              <th scope="col">{% trans 'Samples' %}</th>
+              <th scope="col">{% trans 'Empirical accuracy' %}</th>
+              <th scope="col">{% trans 'Avg calibrated confidence' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for vname, m in calibration.by_vendor.items %}
+            <tr>
+              <td>{{ vname }}</td>
+              <td>{{ m.count }}</td>
+              <td>{{ m.accuracy|floatformat:3 }}</td>
+              <td>{{ m.avg_confidence|floatformat:3 }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans 'Persistent processing job queue' %}</h2>
+      <div class="downloads">
+        <form method="post" class="inline-form">
+          {% csrf_token %}<input type="hidden" name="job_action" value="drain">
+          <button type="submit" class="button secondary button-small">{% trans 'Process queued jobs' %}</button>
+        </form>
+        <form method="post" class="inline-form">
+          {% csrf_token %}<input type="hidden" name="job_action" value="recover_stale">
+          <button type="submit" class="button quiet button-small">{% trans 'Recover stale jobs' %}</button>
+        </form>
+      </div>
+    </div>
+    {% if jobs %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Processing jobs' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Document' %}</th>
+              <th scope="col">{% trans 'Job status' %}</th>
+              <th scope="col">{% trans 'Attempts' %}</th>
+              <th scope="col">{% trans 'Error' %}</th>
+              <th scope="col">{% trans 'Controls' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for j in jobs %}
+            <tr>
+              <td><a href="{% url 'detail' j.document.pk %}">{{ j.document.source_name }}</a></td>
+              <td><span class="status status-{{ j.status }}">{{ j.get_status_display }}</span></td>
+              <td>{{ j.attempts }} / {{ j.max_attempts }}</td>
+              <td><small>{{ j.error_code|default:"—" }}</small></td>
+              <td>
+                {% if j.status == "queued" or j.status == "retrying" %}
+                <form method="post" class="inline-form">
+                  {% csrf_token %}<input type="hidden" name="job_action" value="cancel"><input type="hidden" name="job_id" value="{{ j.pk }}">
+                  <button type="submit" class="button quiet button-small">{% trans 'Cancel' %}</button>
+                </form>
+                {% elif j.status == "failed" or j.status == "cancelled" %}
+                <form method="post" class="inline-form">
+                  {% csrf_token %}<input type="hidden" name="job_action" value="retry"><input type="hidden" name="job_id" value="{{ j.pk }}">
+                  <button type="submit" class="button secondary button-small">{% trans 'Retry' %}</button>
+                </form>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">{% trans 'No queued or historical background jobs yet.' %}</div>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans 'Enterprise integrations' %} — DocOps QA{% endblock %}
+{% block content %}
+  <div class="heading">
+    <span class="eyebrow">{% trans 'ERP and export connectors' %}</span>
+    <h1>{% trans 'Enterprise integrations' %}</h1>
+    <p class="muted">{% trans 'Configure REST API, HMAC Webhook, ERPNext, Odoo, or CSV/Excel adapters with credential tests, dry-run previews, idempotent sync, and retries.' %}</p>
+  </div>
+
+  {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans 'Direct exports' %}</h2>
+      <div class="downloads">
+        <a class="button" href="{% url 'export-xlsx' %}">{% trans 'Download Excel (.xlsx)' %}</a>
+        <a class="button secondary" href="{% url 'export-orders' %}">{% trans 'Approved CSV / JSON' %}</a>
+      </div>
+    </div>
+    <p class="muted">{% trans 'Export documents, line items, and reconciliation cases into a multi-sheet native Excel (.xlsx) workbook with formula-injection protection.' %}</p>
+  </section>
+
+  {% if preview_payload %}
+  <section class="card">
+    <h2>{% trans 'Dry-run sync payload preview' %}</h2>
+    <pre class="code-preview">{{ preview_payload }}</pre>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>{% trans 'Configure connection' %}</h2>
+    <form method="post" class="enterprise-form">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create">
+      <div class="form-grid-3">
+        <div>
+          <label for="int-name">{% trans 'Connection name' %}</label>
+          <input id="int-name" name="name" maxlength="120" required>
+        </div>
+        <div>
+          <label for="int-adapter">{% trans 'Adapter' %}</label>
+          <select id="int-adapter" name="adapter_type">
+            {% for code, label in adapter_types %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="int-auth">{% trans 'Authentication' %}</label>
+          <select id="int-auth" name="auth_type">
+            {% for code, label in auth_types %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+      </div>
+      <label for="int-url">{% trans 'Endpoint URL (HTTP or HTTPS)' %}</label>
+      <input id="int-url" name="endpoint_url" type="url" maxlength="500" placeholder="https://erp.example.com/api/resource/Purchase%20Invoice">
+      <div class="form-grid-3">
+        <div>
+          <label for="int-token">{% trans 'Bearer token / API key' %}</label>
+          <input id="int-token" name="auth_token" type="password" autocomplete="off">
+        </div>
+        <div>
+          <label for="int-api-key">{% trans 'ERPNext API key / Username' %}</label>
+          <input id="int-api-key" name="auth_api_key" autocomplete="off">
+        </div>
+        <div>
+          <label for="int-secret">{% trans 'API secret / HMAC secret' %}</label>
+          <input id="int-secret" name="auth_hmac_secret" type="password" autocomplete="off">
+        </div>
+      </div>
+      <label for="int-mapping">{% trans 'Field mapping JSON (optional)' %}</label>
+      <textarea id="int-mapping" name="field_mapping" rows="2" placeholder='{"order_number": "po_ref", "total": "grand_total"}'></textarea>
+      <button type="submit">{% trans 'Save connection' %}</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>{% trans 'Configured connections' %} ({{ connections|length }})</h2>
+    {% if connections %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Configured connections' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Name' %}</th>
+              <th scope="col">{% trans 'Adapter' %}</th>
+              <th scope="col">{% trans 'Endpoint' %}</th>
+              <th scope="col">{% trans 'Health' %}</th>
+              <th scope="col">{% trans 'Actions' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in connections %}
+            <tr>
+              <td><strong>{{ c.name }}</strong><br><small class="muted">{{ c.get_auth_type_display }}</small></td>
+              <td><span class="meta-chip">{{ c.get_adapter_type_display }}</span></td>
+              <td><code>{{ c.endpoint_url|default:"Local export" }}</code></td>
+              <td>
+                {% if c.last_test_ok == True %}<span class="status approved">{% trans 'Verified' %}</span>
+                {% elif c.last_test_ok == False %}<span class="status failed">{% trans 'Failed' %}</span>
+                {% else %}<span class="status">{% trans 'Untested' %}</span>{% endif %}
+                {% if c.last_test_message %}<br><small class="muted">{{ c.last_test_message|truncatechars:80 }}</small>{% endif %}
+              </td>
+              <td>
+                <form method="post" class="inline-actions">
+                  {% csrf_token %}
+                  <input type="hidden" name="connection_id" value="{{ c.pk }}">
+                  {% if docs %}
+                  <select name="document_id" aria-label="{% trans 'Select document' %}">
+                    {% for d in docs %}<option value="{{ d.pk }}">{{ d.source_name|truncatechars:28 }}</option>{% endfor %}
+                  </select>
+                  {% endif %}
+                  <button type="submit" name="action" value="test" class="button quiet button-small">{% trans 'Test' %}</button>
+                  <button type="submit" name="action" value="dry_run" class="button quiet button-small">{% trans 'Preview' %}</button>
+                  <button type="submit" name="action" value="push" class="button secondary button-small">{% trans 'Sync' %}</button>
+                </form>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">{% trans 'No integration connections configured yet.' %}</div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>{% trans 'Synchronization logs and diagnostics' %}</h2>
+    {% if logs %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Synchronization logs' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Connection' %}</th>
+              <th scope="col">{% trans 'Document' %}</th>
+              <th scope="col">{% trans 'Status' %}</th>
+              <th scope="col">{% trans 'HTTP / Attempts' %}</th>
+              <th scope="col">{% trans 'Diagnostics' %}</th>
+              <th scope="col">{% trans 'Retry' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for lg in logs %}
+            <tr>
+              <td>{{ lg.connection.name }}</td>
+              <td>{{ lg.document.source_name|default:"—" }}</td>
+              <td><span class="status status-{{ lg.status }}">{{ lg.get_status_display }}</span></td>
+              <td>{{ lg.http_status|default:"—" }} / {{ lg.attempt_count }}</td>
+              <td><small>{{ lg.error_message|default:lg.response_excerpt|truncatechars:100 }}</small></td>
+              <td>
+                {% if lg.status == "failed" %}
+                <form method="post" class="inline-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="retry">
+                  <input type="hidden" name="log_id" value="{{ lg.pk }}">
+                  <button type="submit" class="button quiet button-small">{% trans 'Retry' %}</button>
+                </form>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">{% trans 'No synchronization events recorded yet.' %}</div>
+    {% endif %}
+  </section>
+{% endblock %}

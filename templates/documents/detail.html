@@ -10,6 +10,9 @@
       {% if pending or returned %}
         <span class="status needs_review">{{ document.get_review_state_display }}</span>
       {% else %}<span class="status {{ document.status }}">{{ document.get_status_display }}</span>{% endif %}
+      <span class="meta-chip">{{ document.get_document_type_display }}</span>
+      {% if document.reconciliation_status != "unmatched" %}<span class="meta-chip">{{ document.get_reconciliation_status_display }}</span>{% endif %}
+      <span class="meta-chip">{{ document.get_risk_decision_display }}</span>
       {% if run %}
         <span class="meta-chip">{{ run.method|default:"Extraction" }}</span>
         <span class="meta-chip">{{ run.duration_ms }} ms</span>
@@ -30,10 +33,12 @@
   <div class="review-grid" data-review-grid data-active-pane="source">
     <section class="card source">
       <div class="card-title">
-        <h2>{% trans 'Source PDF' %}</h2>
+        <h2>{% if document.source_format == "xml" %}{% trans 'Source XML' %}{% else %}{% trans 'Source PDF' %}{% endif %}</h2>
         {% if owner %}<a class="button quiet" href="{% url 'source' document.pk %}">{% trans 'Download' %}</a>{% endif %}
       </div>
-      {% if document.page_count %}
+      {% if document.source_format == "xml" and source_xml_preview %}
+        <pre class="code-preview">{{ source_xml_preview }}</pre>
+      {% elif document.page_count %}
         {% for page in pages %}
           <figure id="source-page-{{ page }}" tabindex="-1">
             <div class="preview-stage" data-preview-page="{{ page }}">
@@ -70,6 +75,12 @@
             {% if editable %}<label for="field-{{ field.key }}">{{ field.label }}</label>
             <label class="confirm"><input type="checkbox" name="confirm_{{ field.key }}"{% if field.selected %} checked{% endif %}> {% trans 'Include' %} {{ field.label }}</label>
             {% else %}<strong>{{ field.label }}</strong>{% endif %}
+            {% if field.calibrated_pct != None %}
+              <span class="meta-chip confidence-chip {% if field.calibrated_pct >= 92 %}conf-high{% elif field.calibrated_pct >= 75 %}conf-med{% else %}conf-low{% endif %}">
+                {% trans 'Calibrated' %} {{ field.calibrated_pct }}%
+              </span>
+            {% endif %}
+            {% if field.is_critical %}<span class="meta-chip">{% trans 'Critical field' %}</span>{% endif %}
           </div>
           {% if editable %}<input id="field-{{ field.key }}" name="{{ field.key }}" value="{{ field.value }}" maxlength="200">
           {% else %}<p class="value">{{ field.value|default:"—" }}</p>{% endif %}
@@ -141,6 +152,38 @@
       {% endif %}
     </section>
   </div>
+  {% if fiscal_validation %}
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans 'Fiscal structural validation' %} ({{ fiscal_validation.standard|default:"CFDI 4.0" }})</h2>
+      {% if fiscal_validation.valid_structure and fiscal_validation.valid_catalogs and fiscal_validation.valid_arithmetic %}
+        <span class="status approved">{% trans 'Structure and catalogs valid' %}</span>
+      {% else %}
+        <span class="status needs_review">{% trans 'Validation findings' %}</span>
+      {% endif %}
+    </div>
+    <p class="notice">{{ fiscal_validation.disclaimer }}</p>
+    <div class="meta-row">
+      {% if fiscal_validation.metadata.uuid %}<span class="meta-chip">UUID: {{ fiscal_validation.metadata.uuid }}</span>{% endif %}
+      {% if fiscal_validation.metadata.emisor_rfc %}<span class="meta-chip">RFC: {{ fiscal_validation.metadata.emisor_rfc }}</span>{% endif %}
+      {% if fiscal_validation.metadata.metodo_pago %}<span class="meta-chip">{{ fiscal_validation.metadata.metodo_pago }} / {{ fiscal_validation.metadata.forma_pago }}</span>{% endif %}
+      {% if fiscal_validation.metadata.receptor_uso_cfdi %}<span class="meta-chip">UsoCFDI: {{ fiscal_validation.metadata.receptor_uso_cfdi }}</span>{% endif %}
+    </div>
+  </section>
+  {% endif %}
+  {% if linked_cases or linked_exceptions %}
+  <section class="card">
+    <h2>{% trans 'Linked reconciliation and exceptions' %}</h2>
+    <div class="meta-row">
+      {% for c in linked_cases %}
+        <a class="button quiet button-small" href="{% url 'reconciliation-detail' c.pk %}">{{ c.get_match_type_display }} ({{ c.get_status_display }})</a>
+      {% endfor %}
+      {% for t in linked_exceptions %}
+        <a class="button secondary button-small" href="{% url 'exception-detail' t.pk %}">{{ t.title }} ({{ t.get_status_display }})</a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
   {% if line_items %}
   <section class="card">
     <div class="card-title">

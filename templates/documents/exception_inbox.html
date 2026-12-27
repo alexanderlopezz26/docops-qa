@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans 'Exception workbench' %} — DocOps QA{% endblock %}
+{% block content %}
+  <div class="heading">
+    <span class="eyebrow">{% trans 'Governance and approvals' %}</span>
+    <h1>{% trans 'Exception workbench' %}</h1>
+    <p class="muted">{% trans 'Prioritized queue for extraction, reconciliation, duplicate, and fiscal exceptions with Segregation of Duties enforcement.' %}</p>
+  </div>
+
+  <section class="kpi-grid" aria-label="{% trans 'Exception summary' %}">
+    <div class="kpi-card kpi-attention">
+      <span class="kpi-label">{% trans 'Active exceptions' %}</span>
+      <span class="kpi-value">{{ counts.active|default:0 }}</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Open' %}</span>
+      <span class="kpi-value">{{ counts.open|default:0 }}</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Escalated' %}</span>
+      <span class="kpi-value">{{ counts.escalated|default:0 }}</span>
+    </div>
+    <div class="kpi-card kpi-approved">
+      <span class="kpi-label">{% trans 'Decided' %}</span>
+      <span class="kpi-value">{{ counts.decided|default:0 }}</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <form method="get" action="{% url 'exception-inbox' %}" class="queue-filters">
+      <div>
+        <label for="exc-status">{% trans 'Status' %}</label>
+        <select id="exc-status" name="status">
+          <option value="active"{% if status_filter == "active" %} selected{% endif %}>{% trans 'Active queue' %}</option>
+          <option value="all"{% if status_filter == "all" %} selected{% endif %}>{% trans 'All statuses' %}</option>
+          {% for code, label in statuses %}
+            <option value="{{ code }}"{% if status_filter == code %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="exc-category">{% trans 'Category' %}</label>
+        <select id="exc-category" name="category">
+          <option value="">{% trans 'All categories' %}</option>
+          {% for code, label in categories %}
+            <option value="{{ code }}"{% if category_filter == code %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit">{% trans 'Apply filters' %}</button>
+    </form>
+
+    {% if tickets %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Exception tickets' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Priority' %}</th>
+              <th scope="col">{% trans 'Exception' %}</th>
+              <th scope="col">{% trans 'Category' %}</th>
+              <th scope="col">{% trans 'Status' %}</th>
+              <th scope="col">{% trans 'Prepared by' %}</th>
+              <th scope="col">{% trans 'Assigned to' %}</th>
+              <th scope="col">{% trans 'Policy' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for t in tickets %}
+            <tr>
+              <td><span class="status prio-{{ t.priority }}">{{ t.get_priority_display }}</span></td>
+              <td><a class="doc-title-link" href="{% url 'exception-detail' t.pk %}">{{ t.title }}</a></td>
+              <td><span class="meta-chip">{{ t.get_category_display }}</span></td>
+              <td><span class="status status-{{ t.status }}">{{ t.get_status_display }}</span></td>
+              <td>{{ t.prepared_by.get_username }}</td>
+              <td>{{ t.assigned_to.get_username|default:"—" }}</td>
+              <td>{% if t.requires_segregation %}<span class="meta-chip">{% trans 'SoD required' %}</span>{% else %}<span class="meta-chip">{% trans 'Standard' %}</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">{% trans 'No exception tickets in this view.' %}</div>
+    {% endif %}
+  </section>
+{% endblock %}

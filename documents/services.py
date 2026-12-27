@@ -7,20 +7,25 @@ from concurrent.futures import ThreadPoolExecutor
 from django.db import close_old_connections, transaction
 from django.utils import timezone
 
+from .calibration import calibrate_extraction, record_field_outcomes
+from .document_types import classify_document_type, extract_related_po_numbers
 from .domain import (
     EXTRACTOR_VERSION, PDF_LIMIT, normalize_label, normalize_value,
     schema_fields, stacked_review_issues, validate,
 )
 from .extraction import extract
+from .fiscal_mx import XML_SIZE_LIMIT, parse_and_validate_cfdi40
+from .job_queue import drain_pending_jobs, enqueue_document_job
 from .models import (
-    ApprovedRecord, AuditEvent, BatchUpload, Document,
+    ApprovedRecord, AuditEvent, BatchUpload, Document, DocumentType,
     ExtractionRun, RejectedUpload, SourcePDF,
 )
+from .reconciliation import match_vendor
 from .template_services import ensure_default_template, template_snapshot
 from .reviewers import eligible_reviewers, is_reviewer
 
 logger = logging.getLogger(__name__)
-BATCH_MAX_FILES = 10
+BATCH_MAX_FILES = 50
 _BATCH_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="docops-batch")
 
 Status = Document.Status
@@ -44,33 +49,74 @@ def reject_upload(actor, code, status=400):
     raise WorkflowError(code, status)
 
 
-def upload(actor, pdf, template=None):
-    if pdf is None or not pdf.name.lower().endswith(".pdf"):
-        reject_upload(actor, "pdf_extension_required")
-    if pdf.content_type not in {"application/pdf", "application/octet-stream"}:
-        reject_upload(actor, "pdf_media_type_required")
-    if not 0 < pdf.size <= PDF_LIMIT:
-        reject_upload(actor, "file_size_limit", 413)
-    content = pdf.read(PDF_LIMIT + 1)
+def _validate_document_upload(uploaded_file, *, allow_xml=True):
+    if uploaded_file is None:
+        raise WorkflowError("pdf_extension_required")
+    lower_name = (uploaded_file.name or "").lower()
+    is_xml = allow_xml and lower_name.endswith(".xml")
+    if is_xml:
+        allowed_xml_types = {"application/xml", "text/xml", "application/octet-stream", "text/plain"}
+        if uploaded_file.content_type not in allowed_xml_types:
+            raise WorkflowError("pdf_media_type_required")
+        if not 0 < uploaded_file.size <= XML_SIZE_LIMIT:
+            raise WorkflowError("file_size_limit", 413)
+        content = uploaded_file.read(XML_SIZE_LIMIT + 1)
+        if len(content) > XML_SIZE_LIMIT:
+            raise WorkflowError("file_size_limit", 413)
+        stripped = content.lstrip()
+        if not (stripped.startswith(b"<?xml") or stripped.startswith(b"<")):
+            raise WorkflowError("pdf_signature_required")
+        name = uploaded_file.name.replace("\\", "/").split("/")[-1]
+        name = "".join(character for character in name if character.isprintable())[:200] or "upload.xml"
+        return name, content, Document.SourceFormat.XML
+
+    if not lower_name.endswith(".pdf"):
+        raise WorkflowError("pdf_extension_required")
+    if uploaded_file.content_type not in {"application/pdf", "application/octet-stream"}:
+        raise WorkflowError("pdf_media_type_required")
+    if not 0 < uploaded_file.size <= PDF_LIMIT:
+        raise WorkflowError("file_size_limit", 413)
+    content = uploaded_file.read(PDF_LIMIT + 1)
     if len(content) > PDF_LIMIT:
-        reject_upload(actor, "file_size_limit", 413)
+        raise WorkflowError("file_size_limit", 413)
     if not re.match(rb"%PDF-[12]\.[0-9](?:\r|\n)", content[:12]):
-        reject_upload(actor, "pdf_signature_required")
+        raise WorkflowError("pdf_signature_required")
+    name = uploaded_file.name.replace("\\", "/").split("/")[-1]
+    name = "".join(character for character in name if character.isprintable())[:200] or "upload.pdf"
+    return name, content, Document.SourceFormat.PDF
+
+
+def upload(actor, pdf, template=None, *, document_type=None):
+    try:
+        name, content, source_format = _validate_document_upload(pdf, allow_xml=True)
+    except WorkflowError as err:
+        reject_upload(actor, err.code, err.status)
     template = template or ensure_default_template(actor)
     if template.owner_id != actor.pk or not template.is_active:
         raise WorkflowError("invalid_template", 404)
-    name = pdf.name.replace("\\", "/").split("/")[-1]
-    name = "".join(character for character in name if character.isprintable())[:200] or "upload.pdf"
-    return store_pdf(actor, name, content, template=template)
+    inferred_type = document_type or (
+        DocumentType.CFDI_XML if source_format == Document.SourceFormat.XML else template.document_type
+    )
+    return store_pdf(
+        actor, name, content, template=template,
+        source_format=source_format, document_type=inferred_type,
+    )
 
 
 @transaction.atomic
-def store_pdf(actor, name, content, *, template=None):
-    defaults = {"source_name": name}
+def store_pdf(actor, name, content, *, template=None, source_format=None, document_type=None):
+    fmt = source_format or Document.SourceFormat.PDF
+    defaults = {"source_name": name, "source_format": fmt}
+    if document_type:
+        defaults["document_type"] = document_type
+    elif fmt == Document.SourceFormat.XML:
+        defaults["document_type"] = DocumentType.CFDI_XML
     if template is not None:
         if template.owner_id != actor.pk or not template.is_active:
             raise WorkflowError("invalid_template", 404)
         defaults.update(template=template, template_snapshot=template_snapshot(template))
+        if not document_type and fmt == Document.SourceFormat.PDF:
+            defaults["document_type"] = template.document_type
     document, created = Document.objects.get_or_create(
         owner=actor, checksum=hashlib.sha256(content).hexdigest(), defaults=defaults,
     )
@@ -137,28 +183,70 @@ def process(document, actor, *, retry=False, revision=None):
         return document
 
     schema = document.template_snapshot or None
-    result = extract(bytes(document.source.content), template=schema)
+    if document.source_format == Document.SourceFormat.XML:
+        result = parse_and_validate_cfdi40(bytes(document.source.content))
+    else:
+        result = extract(bytes(document.source.content), template=schema)
     error = result.get("error", "")
     values = result.get("values", {})
     line_items = result.get("line_items", [])
-    issues = [*result.get("issues", []), *stacked_review_issues(values, result.get("evidence", {}))]
+    evidence = result.get("evidence", {})
+    fiscal_validation = result.get("fiscal_validation", {})
+    issues = [*result.get("issues", []), *stacked_review_issues(values, evidence)]
     if not error:
         dup_issue = detect_business_duplicate(document, values)
         if dup_issue:
             issues.append(dup_issue)
     if error:
         issues = [{"field": "", "code": error}]
+
+    # Classify procurement document type, extract PO references, match vendor catalog, and calibrate confidence.
+    raw_lines = result.get("raw_lines") or [
+        {"text": f"{k}: {m.get('raw', '')}"}
+        for k, ms in (evidence or {}).items()
+        for m in ms
+    ]
+    template_doc_type = (document.template.document_type if document.template_id else "") or document.document_type
+    doc_type = classify_document_type(
+        raw_lines,
+        filename=document.source_name,
+        source_format=document.source_format,
+        template_doc_type=template_doc_type,
+    )
+    related_pos = result.get("related_po_numbers") or extract_related_po_numbers(raw_lines, values)
+    vendor = match_vendor(document.owner, values.get("supplier", ""), values.get("tax_id", ""))
+    cal = calibrate_extraction(
+        values=values,
+        evidence=evidence,
+        issues=issues,
+        document_type=doc_type,
+        schema=schema,
+        vendor=vendor,
+        owner=document.owner,
+        error_code=error,
+    )
+
     document.page_count = result.get("page_count", 0)
     document.values = values
     document.line_items = line_items
     document.issues = issues
+    document.document_type = doc_type
+    document.vendor = vendor
+    document.related_po_numbers = related_pos
+    document.fiscal_validation = fiscal_validation
+    document.confidence_summary = cal
+    document.risk_decision = cal["risk_decision"]
     document.status = Status.FAILED if error else (Status.REVIEW if issues else Status.READY)
     document.revision += 1
-    document.save(update_fields=["page_count", "values", "line_items", "issues", "status", "revision"])
+    document.save(update_fields=[
+        "page_count", "values", "line_items", "issues", "document_type", "vendor",
+        "related_po_numbers", "fiscal_validation", "confidence_summary", "risk_decision",
+        "status", "revision",
+    ])
     run = ExtractionRun.objects.create(
         document=document, version=EXTRACTOR_VERSION, method=result.get("method", ""),
-        duration_ms=result["duration_ms"], error_code=error, ocr_error=result.get("ocr_error", ""),
-        evidence=result.get("evidence", {}), values=values, line_items=line_items, issues=issues,
+        duration_ms=result.get("duration_ms", 0), error_code=error, ocr_error=result.get("ocr_error", ""),
+        evidence=evidence, values=values, line_items=line_items, issues=issues,
         template_snapshot=schema or {},
     )
     event(document, actor, "extracted", run_id=run.id, status=document.status, retry=retry)
@@ -296,6 +384,11 @@ def approve(document, actor, revision):
         document.review_state = ReviewState.COMPLETED
     document.revision += 1
     document.save(update_fields=["status", "review_state", "revision"])
+    record_field_outcomes(
+        document,
+        document.values,
+        was_auto_accepted=(document.risk_decision == Document.RiskDecision.AUTO_APPROVED),
+    )
     event(document, actor, "approved")
     return document
 
@@ -365,47 +458,18 @@ def promote_template_alias(document, actor, field_key, alias_text):
 
 
 def _run_batch_worker(batch_id, doc_ids, actor_id, *, manage_connections=True):
-    from django.contrib.auth import get_user_model
-
     if manage_connections:
         close_old_connections()
     try:
-        actor = get_user_model().objects.get(pk=actor_id)
-        batch = BatchUpload.objects.get(pk=batch_id)
-        batch.status = BatchUpload.Status.PROCESSING
-        batch.save(update_fields=["status"])
-        processed = 0
-        failed = batch.failed_files
-        for doc_id in doc_ids:
-            try:
-                doc = Document.objects.get(pk=doc_id, owner=actor)
-                if doc.status == Status.UPLOADED:
-                    doc = process(doc, actor)
-                processed += 1
-                if doc.status == Status.FAILED:
-                    failed += 1
-            except Exception:
-                logger.exception("Batch processing failed for document %s", doc_id)
-                failed += 1
-                processed += 1
-            BatchUpload.objects.filter(pk=batch_id).update(
-                processed_files=processed, failed_files=failed,
-            )
-        final_status = (
-            BatchUpload.Status.COMPLETED_WITH_ERRORS
-            if failed > 0
-            else BatchUpload.Status.COMPLETED
-        )
-        BatchUpload.objects.filter(pk=batch_id).update(
-            status=final_status, completed_at=timezone.now(),
-        )
+        BatchUpload.objects.filter(pk=batch_id).update(status=BatchUpload.Status.PROCESSING)
+        drain_pending_jobs(batch_id=batch_id, limit=max(len(doc_ids) + 5, BATCH_MAX_FILES), manage_connections=False)
     finally:
         if manage_connections:
             close_old_connections()
 
 
 def upload_batch(actor, files, template=None, *, sync=None):
-    """Validate and queue up to BATCH_MAX_FILES PDFs for non-blocking background extraction."""
+    """Validate and queue up to BATCH_MAX_FILES PDFs/XMLs via persistent ProcessingJob records."""
     if not files or not 1 <= len(files) <= BATCH_MAX_FILES:
         raise WorkflowError("invalid_batch_size")
     template = template or ensure_default_template(actor)
@@ -420,17 +484,18 @@ def upload_batch(actor, files, template=None, *, sync=None):
     )
     accepted = []
     rejected = []
-    for pdf in files:
+    for item in files:
         try:
-            name, content = _validate_pdf_upload(pdf)
+            name, content, source_format = _validate_document_upload(item, allow_xml=True)
         except WorkflowError as err:
             RejectedUpload.objects.create(actor=actor, reason=err.code)
-            rejected.append({"name": getattr(pdf, "name", "unknown"), "error": err.code})
+            rejected.append({"name": getattr(item, "name", "unknown"), "error": err.code})
             continue
-        doc, created = store_pdf(actor, name, content, template=template)
+        doc, created = store_pdf(actor, name, content, template=template, source_format=source_format)
         if doc.batch_id is None:
             doc.batch = batch
             doc.save(update_fields=["batch"])
+        enqueue_document_job(doc, actor, batch=batch)
         accepted.append((doc, created))
 
     batch.failed_files = len(rejected)
