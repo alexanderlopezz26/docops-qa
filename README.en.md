@@ -1,4 +1,4 @@
-# DocOps QA — Purchase-Order Extraction & Human-in-the-Loop QA Platform
+# DocOps QA — Enterprise Procurement Document Intelligence Platform
 
 [![CI](https://github.com/alexanderlopezz26/docops-qa/actions/workflows/ci.yml/badge.svg)](https://github.com/alexanderlopezz26/docops-qa/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/alexanderlopezz26/docops-qa)](https://github.com/alexanderlopezz26/docops-qa/releases/latest)
@@ -8,7 +8,7 @@
 
 **Idioma / Language:** [Español](README.md) · [English](README.en.md)
 
-**DocOps QA** is a local-first **Django** and **PostgreSQL** platform that turns native and scanned purchase-order PDFs into reviewed, auditable records ready for **CSV / JSON** handoff. It combines multi-layout spatial header and line-item extraction, bounded local OCR (**PDFium** + **Tesseract**, with optional **RapidOCR**), visual bounding-box evidence highlighting, independent two-account review (*Human-in-the-Loop*), **full ES / EN internationalization**, and a self-contained Windows x64 portable build.
+**DocOps QA** is a local-first enterprise **Django** and **PostgreSQL** platform that transforms procurement documents (**purchase orders, supplier invoices, goods receipts, CFDI 4.0 XML, credit notes, delivery notes, and account statements**) into structured, calibrated, reconciled, auditable records ready for ERP integration or **CSV / JSON / Excel (`.xlsx`)** export. It preserves local execution and Windows x64 portability, bounded **PDFium + Tesseract** OCR (with optional **RapidOCR**), visual bounding-box evidence highlighting, independent review with **Segregation of Duties (SoD)**, and full **ES / EN** internationalization.
 
 ---
 
@@ -16,13 +16,13 @@
 
 | Module | Description |
 | --- | --- |
-| **Spatial & Line-Item Extraction** | 5-pass spatial parser (native PDFium text + Tesseract OCR `eng`/`spa`/`spa+eng`), automatic rotated-page recovery, structured `line_items` table extraction, and `Decimal` arithmetic reconciliation. |
-| **Visual HITL Review & Audit** | CSP-safe bounding-box overlays on PDF page previews, optimistic concurrency control (`revision`), independent two-account approval workflow, and transactional PostgreSQL audit trails. |
-| **Configurable Templates & Dry-Run** | Custom document profiles with field aliases/synonyms, data types, date-order rules (deliberately deferring ambiguous numeric dates such as `03/04/2026` to human review), OCR language allowlists, zero-write template dry-run (`/templates/<id>/test/`), and audited alias promotion during review. |
-| **Batch Uploads & Exports** | Bounded asynchronous multi-PDF uploads (`BatchUpload`), exact SHA-256 and business duplicate detection (`order_number` + supplier), and single or multi-order spreadsheet-safe CSV / JSON exports. |
-| **Full ES / EN i18n & Resilience** | Complete Django translation catalog (`django.po`/`django.mo`), localized error pages (`403`/`404`/`500`), localized HTTP `503` recovery when PostgreSQL is unavailable (preserving strict JSON API contracts), and Light / Dark / System themes. |
-| **Versioned REST API (`/api/v1/`)** | Session + CSRF authenticated endpoints for uploads, batches, review workflows, assignments, returns, approvals, and exports. |
-| **Windows x64 Portable Build** | Self-contained `DocOps-Portable-Windows-x64.zip` with native tray launcher (`DocOps.exe`), embedded CPython 3.14.11, up to 5 **DPAPI**-encrypted PostgreSQL profiles, and opt-in **Cloudflare Tunnel + 6-digit PIN** remote access. |
+| **2-Way & 3-Way Reconciliation** | Matching engine (`documents/reconciliation.py`) across Purchase Orders, Goods Receipts (GRN), and Supplier Invoices. Handles fuzzy product descriptions, vendor SKU alias cross-references (`Vendor.sku_mappings`), partial receipts, multi-PO invoices, and hierarchical tolerances (`field > document_type > vendor > company`). Detects 8 discrepancy classes and **never** declares a match solely on equal grand totals. |
+| **Exception Workbench & SoD** | Prioritized inbox (`/exceptions/`) with reviewer assignment, escalation, comments, evidence, optimistic `revision` locking (`409`), and **Segregation of Duties** enforcement (`403` when preparers or editors attempt to approve restricted exceptions). |
+| **Calibrated Confidence & Risk Policies** | Per-field and per-document-type calibration (`documents/calibration.py`) without arbitrary global thresholds, mandatory review on critical fields, unknown-format detection (`unknown_format`), `auto_approved` / `human_review` / `rejected` routing policies, and empirical per-field/per-vendor precision, ECE, and False-Accept Rate analytics (`/analytics/`). |
+| **Multi-Document & Isolated CFDI 4.0** | Classification and reusable templates for POs, invoices, goods receipts, credit notes, delivery notes, and account statements (`documents/document_types.py`). Isolated Mexican **SAT CFDI 4.0** XML validator (`documents/fiscal_mx.py`) with XXE protection, structural/arithmetic/Anexo 20 catalog checks, XML-vs-PDF cross-checking, and an explicit legal disclaimer (does not certify fiscal validity, perform timbrado, or replace PAC/SAT verification). |
+| **Enterprise Integrations & Native Excel** | Connectors console (`/integrations/`) for **REST API**, **Webhook (HMAC-SHA256)**, **ERPNext**, **Odoo**, and **CSV / native Excel (`.xlsx` zero-dependency OOXML)** with live connectivity tests, field mapping, dry-run previews, idempotent deduplication, retries, diagnostics, and credential masking. |
+| **Scalable Persistent Job Queue (up to 50 files)** | Durable `ProcessingJob` queue (`documents/job_queue.py` + `manage.py run_docops_worker`) with per-document states, duplicate prevention, cancellation, controlled retries, restart recovery (`recover_stale_jobs`), and strict per-document fault isolation inside bounded OCR subprocesses (`512 MiB` / `35 s`). |
+| **Setup Wizard, Demo Onboarding & UI/UX** | Guided setup wizard (`/setup/`), vendor catalog (`/vendors/`), 1-click full enterprise demo dataset, 3-state segmented theme selector with circular reveal, zero FOUC, WCAG 2.2 AA light/dark modes, and responsive layouts verified in Playwright (`360px`–`1440px`, `overflowX === 0`). |
 
 ---
 
@@ -30,29 +30,34 @@
 
 ```mermaid
 flowchart LR
-    Browser["Browser / Standalone Window\n(ES/EN + Visual BBox HITL)"] <--> Django["Django + Waitress\n(Local HTTP + /api/v1/)"]
-    Launcher["Windows Tray Launcher\n(DocOps.exe + DPAPI Profiles)"] --> Django
-    Django <--> PG[("PostgreSQL 18\nTransactions, Locks & Audit")]
-    Django --> Worker["Bounded Subprocess Worker\n(512 MiB / Timeout)"]
-    Worker --> PDFium["pypdfium2\nNative Text & Raster"]
-    Worker --> OCR["Tesseract OCR (eng/spa)\n(Optional RapidOCR)"]
+    Browser["Bilingual ES/EN UI + /api/v1/\n(BBox Review, Reconciliation, Exceptions)"] <--> Django["Django + Waitress\n(Local / Web / Portable)"]
+    Launcher["DocOps.exe Tray Launcher\n(DPAPI Profiles + Opt-in Tunnel)"] --> Django
+    Django <--> PG[("PostgreSQL 18\nLocks, Audit & ProcessingJob")]
+    Django --> Worker["Bounded Subprocess Worker\n(512 MiB / 35 s)"]
+    Worker --> PDFium["pypdfium2 + Tesseract\n(Optional RapidOCR)"]
+    Django --> CFDI["Isolated SAT CFDI 4.0 Validator\n(XXE-Safe XML + Catalogs)"]
+    PDFium --> Cal["Per-Field Calibration & Risk Policy"]
+    CFDI --> Cal
+    Cal --> Recon["2-Way / 3-Way Reconciliation\n(PO <-> GRN <-> Invoice)"]
+    Recon --> Exc["Exception Workbench (SoD)"]
+    Exc --> ERP["Enterprise Integrations\n(REST, HMAC Webhook, ERPNext, Odoo, .xlsx)"]
 ```
 
 ```text
 ├── config/            # Django settings, PostgreSQL profiles, deployment checks, runtime paths, Cloudflare Tunnel
-├── documents/         # Models, spatial extraction domain, OCR adapters, bounded worker, services, views
+├── documents/         # Models, spatial extraction, OCR, calibration, reconciliation, exceptions, CFDI 4.0, persistent queue, integrations
 ├── launcher/          # Self-contained Windows x64 tray launcher (DocOps.exe)
 ├── locale/            # Compiled Django message catalogs (ES / EN)
-├── templates/         # HTML templates (queue, BBox detail review, batches, templates, 403/404/500/503)
-├── static/            # Styles and vanilla JS under strict CSP
-├── scripts/           # Benchmark generators, OCR/layout evaluators, and Windows portable build script
-├── docs/              # Architecture, empirical extraction evidence, portable guide, maintenance, CI/CD
-├── tests/             # Automated pytest suite (domain, extraction, workflow, access, i18n, PostgreSQL)
-├── manage.py          # Standard Django management CLI
+├── templates/         # Responsive HTML templates (queue, BBox/XML detail, reconciliation, exceptions, vendors, integrations, analytics, setup)
+├── static/            # Semantic token Design System and Vanilla JS under strict CSP
+├── scripts/           # Preserved & expanded benchmarks, OCR/layout evaluators, Windows portable build script
+├── docs/              # Enterprise operational guide, empirical evidence, portable guide, maintenance, CI/CD
+├── tests/             # Automated pytest suite (domain, extraction, reconciliation, SoD, CFDI 4.0, live HTTP integrations, persistent queue, PostgreSQL)
+├── manage.py          # Standard Django management CLI (includes run_docops_worker, create_operator, set_reviewer)
 └── docops_server.py   # WSGI entrypoint (Waitress) for portable execution
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md), the offline navigable tour in [docs/architecture-tour.html](docs/architecture-tour.html), and extraction / benchmark documentation in [docs/product-rd-features.md](docs/product-rd-features.md).
+See [ARCHITECTURE.md](ARCHITECTURE.md), the operational guide in [docs/enterprise-procurement-guide.md](docs/enterprise-procurement-guide.md), the offline tour in [docs/architecture-tour.html](docs/architecture-tour.html), and extraction documentation in [docs/product-rd-features.md](docs/product-rd-features.md).
 
 ---
 
@@ -84,74 +89,62 @@ $python = ".\.venv\Scripts\python.exe"
 # $env:DOCOPS_TESSERACT = "C:\Program Files\Tesseract-OCR\tesseract.exe"
 
 & $python manage.py migrate
-& $python -m scripts.generate_documents
 & $python manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
-Open `http://127.0.0.1:8000/`. On an empty database, DocOps QA opens local operator registration with an option to seed synthetic demo purchase orders.
+Open `http://127.0.0.1:8000/`, open **Setup (`/setup/`)**, and click **Load enterprise demo dataset** to execute a reproducible end-to-end procurement walkthrough: ingestion → extraction → SAT CFDI 4.0 validation → 3-way matching → exception ticket with SoD → independent approval → ERP/Excel export.
 
-### Two-Account Independent Review Demo
+### Persistent Job Queue Worker & Independent Reviewer Roles
 
 ```powershell
+# Create an independent reviewer account to test Segregation of Duties (SoD)
 & $python manage.py create_operator demo-reviewer
 & $python manage.py set_reviewer demo-reviewer
-```
 
-1. Signed in as your operator account, upload `data/generated/po-00064.pdf`, fix **Total** (`797.07` → `792.07`), save with a note, and assign `demo-reviewer`.
-2. Sign in as `demo-reviewer` in a second browser profile, open **Assigned reviews**, inspect the highlighted source evidence (*bounding box*), and return or approve the order.
-3. Back in the owner account, export the approved **CSV / JSON** snapshot and inspect the full **Audit history**.
+# Drain persistent processing jobs (one-shot or polling)
+& $python manage.py run_docops_worker --once
+```
 
 ---
 
-## REST API (`/api/v1/`)
+## Key UI Routes & REST API (`/api/v1/`)
 
-Authenticated with Django session cookies and `X-CSRFToken` on writes. Review mutations require the current `revision` to guard against concurrent edits.
+Authenticated with Django session cookies and `X-CSRFToken` on writes. Mutations enforce optimistic concurrency control via `revision`.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `GET`, `POST` | `/api/v1/documents/` | List owned documents or upload a PDF |
-| `POST` | `/api/v1/documents/batch/` | Upload a bounded batch of 1–10 PDFs asynchronously |
+| `GET`, `POST` | `/reconciliation/`, `/reconciliation/{id}/` | 2-way & 3-way matching hub with line-level evidence |
+| `GET`, `POST` | `/exceptions/`, `/exceptions/{id}/` | Exception workbench with assignment, escalation, comments, and SoD |
+| `GET`, `POST` | `/vendors/`, `/integrations/`, `/analytics/`, `/setup/` | Vendor catalog & tolerances, ERP connectors, analytics/queue, and setup wizard |
+| `GET` | `/documents/exports/xlsx/` | Native multi-sheet Excel (`.xlsx`) export with formula neutralization |
+| `GET`, `POST` | `/api/v1/documents/` | List owned documents or upload a PDF / CFDI 4.0 XML |
+| `POST` | `/api/v1/documents/batch/` | Queue batches of 1–50 PDFs/XMLs on the persistent job queue |
 | `GET` | `/api/v1/documents/batch/{id}/` | Poll batch progress and per-document results |
-| `GET` | `/api/v1/documents/{id}/` | Read status, extraction summary, line items, and audit history |
-| `GET` | `/api/v1/documents/{id}/fields/` | Read extracted values, issues, and bounding-box evidence |
+| `GET` | `/api/v1/documents/{id}/`, `.../fields/` | Read status, values, issues, calibrated confidence, and bounding boxes |
 | `POST` | `/api/v1/documents/{id}/process/` | Resume or retry extraction |
-| `GET` | `/api/v1/reviews/` | List pending reviews (`?scope=assigned` for reviewer assignments) |
-| `POST` | `/api/v1/reviews/{id}/assign/` | Assign or reassign an independent reviewer |
-| `POST` | `/api/v1/reviews/{id}/return/` | Return an order for corrections |
-| `POST` | `/api/v1/reviews/{id}/corrections/` | Save field corrections and reason |
-| `POST` | `/api/v1/reviews/{id}/approve/` | Approve the snapshot at the current revision |
-| `GET` | `/api/v1/documents/{id}/export/?format=json` | Download approved JSON or CSV (`format=csv`) |
-| `POST` | `/api/v1/documents/exports/` | Download a consolidated CSV for 1–20 `document_ids` |
+| `POST` | `/api/v1/reconciliation/` | Execute 2-way or 3-way reconciliation via JSON |
+| `GET` | `/api/v1/exceptions/` | List active exceptions and Segregation of Duties flags |
+| `GET`, `POST` | `/api/v1/reviews/`, `.../assign/`, `.../return/`, `.../corrections/`, `.../approve/` | Independent review and approval lifecycle |
+| `GET`, `POST` | `/api/v1/documents/{id}/export/`, `/api/v1/documents/exports/` | Approved JSON/CSV export (single or 1–20 orders) |
 
 ---
 
 ## Empirical Evaluation & Benchmarks
 
-Reproducible results on the historical held-out baseline (seed `730031`, 24 unique orders with duplicates excluded) are documented in [docs/extraction-evidence.md](docs/extraction-evidence.md):
+Existing benchmarks remain intact and reproducible alongside an expanded unseen-vendor stress suite (`scripts/evaluate_enterprise_benchmark.py`, with live Tesseract OCR):
 
-| Held-out metric (pre-human review) | Native text only | Native text + OCR |
-| --- | ---: | ---: |
-| Exact fields (clean supported orders) | 48/84 (57.1%) | **84/84 (100%)** |
-| Exact fields (all orders) | 84/168 (50.0%) | **130/168 (77.4%)** |
-| Deferral precision / recall | 18/18 / 18/18 | **12/12 / 12/12** |
-| Critical extraction errors reaching ready state | 0/24 | **0/24** |
-| Extraction latency p50 / p95 | 390 / 533 ms | 530 / 1,187 ms |
+| Benchmark dataset | Scope | Verified metrics |
+| --- | --- | --- |
+| **Northwind POs (Apache-2.0)** | 20 external PDFs | `100%` order/date/supplier/line-item detection; p50 `364 ms`, p95 `405 ms`, `163.0 docs/min` |
+| **Multi-Vendor Realistic POs (7 layouts)** | 38 B2B PDFs | `100%` field accuracy, `100%` line-item counts & totals, review F1 `1.00`, `0` critical errors not deferred; p50 `362 ms` |
+| **Enterprise Unseen Stress Suite** | 7 unseen-vendor cases (2-page fragmented PO, clean & discrepant invoices, credit note, CFDI 4.0 XML, 180° rotated scan, degraded noisy scan) | `90.57%` overall field accuracy (`100%` on native/XML/rotated-180°; `28.6%` on degraded noisy scan safely deferred); `28.6%` auto-eligible / `71.4%` human review; **`0` false accepts** |
 
-Run the reproducible multi-vendor benchmark (38 POs across 7 B2B layouts):
+> Results on these bounded benchmarks are reproducible within their test scope and must **not** be generalized to arbitrary unseen enterprise document layouts. Historical held-out baseline metrics (seed `730031`) are preserved in [docs/extraction-evidence.md](docs/extraction-evidence.md).
 
 ```powershell
 $env:PYTHONPATH = "."
-.\.venv\Scripts\python.exe scripts/evaluate_real_benchmark.py --output artifacts/benchmark.json
+.\.venv\Scripts\python.exe scripts/evaluate_enterprise_benchmark.py --output artifacts/enterprise-benchmark.json
 ```
-
----
-
-## Engineering Lessons & Scope
-
-- **OCR confidence ≠ correctness**: a field can have high OCR confidence and still be wrong. Exact matching measures extraction quality, while missing fields, conflicting evidence, and arithmetic checks determine whether an operator should inspect a result.
-- **Concurrency & auditability**: PostgreSQL row locks serialize review writes, optimistic `revision` checks catch stale views, and storing the approved snapshot in the same transaction as its audit event guarantees traceability.
-- **Local mode vs. shared server**: **Local mode** is the supported default. **Do not set `DOCOPS_DEPLOYMENT_MODE=server`** for team operation until workspace isolation, invitations, administrator member management, and a durable multi-worker OCR queue pass release gates (see [docs/shared-server-architecture.md](docs/shared-server-architecture.md) and [docs/shared-server-runbook.md](docs/shared-server-runbook.md)).
-- **Web / Docker HTTPS deployment**: behind a TLS reverse proxy (Hugging Face Spaces, Render, AWS ALB, or Nginx), set `DOCOPS_HTTPS_ONLY=1`, `DATABASE_URL=postgresql://...` (with `DOCOPS_USE_SYSTEM_CA=1` on Linux to use the system CA bundle), and `${PORT:-8000}` (defaults to `0` for local runs). Includes 1-click realistic B2B sample loading (`/samples/load/`), Drag & Drop PDF dropzone, Bandit SAST in CI, and optional `.github/workflows/deploy-web.yml`.
 
 ---
 
@@ -164,5 +157,5 @@ $env:DOCOPS_TEST_POSTGRES = "1"
 & $python -m pytest -q
 ```
 
-- **CI (`.github/workflows/ci.yml`)**: runs **Ruff**, `pip check`, Python compilation, Django system/migration checks, `pytest` with coverage (`pytest-cov`) across **Python 3.12–3.15** against **PostgreSQL 18** and SQLite, plus a Windows x64 portable smoke test. See [docs/ci-cd.md](docs/ci-cd.md) and [docs/maintenance.md](docs/maintenance.md).
+- **CI (`.github/workflows/ci.yml`)**: runs **Ruff**, **Bandit SAST**, `pip check`, Python compilation, Django system/migration checks, `collectstatic`, `pytest` with coverage (`pytest-cov`) across **Python 3.12–3.15** against **PostgreSQL 18** and SQLite, plus a Windows x64 portable smoke test. See [docs/ci-cd.md](docs/ci-cd.md) and [docs/maintenance.md](docs/maintenance.md).
 - **Licenses**: DocOps QA is released under the [MIT License](LICENSE). Key dependencies: Django and `pytest-django` (BSD-3-Clause), `pytest` (MIT), `psycopg` (LGPL-3.0-only), Pillow (MIT-CMU), ReportLab (BSD), `pypdfium2` (BSD-3-Clause / Apache-2.0), and Tesseract OCR (Apache-2.0). See [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md).

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{{ ticket.title }} — DocOps QA{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'exception-inbox' %}">← {% trans 'Exception workbench' %}</a>
+  <div class="heading">
+    <h1>{{ ticket.title }}</h1>
+    <div class="meta-row">
+      <span class="status prio-{{ ticket.priority }}">{{ ticket.get_priority_display }}</span>
+      <span class="status status-{{ ticket.status }}">{{ ticket.get_status_display }}</span>
+      <span class="meta-chip">{{ ticket.get_category_display }}</span>
+      {% if ticket.requires_segregation %}<span class="meta-chip">{% trans 'Segregation of duties enforced' %}</span>{% endif %}
+    </div>
+  </div>
+
+  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if sod_blocked and not is_closed %}
+    <p class="notice" role="status">{% trans 'You prepared or modified the underlying document. Under Segregation of Duties, assign or escalate this exception to an independent reviewer for approval.' %}</p>
+  {% endif %}
+
+  <div class="review-grid">
+    <section class="card">
+      <h2>{% trans 'Exception details and evidence' %}</h2>
+      <p>{{ ticket.description|linebreaksbr }}</p>
+      <div class="meta-row">
+        <span class="meta-chip">{% trans 'Prepared by' %}: {{ ticket.prepared_by.get_username }}</span>
+        {% if ticket.assigned_to %}<span class="meta-chip">{% trans 'Assigned to' %}: {{ ticket.assigned_to.get_username }}</span>{% endif %}
+        {% if ticket.escalated_to %}<span class="meta-chip">{% trans 'Escalated to' %}: {{ ticket.escalated_to.get_username }}</span>{% endif %}
+        {% if ticket.decided_by %}<span class="meta-chip">{% trans 'Decided by' %}: {{ ticket.decided_by.get_username }}</span>{% endif %}
+      </div>
+      <div class="action downloads">
+        {% if ticket.document %}<a class="button quiet" href="{% url 'detail' ticket.document.pk %}">{% trans 'Inspect document' %}</a>{% endif %}
+        {% if ticket.reconciliation_case %}<a class="button secondary" href="{% url 'reconciliation-detail' ticket.reconciliation_case.pk %}">{% trans 'Inspect reconciliation' %}</a>{% endif %}
+      </div>
+      {% if discrepancies %}
+        <h3>{% trans 'Related discrepancies' %}</h3>
+        <ul class="notice issues">
+          {% for d in discrepancies %}
+            <li><strong>{{ d.code }} ({{ d.get_severity_display }}):</strong> {{ d.explanation }}</li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>{% trans 'Actions and decision' %}</h2>
+      {% if not is_closed %}
+        <form method="post" class="action">
+          {% csrf_token %}
+          <input type="hidden" name="revision" value="{{ ticket.revision }}">
+          <label for="exc-assignee">{% trans 'Assign independent reviewer' %}</label>
+          <input id="exc-assignee" name="assignee" list="reviewer-options" maxlength="150" required>
+          <datalist id="reviewer-options">
+            {% for rev in reviewers %}<option value="{{ rev.username }}"></option>{% endfor %}
+          </datalist>
+          <button type="submit" name="action" value="assign" class="secondary">{% trans 'Assign reviewer' %}</button>
+        </form>
+
+        <form method="post" class="action">
+          {% csrf_token %}
+          <input type="hidden" name="revision" value="{{ ticket.revision }}">
+          <label for="exc-supervisor">{% trans 'Escalate to supervisor' %}</label>
+          <input id="exc-supervisor" name="supervisor" list="reviewer-options" maxlength="150" required>
+          <label for="exc-esc-reason">{% trans 'Escalation reason' %}</label>
+          <textarea id="exc-esc-reason" name="reason" rows="2" minlength="3" maxlength="400" required></textarea>
+          <button type="submit" name="action" value="escalate" class="quiet">{% trans 'Escalate exception' %}</button>
+        </form>
+
+        <form method="post" class="action">
+          {% csrf_token %}
+          <input type="hidden" name="revision" value="{{ ticket.revision }}">
+          <label for="exc-note">{% trans 'Decision rationale' %}</label>
+          <textarea id="exc-note" name="note" rows="2" minlength="3" maxlength="400" required></textarea>
+          <div class="downloads">
+            <button type="submit" name="action" value="approve"{% if sod_blocked %} disabled{% endif %}>{% trans 'Approve exception' %}</button>
+            <button type="submit" name="action" value="reject" class="secondary">{% trans 'Reject exception' %}</button>
+          </div>
+        </form>
+      {% else %}
+        <p class="notice"><strong>{{ ticket.get_status_display }}:</strong> {{ ticket.resolution_note }}</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>{% trans 'Discussion and audit timeline' %}</h2>
+    <form method="post" class="action">
+      {% csrf_token %}
+      <input type="hidden" name="revision" value="{{ ticket.revision }}">
+      <label for="exc-comment">{% trans 'Add comment or evidence note' %}</label>
+      <textarea id="exc-comment" name="body" rows="2" minlength="2" maxlength="2000" required></textarea>
+      <button type="submit" name="action" value="comment" class="secondary">{% trans 'Post comment' %}</button>
+    </form>
+    <ol class="audit">
+      {% for c in comments %}
+      <li>
+        <div class="meta-row">
+          <strong>{{ c.event_type|capfirst }}</strong>
+          <span class="meta-chip">{{ c.author.get_username }}</span>
+          <time class="meta-chip" datetime="{{ c.created_at|date:'c' }}">{{ c.created_at|date:"Y-m-d H:i:s" }} UTC</time>
+        </div>
+        <p>{{ c.body }}</p>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+{% endblock %}

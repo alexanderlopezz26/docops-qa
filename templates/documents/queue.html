@@ -47,10 +47,10 @@
         <small>{% trans 'Each template controls OCR languages, field labels and validation.' %}</small>
       </div>
       <div class="dropzone" data-dropzone>
-        <label for="pdf">{% trans 'PDF file' %}</label>
-        <input type="file" name="pdf" id="pdf" accept=".pdf,application/pdf" required aria-describedby="upload-limit">
-        <span class="dropzone-hint" data-dropzone-label>{% trans 'Drag and drop a PDF here or click to browse' %}</span>
-        <small id="upload-limit">{% trans 'Up to 8 MiB and 8 pages.' %}</small>
+        <label for="pdf">{% trans 'PDF or CFDI 4.0 XML file' %}</label>
+        <input type="file" name="pdf" id="pdf" accept=".pdf,.xml,application/pdf,application/xml,text/xml" required aria-describedby="upload-limit">
+        <span class="dropzone-hint" data-dropzone-label>{% trans 'Drag and drop a PDF or CFDI XML here or click to browse' %}</span>
+        <small id="upload-limit">{% trans 'PDF up to 8 MiB / 8 pages, or CFDI 4.0 XML up to 4 MiB.' %}</small>
       </div>
       <button type="submit" data-loading-label="{% trans 'Extracting…' %}">{% trans 'Upload and extract' %}</button>
     </form>
@@ -68,10 +68,11 @@
         {% csrf_token %}<input type="hidden" name="sample" value="discrepancy_po">
         <button type="submit" class="button quiet button-small" data-loading-label="{% trans 'Loading…' %}">{% trans 'Math Discrepancy (HITL)' %}</button>
       </form>
+      <a class="button secondary button-small" href="{% url 'setup-wizard' %}">{% trans 'Enterprise demo and setup' %}</a>
     </div>
     <details class="batch-upload-box">
-      <summary>{% trans 'Batch upload multiple PDFs (up to 10 files)' %}</summary>
-      <p class="muted">{% trans 'Queue multiple purchase orders for background extraction without blocking the interface.' %}</p>
+      <summary>{% trans 'Batch upload multiple PDFs or XMLs (up to 50 files)' %}</summary>
+      <p class="muted">{% trans 'Queue up to 50 procurement documents on the persistent job queue with fault isolation and retry recovery.' %}</p>
       <form method="post" action="{% url 'batch-upload' %}" enctype="multipart/form-data" class="upload">
         {% csrf_token %}
         <div class="template-choice">
@@ -85,9 +86,9 @@
           </select>
         </div>
         <div>
-          <label for="batch-pdfs">{% trans 'PDF files (1 to 10)' %}</label>
-          <input type="file" name="pdfs" id="batch-pdfs" accept=".pdf,application/pdf" multiple required>
-          <small>{% trans 'Each PDF up to 8 MiB and 8 pages.' %}</small>
+          <label for="batch-pdfs">{% trans 'PDF or XML files (1 to 50)' %}</label>
+          <input type="file" name="pdfs" id="batch-pdfs" accept=".pdf,.xml,application/pdf,application/xml,text/xml" multiple required>
+          <small>{% trans 'Each PDF up to 8 MiB and 8 pages, or CFDI 4.0 XML up to 4 MiB.' %}</small>
         </div>
         <button type="submit" class="secondary">{% trans 'Queue batch' %}</button>
       </form>
@@ -123,6 +124,8 @@
           <td>
             <a class="doc-title-link" href="{% url 'detail' doc.pk %}">{{ doc.source_name }}</a>
             <div class="meta-row">
+              <span class="meta-chip">{{ doc.get_document_type_display }}</span>
+              {% if doc.reconciliation_status != "unmatched" %}<span class="meta-chip">{{ doc.get_reconciliation_status_display }}</span>{% endif %}
               <span class="meta-chip">{{ doc.template_name }}</span>
               {% for field in doc.summary_fields %}
                 <span class="meta-chip"><strong>{{ field.label }}:</strong> {{ field.value }}</span>

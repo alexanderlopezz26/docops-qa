@@ -78,12 +78,16 @@ ISSUE_TEXT = {
     "ocr_failed": _("OCR reported an error"),
     "ocr_language_unsupported": _("The selected OCR languages are not supported."),
     "ocr_language_missing": _("Install the language data selected in this template."),
+    "xml_malformed": _("XML file could not be parsed"),
+    "xml_xxe_rejected": _("XML DOCTYPE/ENTITY declarations are rejected for security"),
+    "not_cfdi_comprobante": _("XML root is not a SAT CFDI 4.0 Comprobante"),
+    "cfdi_version_unsupported": _("Only CFDI version 4.0 is supported"),
 }
 ERROR_TEXT = {
-    "pdf_extension_required": _("Choose a file with the .pdf extension."),
-    "pdf_media_type_required": _("Choose a PDF upload."),
-    "pdf_signature_required": _("The file does not have a valid PDF header."),
-    "file_size_limit": _("Choose a PDF between 1 byte and 8 MiB."),
+    "pdf_extension_required": _("Choose a file with the .pdf or .xml extension."),
+    "pdf_media_type_required": _("Choose a PDF or XML upload."),
+    "pdf_signature_required": _("The file does not have a valid PDF or XML header."),
+    "file_size_limit": _("Choose a file within the allowed size limit (up to 8 MiB PDF / 4 MiB XML)."),
     "review_reason_required": _("Enter a review note between 3 and 400 characters."),
     "invalid_fields": _("Select at least one field to save."),
     "invalid_field_value": _("Check the format of the selected values."),
@@ -97,7 +101,7 @@ ERROR_TEXT = {
     "independent_review_required": _("The assigned reviewer must approve this order."),
     "not_found": _("This review action is unavailable."),
     "invalid_template": _("Choose an active template that belongs to your account."),
-    "invalid_batch_size": _("Select between 1 and 10 PDF files for a batch upload."),
+    "invalid_batch_size": _("Select between 1 and 50 PDF or XML files for a batch upload."),
     "alias_conflict": _("That label is already assigned to another field in this template."),
     "alias_limit_reached": _("This field already has the maximum number of alternate labels (20)."),
 }
@@ -624,17 +628,25 @@ def detail(request, pk):
         else:
             return redirect("detail", pk=pk)
     run = document.runs.first()
-    fields = [{
-        "key": item["key"],
-        "label": item.get("label", item["key"]),
-        "value": draft.get(item["key"], document.values.get(item["key"], "")),
-        "selected": bool(draft.get(f"confirm_{item['key']}")),
-        "sources": run.evidence.get(item["key"], []) if run else [],
-        "data_type": item.get("data_type", "text"),
-        "required": item.get("required", True),
-    } for item in field_definitions]
-    issues = [dict(entry, label=field_labels.get(entry["field"], "Document"),
-                   message=ISSUE_TEXT.get(entry["code"], entry["code"]))
+    cal_fields = (document.confidence_summary or {}).get("per_field") or {}
+    fields = []
+    for item in field_definitions:
+        cal_info = cal_fields.get(item["key"]) or {}
+        cal_score = cal_info.get("calibrated_confidence")
+        fields.append({
+            "key": item["key"],
+            "label": item.get("label", item["key"]),
+            "value": draft.get(item["key"], document.values.get(item["key"], "")),
+            "selected": bool(draft.get(f"confirm_{item['key']}")),
+            "sources": run.evidence.get(item["key"], []) if run else [],
+            "data_type": item.get("data_type", "text"),
+            "required": item.get("required", True),
+            "calibrated_pct": round(cal_score * 100) if cal_score is not None else None,
+            "is_critical": bool(cal_info.get("is_critical")),
+            "needs_review": bool(cal_info.get("needs_review")),
+        })
+    issues = [dict(entry, label=field_labels.get(entry["field"], entry.get("field") or "Document"),
+                   message=entry.get("message") or ISSUE_TEXT.get(entry["code"], entry["code"]))
               for entry in document.issues]
     audit = [dict(item, label=item["action"].replace("_", " ").capitalize())
              for item in history(document)]
@@ -643,9 +655,21 @@ def detail(request, pk):
     personal = document.review_state == ReviewState.PERSONAL
     returned = document.review_state == ReviewState.RETURNED
     latest_return = next((item for item in reversed(audit) if item["action"] == "review_returned"), None)
+    linked_cases = list(
+        (document.po_cases.all() | document.receipt_cases.all() | document.invoice_cases.all()).distinct()[:10]
+    ) if owner else []
+    linked_exceptions = list(document.exceptions.all()[:10]) if owner else []
+    source_xml_preview = ""
+    if document.source_format == Document.SourceFormat.XML and hasattr(document, "source"):
+        source_xml_preview = bytes(document.source.content).decode("utf-8", errors="replace")[:8000]
     return render(request, "documents/detail.html", {
         "document": document, "fields": fields, "issues": issues, "run": run,
         "line_items": document.line_items or [],
+        "fiscal_validation": document.fiscal_validation or {},
+        "confidence_summary": document.confidence_summary or {},
+        "linked_cases": linked_cases,
+        "linked_exceptions": linked_exceptions,
+        "source_xml_preview": source_xml_preview,
         "can_promote_alias": owner and bool(document.template_id and document.template and document.template.is_active),
         "draft_reason": draft.get("reason", ""),
         "audit": audit, "owner": owner, "pending": pending, "returned": returned,

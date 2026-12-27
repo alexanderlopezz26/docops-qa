@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans 'Reconciliation' %} — DocOps QA{% endblock %}
+{% block content %}
+  <div class="heading">
+    <span class="eyebrow">{% trans 'Enterprise procurement matching' %}</span>
+    <h1>{% trans 'Document reconciliation' %}</h1>
+    <p class="muted">{% trans 'Run 2-way (PO and Invoice) or 3-way (PO, Goods Receipt, and Invoice) matching with line-level evidence and configurable tolerances.' %}</p>
+  </div>
+
+  <section class="kpi-grid" aria-label="{% trans 'Reconciliation summary' %}">
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Total cases' %}</span>
+      <span class="kpi-value">{{ counts.total|default:0 }}</span>
+    </div>
+    <div class="kpi-card kpi-approved">
+      <span class="kpi-label">{% trans 'Matched or approved' %}</span>
+      <span class="kpi-value">{{ counts.matched|default:0 }}</span>
+    </div>
+    <div class="kpi-card kpi-attention">
+      <span class="kpi-label">{% trans 'Discrepancies' %}</span>
+      <span class="kpi-value">{{ counts.discrepancy|default:0 }}</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Duplicates blocked' %}</span>
+      <span class="kpi-value">{{ counts.duplicate|default:0 }}</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans 'Run new reconciliation' %}</h2>
+      <a class="button quiet" href="{% url 'vendor-list' %}">{% trans 'Tolerances and vendors' %}</a>
+    </div>
+    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+    <form method="post" action="{% url 'reconciliation-list' %}" class="enterprise-form">
+      {% csrf_token %}
+      <div class="form-grid-3">
+        <div>
+          <label for="recon-mode">{% trans 'Matching mode' %}</label>
+          <select id="recon-mode" name="match_mode">
+            <option value="3_way">{% trans '3-way (PO + Goods Receipt + Invoice)' %}</option>
+            <option value="2_way">{% trans '2-way (PO + Invoice)' %}</option>
+          </select>
+        </div>
+        <div>
+          <label for="recon-pos">{% trans 'Purchase orders' %}</label>
+          <select id="recon-pos" name="purchase_orders" multiple size="4">
+            {% for d in po_docs %}
+              <option value="{{ d.pk }}">{{ d.values.order_number|default:d.source_name }} ({{ d.values.supplier|default:"—" }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="recon-receipts">{% trans 'Goods receipts or delivery notes' %}</label>
+          <select id="recon-receipts" name="receipts" multiple size="4">
+            {% for d in receipt_docs %}
+              <option value="{{ d.pk }}">{{ d.values.receipt_number|default:d.source_name }} ({{ d.values.order_number|default:"—" }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label for="recon-invoices">{% trans 'Supplier invoices or CFDI XML' %}</label>
+          <select id="recon-invoices" name="invoices" multiple size="4">
+            {% for d in invoice_docs %}
+              <option value="{{ d.pk }}">{{ d.values.invoice_number|default:d.source_name }} ({{ d.values.total|default:"—" }})</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="action">
+        <button type="submit" data-loading-label="{% trans 'Matching…' %}">{% trans 'Run reconciliation' %}</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans 'Reconciliation cases' %}</h2>
+      <a class="button secondary" href="{% url 'exception-inbox' %}">{% trans 'Exception workbench' %}</a>
+    </div>
+    {% if cases %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Reconciliation cases' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'Case' %}</th>
+              <th scope="col">{% trans 'Mode' %}</th>
+              <th scope="col">{% trans 'Vendor' %}</th>
+              <th scope="col">{% trans 'Status' %}</th>
+              <th scope="col">{% trans 'Confidence' %}</th>
+              <th scope="col">{% trans 'Discrepancies' %}</th>
+              <th scope="col">{% trans 'Created (UTC)' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in cases %}
+            <tr>
+              <td><a class="doc-title-link" href="{% url 'reconciliation-detail' c.pk %}">{{ c.pk|truncatechars:13 }}</a></td>
+              <td><span class="meta-chip">{{ c.get_match_type_display }}</span></td>
+              <td>{{ c.vendor.name|default:"—" }}</td>
+              <td><span class="status status-{{ c.status }}">{{ c.get_status_display }}</span></td>
+              <td>{{ c.confidence_score|floatformat:2 }}</td>
+              <td>{{ c.summary.discrepancies_count|default:0 }}</td>
+              <td><time datetime="{{ c.created_at|date:'c' }}">{{ c.created_at|date:"Y-m-d H:i" }}</time></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">{% trans 'No reconciliation cases yet. Load the enterprise demo dataset from Setup or select documents above.' %}</div>
+    {% endif %}
+  </section>
+{% endblock %}

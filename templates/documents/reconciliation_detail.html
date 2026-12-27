@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% load i18n %}
+{% block title %}{% trans 'Reconciliation case' %} — DocOps QA{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'reconciliation-list' %}">← {% trans 'Reconciliation' %}</a>
+  <div class="heading">
+    <h1>{% trans 'Reconciliation case' %}</h1>
+    <div class="meta-row">
+      <span class="status status-{{ case.status }}">{{ case.get_status_display }}</span>
+      <span class="meta-chip">{{ case.get_match_type_display }}</span>
+      <span class="meta-chip">{% trans 'Confidence' %} {{ case.confidence_score|floatformat:2 }}</span>
+      {% if case.vendor %}<span class="meta-chip">{{ case.vendor.name }}</span>{% endif %}
+    </div>
+  </div>
+
+  <section class="kpi-grid" aria-label="{% trans 'Case totals' %}">
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'PO total' %}</span>
+      <span class="kpi-value">{{ case.summary.po_total|default:"0.00" }}</span>
+    </div>
+    <div class="kpi-card">
+      <span class="kpi-label">{% trans 'Invoice total' %}</span>
+      <span class="kpi-value">{{ case.summary.invoice_total|default:"0.00" }}</span>
+    </div>
+    <div class="kpi-card kpi-ready">
+      <span class="kpi-label">{% trans 'Matched lines' %}</span>
+      <span class="kpi-value">{{ case.summary.matched_lines_count|default:0 }}</span>
+    </div>
+    <div class="kpi-card kpi-attention">
+      <span class="kpi-label">{% trans 'Discrepancies' %}</span>
+      <span class="kpi-value">{{ discrepancies|length }}</span>
+    </div>
+  </section>
+
+  {% if tickets %}
+  <section class="card">
+    <div class="card-title">
+      <h2>{% trans 'Linked exception tickets' %}</h2>
+    </div>
+    <div class="meta-row">
+      {% for t in tickets %}
+        <a class="button secondary" href="{% url 'exception-detail' t.pk %}">{{ t.title }} ({{ t.get_status_display }})</a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>{% trans 'Participating documents' %}</h2>
+    <div class="form-grid-3">
+      <div>
+        <h3>{% trans 'Purchase orders' %}</h3>
+        <ul>{% for d in case.purchase_orders.all %}<li><a href="{% url 'detail' d.pk %}">{{ d.source_name }}</a></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
+      </div>
+      <div>
+        <h3>{% trans 'Goods receipts' %}</h3>
+        <ul>{% for d in case.receipts.all %}<li><a href="{% url 'detail' d.pk %}">{{ d.source_name }}</a></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
+      </div>
+      <div>
+        <h3>{% trans 'Supplier invoices' %}</h3>
+        <ul>{% for d in case.invoices.all %}<li><a href="{% url 'detail' d.pk %}">{{ d.source_name }}</a></li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
+      </div>
+    </div>
+  </section>
+
+  {% if discrepancies %}
+  <section class="card">
+    <h2>{% trans 'Discrepancies and explanations' %}</h2>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Discrepancies and explanations' %}">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{% trans 'Severity' %}</th>
+            <th scope="col">{% trans 'Code' %}</th>
+            <th scope="col">{% trans 'Expected' %}</th>
+            <th scope="col">{% trans 'Actual' %}</th>
+            <th scope="col">{% trans 'Variance' %}</th>
+            <th scope="col">{% trans 'Explanation' %}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for d in discrepancies %}
+          <tr>
+            <td><span class="status prio-{{ d.severity }}">{{ d.get_severity_display }}</span></td>
+            <td><code>{{ d.code }}</code></td>
+            <td>{{ d.expected_value|default:"—" }}</td>
+            <td>{{ d.actual_value|default:"—" }}</td>
+            <td>{{ d.variance|default:"—" }}</td>
+            <td>{{ d.explanation }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <h2>{% trans 'Line-level match evidence' %}</h2>
+    <p class="muted">{% trans 'Every matched line carries SKU or fuzzy description similarity, quantity comparison, and unit price tolerance checks.' %}</p>
+    {% if matched_lines %}
+      <div class="table-scroll" tabindex="0" role="region" aria-label="{% trans 'Line-level match evidence' %}">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{% trans 'PO item' %}</th>
+              <th scope="col">{% trans 'Invoice item' %}</th>
+              <th scope="col">{% trans 'Match evidence' %}</th>
+              <th scope="col">{% trans 'Ordered / Received / Invoiced' %}</th>
+              <th scope="col">{% trans 'PO vs Invoice price' %}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for m in matched_lines %}
+            <tr>
+              <td><strong>{{ m.po_number }}</strong><br>{{ m.po_sku }} {{ m.po_description }}</td>
+              <td><strong>{{ m.invoice_number }}</strong><br>{{ m.invoice_sku }} {{ m.invoice_description }}</td>
+              <td><span class="meta-chip">{{ m.similarity|floatformat:2 }}</span><br><small>{{ m.match_explanation }}</small></td>
+              <td>{{ m.ordered_qty }} / {{ m.received_qty|default:"—" }} / {{ m.invoiced_qty }}</td>
+              <td>
+                {{ m.po_unit_price }} vs {{ m.invoice_unit_price }}
+                {% if m.price_within_tolerance %}<span class="meta-chip conf-high">{% trans 'OK' %}</span>{% else %}<span class="meta-chip conf-low">{% trans 'Variance' %}</span>{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">{% trans 'No corroborated line-item matches found.' %}</div>
+    {% endif %}
+  </section>
+{% endblock %}

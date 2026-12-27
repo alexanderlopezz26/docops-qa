@@ -1131,3 +1131,726 @@ msgstr "Haz clic o enfoca cualquier campo extraído para resaltar su caja en el 
 
 msgid "Save corrections if needed, approve the document, and download audited CSV or JSON."
 msgstr "Guarda correcciones si hace falta, aprueba el documento y descarga el CSV o JSON auditado."
+
+msgid "2-way (PO + Invoice)"
+msgstr "2 vías (OC + Factura)"
+
+msgid "3-way (PO + Goods Receipt + Invoice)"
+msgstr "3 vías (OC + Recepción + Factura)"
+
+msgid "API secret / HMAC secret"
+msgstr "Secreto API / Secreto HMAC"
+
+msgid "Accuracy by field"
+msgstr "Exactitud por campo"
+
+msgid "Accuracy by vendor"
+msgstr "Exactitud por proveedor"
+
+msgid "Actions"
+msgstr "Acciones"
+
+msgid "Actions and decision"
+msgstr "Acciones y decisión"
+
+msgid "Active exceptions"
+msgstr "Excepciones activas"
+
+msgid "Active queue"
+msgstr "Cola activa"
+
+msgid "Active tolerance policies"
+msgstr "Políticas de tolerancia activas"
+
+msgid "Actual"
+msgstr "Real"
+
+msgid "Adapter"
+msgstr "Adaptador"
+
+msgid "Add comment or evidence note"
+msgstr "Añadir comentario o nota de evidencia"
+
+msgid "Add or update vendor"
+msgstr "Añadir o actualizar proveedor"
+
+msgid "Add tolerance and confidence policy"
+msgstr "Añadir política de tolerancia y confianza"
+
+msgid "All categories"
+msgstr "Todas las categorías"
+
+msgid "All document types"
+msgstr "Todos los tipos documentales"
+
+msgid "All vendors (company default)"
+msgstr "Todos los proveedores (regla de empresa)"
+
+msgid "Allow automatic approval when all calibrated thresholds pass"
+msgstr "Permitir aprobación automática cuando superen todos los umbrales calibrados"
+
+msgid "Alternate names (one per line)"
+msgstr "Nombres alternativos (uno por línea)"
+
+msgid "Analytics"
+msgstr "Analítica"
+
+msgid "Analytics and queue"
+msgstr "Analítica y cola"
+
+msgid "Approve exception"
+msgstr "Aprobar excepción"
+
+msgid "Approve or correct documents to populate empirical field calibration metrics."
+msgstr "Aprueba o corrige documentos para poblar las métricas empíricas de calibración."
+
+msgid "Approved CSV / JSON"
+msgstr "CSV / JSON aprobados"
+
+msgid "Assign independent reviewer"
+msgstr "Asignar revisor independiente"
+
+msgid "Assign reviewer"
+msgstr "Asignar revisor"
+
+msgid "Attempts"
+msgstr "Intentos"
+
+msgid "Authentication"
+msgstr "Autenticación"
+
+msgid "Auto confidence floor"
+msgstr "Umbral de confianza automática"
+
+msgid "Auto floor"
+msgstr "Umbral auto"
+
+msgid "Auto-approval rate"
+msgstr "Tasa de aprobación automática"
+
+msgid "Auto-approve"
+msgstr "Aprobación automática"
+
+msgid "Avg calibrated confidence"
+msgstr "Confianza calibrada promedio"
+
+msgid "Base currency"
+msgstr "Moneda base"
+
+msgid "Batch upload multiple PDFs or XMLs (up to 50 files)"
+msgstr "Carga por lotes de múltiples PDF o XML (hasta 50 archivos)"
+
+msgid "Bearer token / API key"
+msgstr "Token Bearer / Clave API"
+
+msgid "Calibrated"
+msgstr "Calibrada"
+
+msgid "Case"
+msgstr "Caso"
+
+msgid "Case totals"
+msgstr "Totales del caso"
+
+msgid "Category"
+msgstr "Categoría"
+
+msgid "Code"
+msgstr "Código"
+
+msgid "Company name"
+msgstr "Nombre de la empresa"
+
+msgid "Confidence"
+msgstr "Confianza"
+
+msgid "Confidence calibration and empirical accuracy"
+msgstr "Calibración de confianza y exactitud empírica"
+
+msgid "Configure REST API, HMAC Webhook, ERPNext, Odoo, or CSV/Excel adapters with credential tests, dry-run previews, idempotent sync, and retries."
+msgstr "Configura adaptadores REST API, Webhook HMAC, ERPNext, Odoo o CSV/Excel con prueba de credenciales, vista previa de sincronización, idempotencia y reintentos."
+
+msgid "Configure connection"
+msgstr "Configurar conexión"
+
+msgid "Configure your organization profile, reusable procurement templates, Segregation of Duties roles, and 1-click demo dataset."
+msgstr "Configura el perfil de tu organización, plantillas reutilizables de compras, roles de segregación de funciones y dataset de demostración en 1 clic."
+
+msgid "Configured connections"
+msgstr "Conexiones configuradas"
+
+msgid "Connection"
+msgstr "Conexión"
+
+msgid "Connection name"
+msgstr "Nombre de la conexión"
+
+msgid "Controls"
+msgstr "Controles"
+
+msgid "Created (UTC)"
+msgstr "Creado (UTC)"
+
+msgid "Critical field"
+msgstr "Campo crítico"
+
+msgid "Critical fields (comma-separated)"
+msgstr "Campos críticos (separados por coma)"
+
+msgid "Decided"
+msgstr "Decididas"
+
+msgid "Decided by"
+msgstr "Decidido por"
+
+msgid "Decision rationale"
+msgstr "Justificación de la decisión"
+
+msgid "Default currency"
+msgstr "Moneda predeterminada"
+
+msgid "Diagnostics"
+msgstr "Diagnóstico"
+
+msgid "Direct exports"
+msgstr "Exportaciones directas"
+
+msgid "Discrepancies"
+msgstr "Discrepancias"
+
+msgid "Discrepancies and explanations"
+msgstr "Discrepancias y explicaciones"
+
+msgid "Discussion and audit timeline"
+msgstr "Comentarios e historial de auditoría"
+
+msgid "Document reconciliation"
+msgstr "Conciliación documental"
+
+msgid "Document type (optional)"
+msgstr "Tipo documental (opcional)"
+
+msgid "Documents"
+msgstr "Documentos"
+
+msgid "Download Excel (.xlsx)"
+msgstr "Descargar Excel (.xlsx)"
+
+msgid "Drag and drop a PDF or CFDI XML here or click to browse"
+msgstr "Arrastra y suelta un PDF o XML CFDI aquí o haz clic para elegir"
+
+msgid "Dry-run sync payload preview"
+msgstr "Vista previa de carga útil de sincronización (prueba)"
+
+msgid "Duplicates blocked"
+msgstr "Duplicados bloqueados"
+
+msgid "ERP and export connectors"
+msgstr "Conectores ERP y exportación"
+
+msgid "ERPNext API key / Username"
+msgstr "Clave API ERPNext / Usuario"
+
+msgid "Each PDF up to 8 MiB and 8 pages, or CFDI 4.0 XML up to 4 MiB."
+msgstr "Cada PDF hasta 8 MiB y 8 páginas, o XML CFDI 4.0 hasta 4 MiB."
+
+msgid "Empirical accuracy"
+msgstr "Exactitud empírica"
+
+msgid "Enabled"
+msgstr "Habilitado"
+
+msgid "Endpoint"
+msgstr "Punto de enlace"
+
+msgid "Endpoint URL (HTTP or HTTPS)"
+msgstr "URL de destino (HTTP o HTTPS)"
+
+msgid "Enterprise demo and setup"
+msgstr "Demo empresarial y configuración"
+
+msgid "Enterprise integrations"
+msgstr "Integraciones empresariales"
+
+msgid "Enterprise procurement matching"
+msgstr "Conciliación empresarial de compras"
+
+msgid "Enterprise setup wizard"
+msgstr "Asistente de configuración empresarial"
+
+msgid "Error"
+msgstr "Error"
+
+msgid "Escalate exception"
+msgstr "Escalar excepción"
+
+msgid "Escalate to supervisor"
+msgstr "Escalar a supervisor"
+
+msgid "Escalated"
+msgstr "Escaladas"
+
+msgid "Escalated to"
+msgstr "Escalado a"
+
+msgid "Escalation reason"
+msgstr "Motivo del escalamiento"
+
+msgid "Every matched line carries SKU or fuzzy description similarity, quantity comparison, and unit price tolerance checks."
+msgstr "Cada partida conciliada incluye similitud por SKU o descripción difusa, comparación de cantidades y verificación de tolerancia de precio unitario."
+
+msgid "Exception"
+msgstr "Excepción"
+
+msgid "Exception details and evidence"
+msgstr "Detalle y evidencia de la excepción"
+
+msgid "Exception summary"
+msgstr "Resumen de excepciones"
+
+msgid "Exception tickets"
+msgstr "Tickets de excepción"
+
+msgid "Exception workbench"
+msgstr "Centro de excepciones"
+
+msgid "Exceptions"
+msgstr "Excepciones"
+
+msgid "Expected"
+msgstr "Esperado"
+
+msgid "Explanation"
+msgstr "Explicación"
+
+msgid "Export JSON report"
+msgstr "Exportar reporte JSON"
+
+msgid "Export documents, line items, and reconciliation cases into a multi-sheet native Excel (.xlsx) workbook with formula-injection protection."
+msgstr "Exporta documentos, partidas y casos de conciliación a un libro nativo de Excel (.xlsx) multi-hoja protegido contra inyección de fórmulas."
+
+msgid "Failed"
+msgstr "Fallido"
+
+msgid "False accept rate"
+msgstr "Tasa de falsos aceptados"
+
+msgid "Field mapping JSON (optional)"
+msgstr "Mapeo de campos JSON (opcional)"
+
+msgid "Fiscal jurisdiction"
+msgstr "Jurisdicción fiscal"
+
+msgid "Fiscal structural validation"
+msgstr "Validación fiscal estructural"
+
+msgid "Goods receipts"
+msgstr "Recepciones de mercancía"
+
+msgid "Goods receipts or delivery notes"
+msgstr "Comprobantes de recepción o albaranes"
+
+msgid "Governance and approvals"
+msgstr "Gobierno y aprobaciones"
+
+msgid "Grant or revoke the independent reviewer role. Under Segregation of Duties, operators who upload or edit a document cannot approve restricted exceptions."
+msgstr "Otorga o revoca el rol de revisor independiente. Bajo segregación de funciones, quien carga o edita un documento no puede aprobar excepciones restringidas."
+
+msgid "Grant reviewer"
+msgstr "Otorgar revisor"
+
+msgid "HTTP / Attempts"
+msgstr "HTTP / Intentos"
+
+msgid "Health"
+msgstr "Estado"
+
+msgid "Human review rate"
+msgstr "Tasa de revisión humana"
+
+msgid "Independent reviewer"
+msgstr "Revisor independiente"
+
+msgid "Inspect document"
+msgstr "Inspeccionar documento"
+
+msgid "Inspect reconciliation"
+msgstr "Inspeccionar conciliación"
+
+msgid "Install all procurement templates"
+msgstr "Instalar todas las plantillas de compras"
+
+msgid "Install ready-to-use bilingual templates for Purchase Orders, Supplier Invoices, Goods Receipts, Credit Notes, Delivery Notes, and Account Statements."
+msgstr "Instala plantillas bilingües listas para Órdenes de compra, Facturas de proveedor, Recepciones, Notas de crédito, Albaranes y Estados de cuenta."
+
+msgid "Integrations"
+msgstr "Integraciones"
+
+msgid "Invoice item"
+msgstr "Partida factura"
+
+msgid "Invoice total"
+msgstr "Total factura"
+
+msgid "Job status"
+msgstr "Estado del trabajo"
+
+msgid "Legal name"
+msgstr "Razón social"
+
+msgid "Line-level match evidence"
+msgstr "Evidencia de coincidencia por partida"
+
+msgid "Linked exception tickets"
+msgstr "Tickets de excepción vinculados"
+
+msgid "Linked reconciliation and exceptions"
+msgstr "Conciliación y excepciones vinculadas"
+
+msgid "Load a reproducible end-to-end procurement scenario: clean 3-way match, discrepant 3-way match with Exception Ticket, and SAT CFDI 4.0 XML validation."
+msgstr "Carga un escenario reproducible de extremo a extremo: conciliación 3 vías exitosa, discrepancia 3 vías con ticket de excepción y validación XML SAT CFDI 4.0."
+
+msgid "Load enterprise demo dataset"
+msgstr "Cargar dataset demo empresarial"
+
+msgid "Loading demo dataset…"
+msgstr "Cargando dataset demo…"
+
+msgid "Maintain approved suppliers, SKU cross-references, and configurable tolerance and confidence policies."
+msgstr "Administra proveedores aprobados, referencias cruzadas de SKU y políticas configurables de tolerancia y confianza."
+
+msgid "Master data and rules"
+msgstr "Datos maestros y reglas"
+
+msgid "Match evidence"
+msgstr "Evidencia de coincidencia"
+
+msgid "Matched lines"
+msgstr "Partidas conciliadas"
+
+msgid "Matched or approved"
+msgstr "Conciliados o aprobados"
+
+msgid "Matching mode"
+msgstr "Modo de conciliación"
+
+msgid "Matching…"
+msgstr "Conciliando…"
+
+msgid "Mode"
+msgstr "Modo"
+
+msgid "Monitor calibrated extraction precision, false-accept rates, reconciliation match rates, and persistent background job isolation."
+msgstr "Monitorea la precisión de extracción calibrada, tasas de falsos aceptados, tasas de conciliación y el aislamiento de trabajos en segundo plano."
+
+msgid "No corroborated line-item matches found."
+msgstr "No se encontraron coincidencias corroboradas a nivel de partida."
+
+msgid "No exception tickets in this view."
+msgstr "No hay tickets de excepción en esta vista."
+
+msgid "No integration connections configured yet."
+msgstr "Aún no hay conexiones de integración configuradas."
+
+msgid "No queued or historical background jobs yet."
+msgstr "Aún no hay trabajos en cola ni historial de procesamiento."
+
+msgid "No reconciliation cases yet. Load the enterprise demo dataset from Setup or select documents above."
+msgstr "Aún no hay casos de conciliación. Carga el dataset demo empresarial desde Configuración o selecciona documentos arriba."
+
+msgid "No synchronization events recorded yet."
+msgstr "Aún no se registran eventos de sincronización."
+
+msgid "No vendors registered yet."
+msgstr "Aún no hay proveedores registrados."
+
+msgid "OK"
+msgstr "OK"
+
+msgid "Observations"
+msgstr "Observaciones"
+
+msgid "Onboarding and administration"
+msgstr "Incorporación y administración"
+
+msgid "Open"
+msgstr "Abiertas"
+
+msgid "Operational KPIs"
+msgstr "Indicadores operativos"
+
+msgid "Operator"
+msgstr "Operador"
+
+msgid "Ordered / Received / Invoiced"
+msgstr "Ordenado / Recibido / Facturado"
+
+msgid "PDF or CFDI 4.0 XML file"
+msgstr "Archivo PDF o XML CFDI 4.0"
+
+msgid "PDF or XML files (1 to 50)"
+msgstr "Archivos PDF o XML (1 a 50)"
+
+msgid "PDF up to 8 MiB / 8 pages, or CFDI 4.0 XML up to 4 MiB."
+msgstr "PDF hasta 8 MiB / 8 páginas, o XML CFDI 4.0 hasta 4 MiB."
+
+msgid "PO item"
+msgstr "Partida OC"
+
+msgid "PO total"
+msgstr "Total OC"
+
+msgid "PO vs Invoice price"
+msgstr "Precio OC vs Factura"
+
+msgid "Participating documents"
+msgstr "Documentos participantes"
+
+msgid "Persistent processing job queue"
+msgstr "Cola persistente de procesamiento"
+
+msgid "Policy"
+msgstr "Política"
+
+msgid "Policy name"
+msgstr "Nombre de la política"
+
+msgid "Post comment"
+msgstr "Publicar comentario"
+
+msgid "Preview"
+msgstr "Vista previa"
+
+msgid "Price tol"
+msgstr "Tol. precio"
+
+msgid "Price tolerance (%)"
+msgstr "Tolerancia de precio (%)"
+
+msgid "Price tolerance (abs)"
+msgstr "Tolerancia de precio (abs)"
+
+msgid "Prioritized queue for extraction, reconciliation, duplicate, and fiscal exceptions with Segregation of Duties enforcement."
+msgstr "Bandeja priorizada de excepciones de extracción, conciliación, duplicados y validación fiscal con segregación de funciones."
+
+msgid "Priority"
+msgstr "Prioridad"
+
+msgid "Process queued jobs"
+msgstr "Procesar trabajos en cola"
+
+msgid "Processing jobs"
+msgstr "Trabajos de procesamiento"
+
+msgid "Procurement analytics and job queue"
+msgstr "Analítica de compras y cola de trabajos"
+
+msgid "Qty tol"
+msgstr "Tol. cantidad"
+
+msgid "Qty tolerance (%)"
+msgstr "Tolerancia de cantidad (%)"
+
+msgid "Quality, calibration and throughput"
+msgstr "Calidad, calibración y rendimiento"
+
+msgid "Queue up to 50 procurement documents on the persistent job queue with fault isolation and retry recovery."
+msgstr "Encola hasta 50 documentos de compras en la cola persistente con aislamiento de fallos y recuperación por reintento."
+
+msgid "Reconciliation"
+msgstr "Conciliación"
+
+msgid "Reconciliation case"
+msgstr "Caso de conciliación"
+
+msgid "Reconciliation cases"
+msgstr "Casos de conciliación"
+
+msgid "Reconciliation match rate"
+msgstr "Tasa de conciliación exitosa"
+
+msgid "Reconciliation summary"
+msgstr "Resumen de conciliación"
+
+msgid "Recover stale jobs"
+msgstr "Recuperar trabajos detenidos"
+
+msgid "Registered vendors"
+msgstr "Proveedores registrados"
+
+msgid "Reject exception"
+msgstr "Rechazar excepción"
+
+msgid "Related discrepancies"
+msgstr "Discrepancias relacionadas"
+
+msgid "Require SoD above amount"
+msgstr "Exigir SoD sobre importe"
+
+msgid "Review confidence floor"
+msgstr "Umbral de revisión humana"
+
+msgid "Review only"
+msgstr "Solo revisión"
+
+msgid "Revoke reviewer"
+msgstr "Revocar revisor"
+
+msgid "Role"
+msgstr "Rol"
+
+msgid "Role administration is restricted to administrator accounts or local CLI management (manage.py set_reviewer)."
+msgstr "La administración de roles está restringida a cuentas administradoras o CLI local (manage.py set_reviewer)."
+
+msgid "Run 2-way (PO and Invoice) or 3-way (PO, Goods Receipt, and Invoice) matching with line-level evidence and configurable tolerances."
+msgstr "Ejecuta conciliación de 2 vías (OC y Factura) o 3 vías (OC, Recepción y Factura) con evidencia por partida y tolerancias configurables."
+
+msgid "Run new reconciliation"
+msgstr "Ejecutar nueva conciliación"
+
+msgid "Run reconciliation"
+msgstr "Ejecutar conciliación"
+
+msgid "SKU mappings"
+msgstr "Mapeos de SKU"
+
+msgid "Samples"
+msgstr "Muestras"
+
+msgid "Save connection"
+msgstr "Guardar conexión"
+
+msgid "Save organization profile"
+msgstr "Guardar perfil de organización"
+
+msgid "Save policy"
+msgstr "Guardar política"
+
+msgid "Save vendor"
+msgstr "Guardar proveedor"
+
+msgid "Scope"
+msgstr "Alcance"
+
+msgid "Scope vendor (optional)"
+msgstr "Proveedor objetivo (opcional)"
+
+msgid "Segregation of duties enforced"
+msgstr "Segregación de funciones activa"
+
+msgid "Select document"
+msgstr "Seleccionar documento"
+
+msgid "Setup"
+msgstr "Configuración"
+
+msgid "Setup wizard"
+msgstr "Asistente de configuración"
+
+msgid "Severity"
+msgstr "Severidad"
+
+msgid "SoD limit"
+msgstr "Límite SoD"
+
+msgid "SoD required"
+msgstr "Requiere SoD"
+
+msgid "Standard"
+msgstr "Estándar"
+
+msgid "Step 1 — Organization profile"
+msgstr "Paso 1 — Perfil de la organización"
+
+msgid "Step 2 — Reusable procurement templates"
+msgstr "Paso 2 — Plantillas reutilizables de compras"
+
+msgid "Step 3 — Users and Segregation of Duties roles"
+msgstr "Paso 3 — Usuarios y roles de segregación de funciones"
+
+msgid "Step 4 — Enterprise demo dataset"
+msgstr "Paso 4 — Dataset demo empresarial"
+
+msgid "Structure and catalogs valid"
+msgstr "Estructura y catálogos válidos"
+
+msgid "Supplier invoices"
+msgstr "Facturas de proveedor"
+
+msgid "Supplier invoices or CFDI XML"
+msgstr "Facturas de proveedor o XML CFDI"
+
+msgid "Sync"
+msgstr "Sincronizar"
+
+msgid "Synchronization logs"
+msgstr "Bitácora de sincronización"
+
+msgid "Synchronization logs and diagnostics"
+msgstr "Bitácora de sincronización y diagnóstico"
+
+msgid "Tax ID / RFC"
+msgstr "RFC / ID fiscal"
+
+msgid "Tolerance policies"
+msgstr "Políticas de tolerancia"
+
+msgid "Tolerances and vendors"
+msgstr "Tolerancias y proveedores"
+
+msgid "Total cases"
+msgstr "Total de casos"
+
+msgid "Total documents"
+msgstr "Total de documentos"
+
+msgid "Unknown formats flagged"
+msgstr "Formatos desconocidos detectados"
+
+msgid "Untested"
+msgstr "Sin probar"
+
+msgid "Username"
+msgstr "Usuario"
+
+msgid "Users and roles"
+msgstr "Usuarios y roles"
+
+msgid "Using default built-in tolerances."
+msgstr "Usando tolerancias predeterminadas integradas."
+
+msgid "Validation findings"
+msgstr "Hallazgos de validación"
+
+msgid "Variance"
+msgstr "Diferencia"
+
+msgid "Vendor"
+msgstr "Proveedor"
+
+msgid "Vendor SKU mappings (vendor_sku=internal_sku per line)"
+msgstr "Mapeos SKU de proveedor (sku_proveedor=sku_interno por línea)"
+
+msgid "Vendor catalog and tolerances"
+msgstr "Catálogo de proveedores y tolerancias"
+
+msgid "Vendor code"
+msgstr "Código de proveedor"
+
+msgid "Vendors"
+msgstr "Proveedores"
+
+msgid "Vendors and tolerances"
+msgstr "Proveedores y tolerancias"
+
+msgid "Verified"
+msgstr "Verificado"
+
+msgid "Workspace readiness"
+msgstr "Preparación del espacio de trabajo"
+
+msgid "You prepared or modified the underlying document. Under Segregation of Duties, assign or escalate this exception to an independent reviewer for approval."
+msgstr "Preparaste o modificaste el documento origen. Bajo segregación de funciones, asigna o escala esta excepción a un revisor independiente para aprobarla."
+
+msgid "Source XML"
+msgstr "XML de origen"
