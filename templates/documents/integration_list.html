@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block title %}{% trans 'Enterprise integrations' %} — DocOps QA{% endblock %}
 {% block content %}
+  {% include "documents/_workspace_subnav.html" %}
   <div class="heading">
     <span class="eyebrow">{% trans 'ERP and export connectors' %}</span>
     <h1>{% trans 'Enterprise integrations' %}</h1>
@@ -29,8 +30,16 @@
   </section>
   {% endif %}
 
+  {% if permission_report %}
+  <section class="card">
+    <h2>{% trans 'Connector permission inspection' %}</h2>
+    <pre class="code-preview">{{ permission_report }}</pre>
+  </section>
+  {% endif %}
+
   <section class="card">
     <h2>{% trans 'Configure connection' %}</h2>
+    <p class="muted">{% trans 'Tip: Reference environment variables such as env:ERPNEXT_API_KEY or env:ERP_TOKEN so production secrets stay outside the database.' %}</p>
     <form method="post" class="enterprise-form">
       {% csrf_token %}
       <input type="hidden" name="action" value="create">
@@ -110,6 +119,7 @@
                   </select>
                   {% endif %}
                   <button type="submit" name="action" value="test" class="button quiet button-small">{% trans 'Test' %}</button>
+                  <button type="submit" name="action" value="inspect_permissions" class="button quiet button-small">{% trans 'Permissions' %}</button>
                   <button type="submit" name="action" value="dry_run" class="button quiet button-small">{% trans 'Preview' %}</button>
                   <button type="submit" name="action" value="push" class="button secondary button-small">{% trans 'Sync' %}</button>
                 </form>

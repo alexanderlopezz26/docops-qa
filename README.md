@@ -57,7 +57,7 @@ flowchart LR
 └── docops_server.py   # Punto de entrada WSGI (Waitress) para el entorno portable
 ```
 
-Consulta [ARCHITECTURE.md](ARCHITECTURE.md) *(en inglés)*, la guía operativa [docs/enterprise-procurement-guide.md](docs/enterprise-procurement-guide.md) *(en inglés)*, el tour offline [docs/architecture-tour.html](docs/architecture-tour.html) *(en inglés)* y la documentación de extracción en [docs/product-rd-features.md](docs/product-rd-features.md) *(en inglés)*.
+Consulta [ARCHITECTURE.md](ARCHITECTURE.md) *(en inglés)*, la guía operativa [docs/enterprise-procurement-guide.md](docs/enterprise-procurement-guide.md) *(en inglés)*, la evaluación de conectores ERP [docs/erp-connector-evaluation.md](docs/erp-connector-evaluation.md) *(en inglés)*, el tour offline [docs/architecture-tour.html](docs/architecture-tour.html) *(en inglés)* y la documentación de extracción en [docs/product-rd-features.md](docs/product-rd-features.md) *(en inglés)*.
 
 ---
 

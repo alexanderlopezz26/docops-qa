@@ -37,13 +37,36 @@
     </div>
     <div class="meta-row">
       <span class="meta-chip">{% trans 'Observations' %}: {{ calibration.total_observations }}</span>
+      <span class="meta-chip">
+        {% if calibration.calibration_basis == "empirical" %}{% trans 'Empirical calibration active' %}
+        {% else %}{% trans 'Estimate only (needs 5+ verified observations)' %}{% endif %}
+      </span>
       <span class="meta-chip">{% trans 'Unknown formats flagged' %}: {{ unknown_fmt_docs }}</span>
       {% if calibration.overall_accuracy != None %}
         <span class="meta-chip">{% trans 'Empirical accuracy' %}: {{ calibration.overall_accuracy|floatformat:3 }}</span>
         <span class="meta-chip">{% trans 'False accept rate' %}: {{ calibration.false_accept_rate|floatformat:3 }}</span>
         <span class="meta-chip">ECE: {{ calibration.expected_calibration_error|floatformat:3 }}</span>
+        <span class="meta-chip">Brier: {{ calibration.brier_score|floatformat:4 }}</span>
       {% endif %}
     </div>
+
+    {% if reliability_points %}
+      <div class="reliability-wrap">
+        <h3>{% trans 'Reliability curve (predicted confidence vs empirical accuracy)' %}</h3>
+        <svg class="reliability-chart" viewBox="0 0 320 205" role="img" aria-label="{% trans 'Calibration reliability diagram' %}">
+          <line x1="36" y1="176" x2="280" y2="176" class="chart-axis"/>
+          <line x1="36" y1="20" x2="36" y2="176" class="chart-axis"/>
+          <line x1="36" y1="176" x2="280" y2="20" class="chart-ideal"/>
+          <text x="158" y="198" text-anchor="middle" class="chart-label">{% trans 'Predicted confidence' %}</text>
+          <text x="12" y="100" text-anchor="middle" transform="rotate(-90 12 100)" class="chart-label">{% trans 'Empirical accuracy' %}</text>
+          {% for pt in reliability_points %}
+            <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="5" class="chart-dot">
+              <title>{{ pt.range }}: conf={{ pt.avg_confidence }}, acc={{ pt.empirical_accuracy }} (n={{ pt.count }})</title>
+            </circle>
+          {% endfor %}
+        </svg>
+      </div>
+    {% endif %}
 
     {% if calibration.by_field %}
       <h3>{% trans 'Accuracy by field' %}</h3>

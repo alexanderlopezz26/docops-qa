@@ -31,10 +31,20 @@
     <span class="shortcuts-hint">{% trans 'Shortcuts: Alt+J / Alt+K navigate fields, Ctrl+Enter submit, click page to zoom.' %}</span>
   </div>
   <div class="review-grid" data-review-grid data-active-pane="source">
-    <section class="card source">
+    <section class="card source source-sticky">
       <div class="card-title">
         <h2>{% if document.source_format == "xml" %}{% trans 'Source XML' %}{% else %}{% trans 'Source PDF' %}{% endif %}</h2>
-        {% if owner %}<a class="button quiet" href="{% url 'source' document.pk %}">{% trans 'Download' %}</a>{% endif %}
+        <div class="inline-actions">
+          {% if document.page_count %}
+            <div class="zoom-controls" role="group" aria-label="{% trans 'PDF zoom controls' %}">
+              <button type="button" class="button quiet button-small" data-zoom-action="out" aria-label="{% trans 'Zoom out' %}">-</button>
+              <span class="meta-chip" data-zoom-readout>100%</span>
+              <button type="button" class="button quiet button-small" data-zoom-action="in" aria-label="{% trans 'Zoom in' %}">+</button>
+              <button type="button" class="button quiet button-small" data-zoom-action="reset">{% trans 'Fit' %}</button>
+            </div>
+          {% endif %}
+          {% if owner %}<a class="button quiet button-small" href="{% url 'source' document.pk %}">{% trans 'Download' %}</a>{% endif %}
+        </div>
       </div>
       {% if document.source_format == "xml" and source_xml_preview %}
         <pre class="code-preview">{{ source_xml_preview }}</pre>
@@ -66,23 +76,32 @@
           {% else %}<button name="action" value="retry" class="secondary">{% trans 'Retry extraction' %}</button>{% endif %}
         </form>
       {% endif %}
-      {% if editable %}<p class="muted">{% trans 'Select the fields you checked or corrected and add a review note.' %}</p>
-      <form method="post" action="{% url 'detail' document.pk %}#review-fields" aria-label="{% trans 'Save corrections' %}">
+      {% if editable %}
+      <div class="review-helper-bar">
+        <p class="muted">{% trans 'Editing any field selects it automatically. Add a note and save.' %}</p>
+        <div class="inline-actions">
+          {% if flagged_fields_count %}
+            <button type="button" class="button quiet button-small" data-select-flagged>{% trans 'Select flagged fields' %} ({{ flagged_fields_count }})</button>
+          {% endif %}
+          <span class="meta-chip" data-selected-counter aria-live="polite">0 {% trans 'selected' %}</span>
+        </div>
+      </div>
+      <form method="post" action="{% url 'detail' document.pk %}#review-fields" class="review-form" aria-label="{% trans 'Save corrections' %}">
         {% csrf_token %}<input type="hidden" name="revision" value="{{ document.revision }}">{% endif %}
         {% for field in fields %}
-        <div class="field">
+        <div class="field{% if field.needs_review %} field-flagged{% endif %}" data-field-row>
           <div class="field-title">
             {% if editable %}<label for="field-{{ field.key }}">{{ field.label }}</label>
-            <label class="confirm"><input type="checkbox" name="confirm_{{ field.key }}"{% if field.selected %} checked{% endif %}> {% trans 'Include' %} {{ field.label }}</label>
+            <label class="confirm"><input type="checkbox" data-confirm-field name="confirm_{{ field.key }}"{% if field.selected %} checked{% endif %}> {% trans 'Include' %} {{ field.label }}</label>
             {% else %}<strong>{{ field.label }}</strong>{% endif %}
             {% if field.calibrated_pct != None %}
               <span class="meta-chip confidence-chip {% if field.calibrated_pct >= 92 %}conf-high{% elif field.calibrated_pct >= 75 %}conf-med{% else %}conf-low{% endif %}">
-                {% trans 'Calibrated' %} {{ field.calibrated_pct }}%
+                {% if field.calibration_basis == "empirical" %}{% trans 'Empirical' %}{% else %}{% trans 'Est.' %}{% endif %} {{ field.calibrated_pct }}%
               </span>
             {% endif %}
-            {% if field.is_critical %}<span class="meta-chip">{% trans 'Critical field' %}</span>{% endif %}
+            {% if field.is_critical %}<span class="meta-chip">{% trans 'Critical' %}</span>{% endif %}
           </div>
-          {% if editable %}<input id="field-{{ field.key }}" name="{{ field.key }}" value="{{ field.value }}" maxlength="200">
+          {% if editable %}<input id="field-{{ field.key }}" name="{{ field.key }}" value="{{ field.value }}" data-original-value="{{ field.value }}" maxlength="200">
           {% else %}<p class="value">{{ field.value|default:"—" }}</p>{% endif %}
           {% for source in field.sources %}
             <div class="evidence"{% if source.bbox %} data-evidence-page="{{ source.page }}" data-bbox="{{ source.bbox.0 }},{{ source.bbox.1 }},{{ source.bbox.2 }},{{ source.bbox.3 }}" data-field-label="{{ field.label }}"{% endif %}>
@@ -163,12 +182,55 @@
       {% endif %}
     </div>
     <p class="notice">{{ fiscal_validation.disclaimer }}</p>
+    <div class="form-grid-3 fiscal-layers">
+      <div class="layer-box">
+        <span class="kpi-label">{% trans '1. XML Structure' %}</span>
+        <strong>{% if fiscal_validation.valid_structure %}{% trans 'Valid' %}{% else %}{% trans 'Errors found' %}{% endif %}</strong>
+      </div>
+      <div class="layer-box">
+        <span class="kpi-label">{% trans '2. Consistency and SAT catalogs' %}</span>
+        <strong>{% if fiscal_validation.valid_catalogs and fiscal_validation.valid_arithmetic %}{% trans 'Valid' %}{% else %}{% trans 'Errors found' %}{% endif %}</strong>
+      </div>
+      <div class="layer-box">
+        <span class="kpi-label">{% trans '3. External SAT / PAC check' %}</span>
+        <strong>{% trans 'Not performed (offline)' %}</strong>
+      </div>
+    </div>
     <div class="meta-row">
       {% if fiscal_validation.metadata.uuid %}<span class="meta-chip">UUID: {{ fiscal_validation.metadata.uuid }}</span>{% endif %}
       {% if fiscal_validation.metadata.emisor_rfc %}<span class="meta-chip">RFC: {{ fiscal_validation.metadata.emisor_rfc }}</span>{% endif %}
       {% if fiscal_validation.metadata.metodo_pago %}<span class="meta-chip">{{ fiscal_validation.metadata.metodo_pago }} / {{ fiscal_validation.metadata.forma_pago }}</span>{% endif %}
       {% if fiscal_validation.metadata.receptor_uso_cfdi %}<span class="meta-chip">UsoCFDI: {{ fiscal_validation.metadata.receptor_uso_cfdi }}</span>{% endif %}
     </div>
+    {% if owner and candidate_pdfs %}
+      <hr class="divider">
+      <form method="post" class="inline-actions">
+        {% csrf_token %}
+        <input type="hidden" name="revision" value="{{ document.revision }}">
+        <label for="compare-pdf-id">{% trans 'Cross-check XML against PDF representation' %}</label>
+        <select id="compare-pdf-id" name="compare_pdf_id" required>
+          {% for pdf in candidate_pdfs %}
+            <option value="{{ pdf.pk }}">{{ pdf.source_name }} ({{ pdf.values.total|default:"—" }})</option>
+          {% endfor %}
+        </select>
+        <button type="submit" name="action" value="compare_pdf" class="button secondary button-small">{% trans 'Compare XML vs PDF' %}</button>
+      </form>
+    {% endif %}
+    {% if fiscal_validation.pdf_comparison %}
+      <div class="notice{% if not fiscal_validation.pdf_comparison.consistent %} error{% endif %}">
+        <strong>{% trans 'XML vs PDF comparison' %} ({{ fiscal_validation.pdf_comparison.pdf_source_name }}):</strong>
+        {% if fiscal_validation.pdf_comparison.consistent %}
+          {% trans 'All compared fields match between XML and PDF.' %} ({{ fiscal_validation.pdf_comparison.compared_fields }})
+        {% else %}
+          {% trans 'Discrepancies found between XML and PDF:' %}
+          <ul>
+            {% for mm in fiscal_validation.pdf_comparison.mismatches %}
+              <li><strong>{{ mm.field }}:</strong> XML={{ mm.xml_value }} vs PDF={{ mm.pdf_value }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    {% endif %}
   </section>
   {% endif %}
   {% if linked_cases or linked_exceptions %}

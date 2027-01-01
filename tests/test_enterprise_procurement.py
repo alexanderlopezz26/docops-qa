@@ -646,3 +646,146 @@ def test_end_to_end_enterprise_demo_and_all_ui_pages_render_cleanly(client):
     data = analytics_json.json()
     assert data["total_documents"] == 7
     assert data["reconciliation_cases"] == 2
+
+
+
+# ---------------------------------------------------------------------------
+# Evolution v2: Empirical Calibration, CFDI 3-Layer + UI Cross-Check, Env Creds & Suggestions
+# ---------------------------------------------------------------------------
+
+
+def test_empirical_calibration_distinguishes_heuristic_vs_empirical_and_computes_brier():
+    from documents.calibration import fit_empirical_calibrator
+
+    owner = _make_user("emp_cal_op")
+    # Without empirical observations, basis MUST be heuristic_estimate (never falsely 'empirical')
+    est = calibrate_extraction(
+        values={"order_number": "PO-1", "total": "100.00"},
+        evidence={
+            "order_number": [{"raw": "PO-1", "value": "PO-1", "page": 1, "method": "native", "confidence": None}],
+            "total": [{"raw": "100.00", "value": "100.00", "page": 1, "method": "native", "confidence": None}],
+        },
+        issues=[],
+        owner=owner,
+    )
+    assert est["calibration_basis"] == "heuristic_estimate"
+    assert est["per_field"]["total"]["calibration_basis"] == "heuristic_estimate"
+
+    # With fitted empirical calibrator from a disjoint split -> basis becomes 'empirical'
+    calibrator = fit_empirical_calibrator([
+        {"predicted": 0.95, "was_correct": True},
+        {"predicted": 0.96, "was_correct": True},
+        {"predicted": 0.94, "was_correct": True},
+        {"predicted": 0.92, "was_correct": False},
+        {"predicted": 0.95, "was_correct": True},
+    ])
+    emp = calibrate_extraction(
+        values={"order_number": "PO-1", "total": "100.00"},
+        evidence={
+            "order_number": [{"raw": "PO-1", "value": "PO-1", "page": 1, "method": "native", "confidence": None}],
+            "total": [{"raw": "100.00", "value": "100.00", "page": 1, "method": "native", "confidence": None}],
+        },
+        issues=[],
+        owner=owner,
+        empirical_calibrator=calibrator,
+    )
+    assert emp["calibration_basis"] == "empirical"
+    assert emp["per_field"]["total"]["calibration_basis"] == "empirical"
+
+
+def test_cfdi_three_layer_validation_and_ui_xml_pdf_comparison(client):
+    owner = _make_user("cfdi_ui_op")
+    client.force_login(owner)
+    xml_doc, _ = services.store_pdf(
+        owner, "cfdi-check.xml", SAMPLE_CFDI_40_XML,
+        source_format=Document.SourceFormat.XML, document_type=DocumentType.CFDI_XML,
+    )
+    xml_doc = services.process(xml_doc, owner)
+    layers = xml_doc.fiscal_validation["validation_layers"]
+    assert layers == {
+        "structure": "passed",
+        "consistency_and_catalogs": "passed",
+        "external_pac_sat": "not_performed",
+    }
+
+    pdf_doc = _create_doc(
+        owner,
+        name="cfdi-visual.pdf",
+        doc_type=DocumentType.SUPPLIER_INVOICE,
+        values={"subtotal": "2500.00", "tax": "400.00", "total": "2950.00", "currency": "MXN", "tax_id": "TPM180522K89"},
+        line_items=[],
+    )
+    resp = client.post(reverse("detail", args=[xml_doc.pk]), {
+        "revision": xml_doc.revision,
+        "action": "compare_pdf",
+        "compare_pdf_id": str(pdf_doc.pk),
+    })
+    assert resp.status_code == 302
+    xml_doc.refresh_from_db()
+    cmp = xml_doc.fiscal_validation["pdf_comparison"]
+    assert cmp["consistent"] is False
+    assert cmp["mismatches"][0]["field"] == "total"
+
+
+def test_integration_env_credentials_and_live_permission_inspection(monkeypatch):
+    _RecordingERPHandler.received = []
+    _RecordingERPHandler.fail_next_post = False
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _RecordingERPHandler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        owner = _make_user("env_int_op")
+        monkeypatch.setenv("TEST_ERPNEXT_KEY", "env-k1")
+        monkeypatch.setenv("TEST_ERPNEXT_SECRET", "env-s1")
+
+        conn = IntegrationConnection.objects.create(
+            owner=owner,
+            name="ERPNext Env Creds",
+            adapter_type=IntegrationConnection.AdapterType.ERPNEXT,
+            endpoint_url=f"http://127.0.0.1:{port}/api/resource/Purchase%20Invoice",
+            auth_type=IntegrationConnection.AuthType.ERPNEXT_TOKEN,
+            auth_config={"api_key": "env:TEST_ERPNEXT_KEY", "api_secret": "env:TEST_ERPNEXT_SECRET"},
+        )
+        # Masking preserves env: references visibly without leaking values
+        assert int_service.mask_auth_config(conn.auth_config) == {
+            "api_key": "env:TEST_ERPNEXT_KEY",
+            "api_secret": "env:TEST_ERPNEXT_SECRET",
+        }
+        perm = int_service.inspect_permissions(conn)
+        assert perm["ok"] is True
+        assert perm["uses_env_refs"] is True
+        assert any(r["headers"].get("authorization") == "token env-k1:env-s1" for r in _RecordingERPHandler.received)
+
+        # Missing env var must fail clearly without making bogus calls
+        conn_missing = IntegrationConnection.objects.create(
+            owner=owner,
+            name="Missing Env Conn",
+            adapter_type=IntegrationConnection.AdapterType.REST_API,
+            endpoint_url=f"http://127.0.0.1:{port}/api/test",
+            auth_type=IntegrationConnection.AuthType.BEARER,
+            auth_config={"token": "env:NONEXISTENT_DOCOPS_SECRET_XYZ"},
+        )
+        perm_missing = int_service.inspect_permissions(conn_missing)
+        assert perm_missing["ok"] is False
+        assert "NONEXISTENT_DOCOPS_SECRET_XYZ" in perm_missing["message"]
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_reconciliation_auto_suggestions_and_workspace_nav_badge(client):
+    from documents.reconciliation import suggest_reconciliation_candidates
+
+    owner = _make_user("suggest_op")
+    client.force_login(owner)
+    client.post(reverse("setup-wizard"), {"action": "load_demo"})
+
+    suggestions = suggest_reconciliation_candidates(owner)
+    assert len(suggestions) >= 2
+    assert any(s["po_ref"] == "PO-2026-8100" and s["match_mode"] == "3_way" for s in suggestions)
+
+    # Verify live active exception badge renders in primary navigation
+    page = client.get(reverse("queue"))
+    assert page.status_code == 200
+    assert b'class="nav-badge"' in page.content

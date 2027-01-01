@@ -11,6 +11,8 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -24,14 +26,47 @@ from .xlsx_export import build_xlsx_bytes
 
 REQUEST_TIMEOUT_SECONDS = 8
 SECRET_KEYS = frozenset({"token", "secret", "password", "api_secret", "hmac_secret", "api_key"})
+_ENV_REF_PATTERN = re.compile(r"^env:([A-Z][A-Z0-9_]{1,63})$")
+
+
+def resolve_secret_value(raw: Any) -> tuple[str, str]:
+    """Resolve an integration credential from an env var reference ('env:VAR_NAME') or literal.
+
+    Returns (resolved_value, source) where source is 'env:<VAR>' or 'stored' or 'missing_env'.
+    Prefer 'env:VAR_NAME' so production credentials stay outside the database and source code.
+    """
+    text = str(raw or "").strip()
+    if not text:
+        return "", "empty"
+    match = _ENV_REF_PATTERN.match(text)
+    if match:
+        var_name = match.group(1)
+        val = os.environ.get(var_name, "")
+        return val, (f"env:{var_name}" if val else f"missing_env:{var_name}")
+    return text, "stored"
+
+
+def resolve_auth_config(auth_config: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, str]]:
+    """Resolve env: references in auth_config at runtime without mutating persisted settings."""
+    resolved: dict[str, Any] = {}
+    sources: dict[str, str] = {}
+    for key, val in (auth_config or {}).items():
+        if key.lower() in SECRET_KEYS:
+            r_val, src = resolve_secret_value(val)
+            resolved[key] = r_val
+            sources[key] = src
+        else:
+            resolved[key] = val
+    return resolved, sources
 
 
 def mask_auth_config(auth_config: dict[str, Any] | None) -> dict[str, Any]:
-    """Return a UI/log-safe copy of auth_config with secret fields masked."""
+    """Return a UI/log-safe copy of auth_config preserving env: references and masking literals."""
     masked = {}
     for key, val in (auth_config or {}).items():
         if key.lower() in SECRET_KEYS and val:
-            masked[key] = "••••"
+            text = str(val).strip()
+            masked[key] = text if _ENV_REF_PATTERN.match(text) else "••••"
         else:
             masked[key] = val
     return masked
@@ -182,7 +217,7 @@ def _build_headers(connection: IntegrationConnection, body_bytes: bytes, idempot
         "User-Agent": "DocOps-Enterprise-Connector/1.0",
         "X-DocOps-Idempotency-Key": idempotency_key,
     }
-    cfg = connection.auth_config or {}
+    cfg, _ = resolve_auth_config(connection.auth_config)
     auth_type = connection.auth_type
 
     if auth_type == IntegrationConnection.AuthType.BEARER and cfg.get("token"):
@@ -327,7 +362,8 @@ def push_sync(
     # Build live wire body (restore Odoo password only on wire, never persist secret in request_payload).
     wire_payload = json.loads(json.dumps(payload))
     if connection.adapter_type == IntegrationConnection.AdapterType.ODOO:
-        pw = (connection.auth_config or {}).get("password")
+        resolved_cfg, _ = resolve_auth_config(connection.auth_config)
+        pw = resolved_cfg.get("password")
         if pw:
             wire_payload["params"]["args"][2] = pw
     body_bytes = json.dumps(wire_payload, ensure_ascii=False).encode("utf-8")
@@ -390,6 +426,146 @@ def retry_sync_log(sync_log: IntegrationSyncLog, actor) -> IntegrationSyncLog:
 
     locked.save(update_fields=["attempt_count", "http_status", "response_excerpt", "status", "error_message", "updated_at"])
     return locked
+
+
+def inspect_permissions(connection: IntegrationConnection) -> dict[str, Any]:
+    """Inspect effective connector permissions and credential hygiene against the remote endpoint.
+
+    Distinguishes live verified checks from missing env credentials or unreachable hosts.
+    """
+    _, cred_sources = resolve_auth_config(connection.auth_config)
+    missing_envs = [src for src in cred_sources.values() if src.startswith("missing_env:")]
+    uses_env_refs = any(src.startswith("env:") for src in cred_sources.values())
+
+    if connection.adapter_type == IntegrationConnection.AdapterType.CSV_EXCEL:
+        return {
+            "ok": True,
+            "adapter": connection.adapter_type,
+            "credential_sources": cred_sources,
+            "uses_env_refs": uses_env_refs,
+            "permissions": {"read": True, "write_export": True},
+            "message": "Local CSV and native .xlsx export permissions ready.",
+        }
+
+    if missing_envs:
+        return {
+            "ok": False,
+            "adapter": connection.adapter_type,
+            "credential_sources": cred_sources,
+            "uses_env_refs": False,
+            "permissions": {},
+            "message": f"Missing environment variable(s): {', '.join(missing_envs)}",
+        }
+
+    try:
+        safe_url = validate_endpoint_url(connection.endpoint_url)
+    except ValueError as exc:
+        return {
+            "ok": False,
+            "adapter": connection.adapter_type,
+            "credential_sources": cred_sources,
+            "uses_env_refs": uses_env_refs,
+            "permissions": {},
+            "message": str(exc),
+        }
+
+    parsed = urllib.parse.urlparse(safe_url)
+    base_origin = f"{parsed.scheme}://{parsed.netloc}"
+    headers = _build_headers(connection, b"", f"perm-{connection.pk}")
+
+    if connection.adapter_type == IntegrationConnection.AdapterType.ERPNEXT:
+        checks = {}
+        try:
+            u_status, u_body = _http_request(
+                f"{base_origin}/api/method/frappe.auth.get_logged_user",
+                method="GET", headers=headers,
+            )
+            checks["logged_user_status"] = u_status
+            checks["logged_user_excerpt"] = u_body[:120]
+            r_status, _ = _http_request(
+                f"{base_origin}/api/resource/Purchase%20Invoice?limit_page_length=1",
+                method="GET", headers=headers,
+            )
+            checks["purchase_invoice_read_status"] = r_status
+            ok = (200 <= u_status < 300) and (200 <= r_status < 300)
+            msg = (
+                f"ERPNext auth HTTP {u_status}, Purchase Invoice read HTTP {r_status}."
+                if ok else f"ERPNext permission check failed (user={u_status}, read={r_status})."
+            )
+        except Exception as exc:
+            ok = False
+            msg = f"ERPNext permission inspection failed: {exc}"
+        return {
+            "ok": ok,
+            "adapter": connection.adapter_type,
+            "credential_sources": cred_sources,
+            "uses_env_refs": uses_env_refs,
+            "permissions": checks,
+            "message": msg,
+        }
+
+    if connection.adapter_type == IntegrationConnection.AdapterType.ODOO:
+        resolved_cfg, _ = resolve_auth_config(connection.auth_config)
+        body = json.dumps({
+            "jsonrpc": "2.0",
+            "method": "call",
+            "params": {
+                "service": "object",
+                "method": "execute_kw",
+                "args": [
+                    resolved_cfg.get("database", "odoo"),
+                    resolved_cfg.get("uid", 1),
+                    resolved_cfg.get("password", ""),
+                    "account.move",
+                    "check_access_rights",
+                    ["create"],
+                    {"raise_exception": False},
+                ],
+            },
+            "id": "perm-check",
+        }).encode("utf-8")
+        try:
+            status_code, excerpt = _http_request(safe_url, method="POST", headers=headers, body=body)
+            ok = 200 <= status_code < 300
+            return {
+                "ok": ok,
+                "adapter": connection.adapter_type,
+                "credential_sources": cred_sources,
+                "uses_env_refs": uses_env_refs,
+                "permissions": {"http_status": status_code, "response": excerpt[:160]},
+                "message": f"Odoo check_access_rights HTTP {status_code}: {excerpt[:120]}",
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "adapter": connection.adapter_type,
+                "credential_sources": cred_sources,
+                "uses_env_refs": uses_env_refs,
+                "permissions": {},
+                "message": f"Odoo permission inspection failed: {exc}",
+            }
+
+    # REST API / Webhook probe
+    try:
+        status_code, excerpt = _http_request(safe_url, method="GET", headers=headers)
+        ok = 200 <= status_code < 300 or status_code == 405
+        return {
+            "ok": ok,
+            "adapter": connection.adapter_type,
+            "credential_sources": cred_sources,
+            "uses_env_refs": uses_env_refs,
+            "permissions": {"endpoint_probe_status": status_code},
+            "message": f"Endpoint reachable (HTTP {status_code}). {excerpt[:100]}".strip(),
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "adapter": connection.adapter_type,
+            "credential_sources": cred_sources,
+            "uses_env_refs": uses_env_refs,
+            "permissions": {},
+            "message": f"Permission inspection failed: {exc}",
+        }
 
 
 def export_documents_xlsx(documents: list[Document], cases: list[ReconciliationCase] | None = None) -> bytes:

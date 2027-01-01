@@ -27,51 +27,85 @@
     </div>
   </section>
 
+  {% if suggestions %}
   <section class="card">
     <div class="card-title">
-      <h2>{% trans 'Run new reconciliation' %}</h2>
-      <a class="button quiet" href="{% url 'vendor-list' %}">{% trans 'Tolerances and vendors' %}</a>
+      <h2>{% trans 'Suggested matches (1 click)' %}</h2>
+      <span class="meta-chip">{{ suggestions|length }} {% trans 'candidates' %}</span>
     </div>
-    {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
-    <form method="post" action="{% url 'reconciliation-list' %}" class="enterprise-form">
-      {% csrf_token %}
-      <div class="form-grid-3">
-        <div>
-          <label for="recon-mode">{% trans 'Matching mode' %}</label>
-          <select id="recon-mode" name="match_mode">
-            <option value="3_way">{% trans '3-way (PO + Goods Receipt + Invoice)' %}</option>
-            <option value="2_way">{% trans '2-way (PO + Invoice)' %}</option>
-          </select>
+    <p class="muted">{% trans 'Automatically grouped by PO reference and vendor. Launch 2-way or 3-way matching without manual document selection.' %}</p>
+    <div class="suggestion-grid">
+      {% for s in suggestions %}
+      <article class="suggestion-card">
+        <div class="meta-row">
+          <strong>{{ s.po_ref }}</strong>
+          <span class="meta-chip">{% if s.match_mode == "3_way" %}{% trans '3-way' %}{% else %}{% trans '2-way' %}{% endif %}</span>
+          {% if s.already_reconciled %}<span class="meta-chip conf-high">{% trans 'Matched before' %}</span>{% endif %}
         </div>
-        <div>
-          <label for="recon-pos">{% trans 'Purchase orders' %}</label>
-          <select id="recon-pos" name="purchase_orders" multiple size="4">
-            {% for d in po_docs %}
-              <option value="{{ d.pk }}">{{ d.values.order_number|default:d.source_name }} ({{ d.values.supplier|default:"—" }})</option>
-            {% endfor %}
-          </select>
+        <p class="muted">{{ s.supplier|default:"—" }}</p>
+        <div class="meta-row">
+          <span class="meta-chip">PO: {{ s.purchase_orders|length }}</span>
+          <span class="meta-chip">GRN: {{ s.receipts|length }}</span>
+          <span class="meta-chip">INV: {{ s.invoices|length }}</span>
         </div>
-        <div>
-          <label for="recon-receipts">{% trans 'Goods receipts or delivery notes' %}</label>
-          <select id="recon-receipts" name="receipts" multiple size="4">
-            {% for d in receipt_docs %}
-              <option value="{{ d.pk }}">{{ d.values.receipt_number|default:d.source_name }} ({{ d.values.order_number|default:"—" }})</option>
-            {% endfor %}
-          </select>
+        <form method="post" action="{% url 'reconciliation-list' %}" class="action">
+          {% csrf_token %}
+          <input type="hidden" name="match_mode" value="{{ s.match_mode }}">
+          {% for d in s.purchase_orders %}<input type="hidden" name="purchase_orders" value="{{ d.pk }}">{% endfor %}
+          {% for d in s.receipts %}<input type="hidden" name="receipts" value="{{ d.pk }}">{% endfor %}
+          {% for d in s.invoices %}<input type="hidden" name="invoices" value="{{ d.pk }}">{% endfor %}
+          <button type="submit" class="button {% if s.already_reconciled %}secondary{% endif %} button-small" data-loading-label="{% trans 'Matching…' %}">{% trans 'Reconcile now' %}</button>
+        </form>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="card">
+    <details{% if not suggestions %} open{% endif %}>
+      <summary class="summary-heading">{% trans 'Manual document selection (multi-PO or custom matching)' %}</summary>
+      {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+      <form method="post" action="{% url 'reconciliation-list' %}" class="enterprise-form">
+        {% csrf_token %}
+        <div class="form-grid-3">
+          <div>
+            <label for="recon-mode">{% trans 'Matching mode' %}</label>
+            <select id="recon-mode" name="match_mode">
+              <option value="3_way">{% trans '3-way (PO + Goods Receipt + Invoice)' %}</option>
+              <option value="2_way">{% trans '2-way (PO + Invoice)' %}</option>
+            </select>
+          </div>
+          <div>
+            <label for="recon-pos">{% trans 'Purchase orders' %}</label>
+            <select id="recon-pos" name="purchase_orders" multiple size="4">
+              {% for d in po_docs %}
+                <option value="{{ d.pk }}">{{ d.values.order_number|default:d.source_name }} ({{ d.values.supplier|default:"—" }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="recon-receipts">{% trans 'Goods receipts or delivery notes' %}</label>
+            <select id="recon-receipts" name="receipts" multiple size="4">
+              {% for d in receipt_docs %}
+                <option value="{{ d.pk }}">{{ d.values.receipt_number|default:d.source_name }} ({{ d.values.order_number|default:"—" }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label for="recon-invoices">{% trans 'Supplier invoices or CFDI XML' %}</label>
+            <select id="recon-invoices" name="invoices" multiple size="4">
+              {% for d in invoice_docs %}
+                <option value="{{ d.pk }}">{{ d.values.invoice_number|default:d.source_name }} ({{ d.values.total|default:"—" }})</option>
+              {% endfor %}
+            </select>
+          </div>
         </div>
-        <div>
-          <label for="recon-invoices">{% trans 'Supplier invoices or CFDI XML' %}</label>
-          <select id="recon-invoices" name="invoices" multiple size="4">
-            {% for d in invoice_docs %}
-              <option value="{{ d.pk }}">{{ d.values.invoice_number|default:d.source_name }} ({{ d.values.total|default:"—" }})</option>
-            {% endfor %}
-          </select>
+        <div class="action">
+          <button type="submit" data-loading-label="{% trans 'Matching…' %}">{% trans 'Run reconciliation' %}</button>
         </div>
-      </div>
-      <div class="action">
-        <button type="submit" data-loading-label="{% trans 'Matching…' %}">{% trans 'Run reconciliation' %}</button>
-      </div>
-    </form>
+      </form>
+    </details>
   </section>
 
   <section class="card">
