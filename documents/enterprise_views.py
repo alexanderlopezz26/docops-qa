@@ -45,7 +45,7 @@ from .models import (
     Vendor,
 )
 from .onboarding_demo import load_enterprise_demo_dataset
-from .reconciliation import run_reconciliation
+from .reconciliation import run_reconciliation, suggest_reconciliation_candidates
 from .reviewers import REVIEWER_GROUP, eligible_reviewers
 from .services import WorkflowError
 
@@ -121,6 +121,7 @@ def reconciliation_list(request):
     receipt_docs = [d for d in docs if d.document_type in {DocumentType.GOODS_RECEIPT, DocumentType.DELIVERY_NOTE}]
     invoice_docs = [d for d in docs if d.document_type in {DocumentType.SUPPLIER_INVOICE, DocumentType.CFDI_XML, DocumentType.CREDIT_NOTE}]
 
+    suggestions = suggest_reconciliation_candidates(request.user, limit=8)
     counts = {
         "total": len(cases),
         "matched": sum(1 for c in cases if c.status in {ReconciliationCase.Status.MATCHED, ReconciliationCase.Status.APPROVED}),
@@ -129,6 +130,7 @@ def reconciliation_list(request):
     }
     return render(request, "documents/reconciliation_list.html", {
         "cases": cases,
+        "suggestions": suggestions,
         "po_docs": po_docs or docs,
         "receipt_docs": receipt_docs,
         "invoice_docs": invoice_docs or docs,
@@ -418,6 +420,7 @@ def integration_list(request):
     error = ""
     notice = ""
     preview_payload = None
+    permission_report = None
 
     if request.method == "POST":
         action = request.POST.get("action", "create")
@@ -456,6 +459,12 @@ def integration_list(request):
         elif action == "test":
             conn = get_object_or_404(IntegrationConnection, pk=request.POST.get("connection_id"), owner=request.user)
             res = int_service.test_connection(conn)
+            notice = res["message"] if res["ok"] else ""
+            error = "" if res["ok"] else res["message"]
+        elif action == "inspect_permissions":
+            conn = get_object_or_404(IntegrationConnection, pk=request.POST.get("connection_id"), owner=request.user)
+            res = int_service.inspect_permissions(conn)
+            permission_report = json.dumps(res, indent=2, ensure_ascii=False)
             notice = res["message"] if res["ok"] else ""
             error = "" if res["ok"] else res["message"]
         elif action in {"dry_run", "push"}:
@@ -497,6 +506,7 @@ def integration_list(request):
         "adapter_types": IntegrationConnection.AdapterType.choices,
         "auth_types": IntegrationConnection.AuthType.choices,
         "preview_payload": preview_payload,
+        "permission_report": permission_report,
         "error": error,
         "notice": notice,
     })
@@ -567,6 +577,11 @@ def analytics_dashboard(request):
     review_rate = round(review_docs / total_docs * 100, 1) if total_docs else 0.0
 
     calibration = compute_calibration_report(request.user)
+    reliability_points = []
+    for b in calibration.get("calibration_bins") or []:
+        x = round(36 + float(b["avg_confidence"]) * 244, 1)
+        y = round(176 - float(b["empirical_accuracy"]) * 156, 1)
+        reliability_points.append({**b, "x": x, "y": y})
     jobs = list(ProcessingJob.objects.filter(owner=request.user).select_related("document", "batch")[:40])
 
     if request.GET.get("format") == "json":
@@ -590,6 +605,7 @@ def analytics_dashboard(request):
         "cases_total": len(cases),
         "by_type": by_type,
         "calibration": calibration,
+        "reliability_points": reliability_points,
         "jobs": jobs,
         "notice": notice,
         "error": error,

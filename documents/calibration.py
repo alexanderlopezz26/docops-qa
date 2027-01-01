@@ -107,6 +107,48 @@ def resolve_policy(
     return best
 
 
+def fit_empirical_calibrator(observations: list[dict[str, Any]], *, bins: int = 10) -> dict[str, Any]:
+    """Fit a Laplace-smoothed reliability lookup table on a dedicated calibration split.
+
+    Each observation requires {'predicted': float in [0, 1], 'was_correct': bool}.
+    Must be fitted strictly on a calibration split disjoint from evaluation/test documents
+    to prevent data leakage.
+    """
+    bucket_hits: dict[int, int] = defaultdict(int)
+    bucket_totals: dict[int, int] = defaultdict(int)
+    for row in observations:
+        p = max(0.0, min(0.9999, float(row.get("predicted", 0.0))))
+        idx = min(bins - 1, int(p * bins))
+        bucket_totals[idx] += 1
+        if row.get("was_correct"):
+            bucket_hits[idx] += 1
+
+    table: dict[int, float] = {}
+    for idx in range(bins):
+        n = bucket_totals[idx]
+        if n > 0:
+            # Laplace smoothing toward bin midpoint prevents extreme 0.0/1.0 probabilities on tiny bins.
+            midpoint = (idx + 0.5) / bins
+            table[idx] = round((bucket_hits[idx] + midpoint * 2.0) / (n + 2.0), 4)
+    return {
+        "bins": bins,
+        "sample_size": len(observations),
+        "table": table,
+    }
+
+
+def apply_empirical_calibrator(raw_score: float, calibrator: dict[str, Any] | None) -> tuple[float, bool]:
+    """Apply a fitted empirical calibrator if the bin has observations. Returns (score, is_empirical)."""
+    if not calibrator or not calibrator.get("table"):
+        return round(max(0.0, min(0.995, float(raw_score))), 4), False
+    bins = int(calibrator.get("bins") or 10)
+    idx = min(bins - 1, int(max(0.0, min(0.9999, float(raw_score))) * bins))
+    table = calibrator["table"]
+    if idx in table:
+        return float(table[idx]), True
+    return round(max(0.0, min(0.995, float(raw_score))), 4), False
+
+
 def _historical_precision(owner, vendor: Vendor | None, document_type: str, field_key: str) -> tuple[float | None, int]:
     """Return empirical precision and sample count from past human-verified metrics."""
     if owner is None:
@@ -137,6 +179,7 @@ def calibrate_extraction(
     vendor: Vendor | None = None,
     owner=None,
     error_code: str = "",
+    empirical_calibrator: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Compute per-field calibrated confidence, unknown-format flag, and risk policy decision."""
     fields = schema_fields(schema)
@@ -177,6 +220,8 @@ def calibrate_extraction(
             rev_thr = max(rev_thr, float(f_policy.min_confidence_review))
         is_critical = def_crit or (key in policy_critical)
 
+        is_empirical = False
+        empirical_samples = 0
         if not val:
             score = 0.0
             raw_ocr = None
@@ -212,9 +257,14 @@ def calibrate_extraction(
                 best_score += 0.03
 
             emp_prec, emp_n = _historical_precision(owner, vendor, document_type, key)
+            empirical_samples = emp_n
             if emp_prec is not None and emp_n >= 5:
                 weight = min(0.35, emp_n / 40.0)
                 best_score = (1.0 - weight) * best_score + weight * emp_prec
+                is_empirical = True
+            elif empirical_calibrator:
+                best_score, is_empirical = apply_empirical_calibrator(best_score, empirical_calibrator)
+                empirical_samples = int(empirical_calibrator.get("sample_size") or 0)
 
             field_codes = issues_by_field.get(key, [])
             if any(c in {"ambiguous", "invalid", "inconsistent_total", "inconsistent_subtotal_lines"} for c in field_codes):
@@ -234,6 +284,8 @@ def calibrate_extraction(
 
         per_field[key] = {
             "calibrated_confidence": score,
+            "calibration_basis": "empirical" if is_empirical else "heuristic_estimate",
+            "empirical_samples": empirical_samples,
             "raw_ocr_confidence": raw_ocr,
             "method": method,
             "auto_threshold": round(auto_thr, 3),
@@ -252,6 +304,7 @@ def calibrate_extraction(
 
     populated_scores = [info["calibrated_confidence"] for k, info in per_field.items() if values.get(k)]
     overall_conf = round(sum(populated_scores) / len(populated_scores), 4) if populated_scores else 0.0
+    any_empirical = any(info.get("calibration_basis") == "empirical" for info in per_field.values())
 
     # Risk-based routing decision: auto_approved | human_review | rejected
     reasons: list[str] = []
@@ -294,6 +347,7 @@ def calibrate_extraction(
 
     return {
         "overall_confidence": overall_conf,
+        "calibration_basis": "empirical" if any_empirical else "heuristic_estimate",
         "required_coverage": coverage,
         "unknown_format": unknown_format,
         "risk_decision": decision,
@@ -342,6 +396,8 @@ def compute_calibration_report(owner) -> dict[str, Any]:
             "overall_accuracy": None,
             "false_accept_rate": None,
             "expected_calibration_error": None,
+            "brier_score": None,
+            "calibration_basis": "uncalibrated_no_data",
             "by_field": {},
             "by_vendor": {},
             "calibration_bins": [],
@@ -351,6 +407,7 @@ def compute_calibration_report(owner) -> dict[str, Any]:
     correct = sum(1 for m in metrics if m.was_correct)
     auto_rows = [m for m in metrics if m.was_auto_accepted]
     false_accepts = sum(1 for m in auto_rows if not m.was_correct)
+    brier_sum = sum((float(m.predicted_confidence) - (1.0 if m.was_correct else 0.0)) ** 2 for m in metrics)
 
     by_field_raw: dict[str, list[FieldCalibrationMetric]] = defaultdict(list)
     by_vendor_raw: dict[str, list[FieldCalibrationMetric]] = defaultdict(list)
@@ -395,6 +452,8 @@ def compute_calibration_report(owner) -> dict[str, Any]:
         "overall_accuracy": round(correct / total, 4),
         "false_accept_rate": round(false_accepts / len(auto_rows), 4) if auto_rows else 0.0,
         "expected_calibration_error": round(ece, 4),
+        "brier_score": round(brier_sum / total, 4),
+        "calibration_basis": "empirical" if total >= 5 else "insufficient_samples",
         "by_field": {k: _summarize(v) for k, v in sorted(by_field_raw.items())},
         "by_vendor": {k: _summarize(v) for k, v in sorted(by_vendor_raw.items())},
         "calibration_bins": cal_bins,

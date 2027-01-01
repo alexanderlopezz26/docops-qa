@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block title %}{% trans "Database connection" %} — DocOps QA{% endblock %}
 {% block content %}
+  {% include "documents/_workspace_subnav.html" %}
   <a class="back" href="{% url 'queue' %}">← {% trans "Purchase orders" %}</a>
   <div class="heading">
     <span class="eyebrow">{% trans "System diagnostics" %}</span>

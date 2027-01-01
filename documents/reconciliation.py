@@ -661,3 +661,64 @@ def run_reconciliation(
         open_reconciliation_exception(case, owner)
 
     return case
+
+
+def suggest_reconciliation_candidates(owner, *, limit: int = 8) -> list[dict[str, Any]]:
+    """Group unmatched or open procurement documents by PO reference for 1-click reconciliation.
+
+    Eliminates manual UUID selection by automatically surfacing PO <-> GRN <-> Invoice bundles
+    sharing a PO reference or vendor+order link.
+    """
+    docs = list(
+        Document.objects.filter(owner=owner)
+        .select_related("vendor")
+        .order_by("-created_at")[:150]
+    )
+    groups: dict[str, dict[str, list[Document]]] = {}
+    for doc in docs:
+        vals = doc.values or {}
+        po_keys = list(doc.related_po_numbers or [])
+        if not po_keys and vals.get("order_number"):
+            po_keys = [str(vals["order_number"]).strip().upper()]
+        if not po_keys:
+            continue
+        primary_po = po_keys[0]
+        bucket = groups.setdefault(primary_po, {"pos": [], "receipts": [], "invoices": []})
+        if doc.document_type == DocumentType.PURCHASE_ORDER:
+            bucket["pos"].append(doc)
+        elif doc.document_type in {DocumentType.GOODS_RECEIPT, DocumentType.DELIVERY_NOTE}:
+            bucket["receipts"].append(doc)
+        elif doc.document_type in {DocumentType.SUPPLIER_INVOICE, DocumentType.CFDI_XML}:
+            bucket["invoices"].append(doc)
+
+    # Filter out bundles already covered by an existing ReconciliationCase with the exact same invoice IDs.
+    existing_invoice_sets = [
+        frozenset(c.invoices.values_list("pk", flat=True))
+        for c in ReconciliationCase.objects.filter(owner=owner).prefetch_related("invoices")[:80]
+    ]
+
+    suggestions = []
+    for po_ref, bucket in groups.items():
+        if not bucket["pos"] or not bucket["invoices"]:
+            continue
+        inv_set = frozenset(d.pk for d in bucket["invoices"])
+        already_matched = inv_set in existing_invoice_sets
+        mode = "3_way" if bucket["receipts"] else "2_way"
+        supplier = (
+            (bucket["pos"][0].vendor.name if bucket["pos"][0].vendor_id else "")
+            or (bucket["pos"][0].values or {}).get("supplier", "")
+            or (bucket["invoices"][0].values or {}).get("supplier", "")
+        )
+        suggestions.append({
+            "po_ref": po_ref,
+            "supplier": supplier,
+            "match_mode": mode,
+            "already_reconciled": already_matched,
+            "purchase_orders": bucket["pos"],
+            "receipts": bucket["receipts"],
+            "invoices": bucket["invoices"],
+        })
+
+    # Prioritize fresh un-reconciled 3-way bundles first.
+    suggestions.sort(key=lambda s: (s["already_reconciled"], s["match_mode"] != "3_way", s["po_ref"]))
+    return suggestions[:limit]

@@ -141,7 +141,7 @@ def build_tunnel_launch(cloudflared_exe: str, local_port: int, config: dict) -> 
         if not token:
             raise ValueError("A Cloudflare Tunnel token is required for named tunnel mode.")
         env["TUNNEL_TOKEN"] = token
-        args = [cloudflared_exe, "tunnel", "--no-autoupdate", "run"]
+        args = [cloudflared_exe, "tunnel", "--no-autoupdate", "--protocol", "http2", "run"]
         return args, env
 
     args = [

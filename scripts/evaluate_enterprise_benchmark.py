@@ -15,12 +15,17 @@ results to arbitrary unseen enterprise corpora.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
+import math
 import os
+import platform
 import random
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
+from time import monotonic
 
 import django
 
@@ -31,12 +36,20 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from reportlab.lib.pagesizes import letter
 from reportlab.pdfgen.canvas import Canvas
 
-from documents.calibration import calibrate_extraction
+from documents.calibration import calibrate_extraction, fit_empirical_calibrator
 from documents.document_types import DOCUMENT_TYPE_TEMPLATES, classify_document_type
+from documents.domain import EXTRACTOR_VERSION
 from documents.extraction import extract
 from documents.fiscal_mx import parse_and_validate_cfdi40
 from documents.models import DocumentType
 from scripts.evaluate_real_benchmark import evaluate_northwind, evaluate_realistic
+
+
+def _percentile(samples: list[int | float], level: float) -> float | None:
+    if not samples:
+        return None
+    ordered = sorted(samples)
+    return ordered[max(0, math.ceil(len(ordered) * level) - 1)]
 
 
 def _make_multipage_fragmented_po() -> tuple[bytes, dict]:
@@ -378,21 +391,29 @@ def run_enterprise_unseen_benchmark(*, run_ocr: bool = True) -> dict:
 
     per_field_hits = Counter()
     per_field_total = Counter()
+    per_vendor_stats: dict[str, dict[str, int]] = defaultdict(lambda: {"docs": 0, "fields_ok": 0, "fields_total": 0})
     per_type_stats: dict[str, dict[str, int]] = defaultdict(lambda: {"docs": 0, "fields_ok": 0, "fields_total": 0, "classified_ok": 0})
     per_case_results = []
+    latencies_ms: list[int] = []
+    case_hashes: list[str] = []
+    raw_observations: list[dict] = []
     human_review_count = 0
     auto_eligible_count = 0
     false_accepts = 0
+    val_tp = val_fp = val_tn = val_fn = 0
 
     for payload, meta in cases:
+        case_hashes.append(hashlib.sha256(payload).hexdigest())
         doc_type = meta["doc_type"]
         schema = DOCUMENT_TYPE_TEMPLATES.get(doc_type)
+        started = monotonic()
         if meta["format"] == "xml":
             res = parse_and_validate_cfdi40(payload)
             detected_type = DocumentType.CFDI_XML
         else:
             res = extract(payload, ocr=run_ocr, template=schema)
             detected_type = classify_document_type(res.get("raw_lines") or [], filename=meta["name"], template_doc_type=doc_type)
+        latencies_ms.append(round((monotonic() - started) * 1000))
 
         vals = res.get("values") or {}
         issues = res.get("issues") or []
@@ -401,7 +422,8 @@ def run_enterprise_unseen_benchmark(*, run_ocr: bool = True) -> dict:
         field_ok = 0
         for k, exp_v in expected.items():
             per_field_total[k] += 1
-            if vals.get(k) == exp_v:
+            is_ok = (vals.get(k) == exp_v)
+            if is_ok:
                 per_field_hits[k] += 1
                 field_ok += 1
 
@@ -413,15 +435,39 @@ def run_enterprise_unseen_benchmark(*, run_ocr: bool = True) -> dict:
             schema=schema,
             error_code=res.get("error", ""),
         )
-        # Simulate auto-approval eligibility (when policy opt-in enabled & zero blocking reasons other than opt-in flag)
+        for k, exp_v in expected.items():
+            f_info = (cal.get("per_field") or {}).get(k) or {}
+            raw_observations.append({
+                "case": meta["name"],
+                "predicted": float(f_info.get("calibrated_confidence", 0.0)),
+                "was_correct": (vals.get(k) == exp_v),
+            })
+
         non_optin_reasons = [r for r in cal["policy_reasons"] if r != "auto_approval_disabled_by_policy"]
         would_auto = (len(non_optin_reasons) == 0)
+        needs_review_gt = meta["known_review"] or (field_ok != len(expected))
+        routed_review = not would_auto
+        if routed_review and needs_review_gt:
+            val_tp += 1
+        elif routed_review and not needs_review_gt:
+            val_fp += 1
+        elif (not routed_review) and (not needs_review_gt):
+            val_tn += 1
+        else:
+            val_fn += 1
+
         if would_auto:
             auto_eligible_count += 1
-            if field_ok != len(expected) or meta["known_review"]:
+            if needs_review_gt:
                 false_accepts += 1
         else:
             human_review_count += 1
+
+        vendor_label = expected.get("supplier") or "Unknown"
+        vs = per_vendor_stats[vendor_label]
+        vs["docs"] += 1
+        vs["fields_ok"] += field_ok
+        vs["fields_total"] += len(expected)
 
         st = per_type_stats[doc_type]
         st["docs"] += 1
@@ -432,14 +478,26 @@ def run_enterprise_unseen_benchmark(*, run_ocr: bool = True) -> dict:
         per_case_results.append({
             "case": meta["name"],
             "doc_type": doc_type,
+            "vendor": vendor_label,
             "classified_as": detected_type,
             "fields_matched": f"{field_ok}/{len(expected)}",
             "line_items_found": len(res.get("line_items") or []),
             "expected_lines": meta["expected_lines"],
-            "overall_calibrated_confidence": cal["overall_confidence"],
+            "overall_confidence": cal["overall_confidence"],
+            "calibration_basis": cal["calibration_basis"],
             "would_auto_process": would_auto,
             "issues_count": len(issues),
         })
+
+    # Verify zero duplicate payloads across cases and run strict disjoint calibration vs test split.
+    unique_hashes = set(case_hashes)
+    mid = max(1, len(cases) // 2)
+    cal_case_names = {meta["name"] for _, meta in cases[:mid]}
+    test_case_names = {meta["name"] for _, meta in cases[mid:]}
+    cal_obs = [o for o in raw_observations if o["case"] in cal_case_names]
+    test_obs = [o for o in raw_observations if o["case"] in test_case_names]
+    calibrator = fit_empirical_calibrator(cal_obs)
+    brier_before = round(sum((o["predicted"] - (1.0 if o["was_correct"] else 0.0)) ** 2 for o in test_obs) / max(1, len(test_obs)), 4)
 
     n = len(cases)
     total_fields = sum(per_field_total.values()) or 1
@@ -449,6 +507,21 @@ def run_enterprise_unseen_benchmark(*, run_ocr: bool = True) -> dict:
             "discrepancies, credit note, CFDI 4.0 XML, rotated/low-quality scans). "
             "Results apply strictly to this test suite and must not be generalized to all enterprise layouts."
         ),
+        "environment": {
+            "extractor_version": EXTRACTOR_VERSION,
+            "python_version": platform.python_version(),
+            "platform": sys.platform,
+        },
+        "leakage_audit": {
+            "total_documents": n,
+            "unique_sha256": len(unique_hashes),
+            "duplicates_detected": n - len(unique_hashes),
+            "disjoint_calibration_cases": len(cal_case_names),
+            "disjoint_test_cases": len(test_case_names),
+            "overlap_count": len(cal_case_names & test_case_names),
+            "calibrator_observations": calibrator["sample_size"],
+            "heldout_test_brier_score": brier_before,
+        },
         "documents": n,
         "overall_field_accuracy": round(sum(per_field_hits.values()) / total_fields, 4),
         "per_field_accuracy": {k: round(per_field_hits[k] / per_field_total[k], 4) for k in sorted(per_field_total)},
@@ -460,9 +533,25 @@ def run_enterprise_unseen_benchmark(*, run_ocr: bool = True) -> dict:
             }
             for dt, st in sorted(per_type_stats.items())
         },
+        "by_vendor": {
+            v: {
+                "documents": st["docs"],
+                "field_accuracy": round(st["fields_ok"] / max(1, st["fields_total"]), 4),
+            }
+            for v, st in sorted(per_vendor_stats.items())
+        },
+        "validation_routing": {
+            "tp": val_tp,
+            "fp": val_fp,
+            "tn": val_tn,
+            "fn": val_fn,
+            "precision": round(val_tp / max(1, val_tp + val_fp), 4),
+            "recall": round(val_tp / max(1, val_tp + val_fn), 4),
+        },
         "auto_processing_eligible_pct": round(auto_eligible_count / n * 100, 1) if n else 0.0,
         "human_review_rate_pct": round(human_review_count / n * 100, 1) if n else 0.0,
         "false_accepts_under_auto": false_accepts,
+        "latency_ms": {"p50": _percentile(latencies_ms, 0.5), "p95": _percentile(latencies_ms, 0.95)},
         "cases": per_case_results,
     }
 

@@ -1854,3 +1854,120 @@ msgstr "Preparaste o modificaste el documento origen. Bajo segregación de funci
 
 msgid "Source XML"
 msgstr "XML de origen"
+
+msgid "1. XML Structure"
+msgstr "1. Estructura XML"
+
+msgid "2-way"
+msgstr "2 vías"
+
+msgid "2. Consistency and SAT catalogs"
+msgstr "2. Consistencia y catálogos SAT"
+
+msgid "3-way"
+msgstr "3 vías"
+
+msgid "3. External SAT / PAC check"
+msgstr "3. Verificación externa SAT / PAC"
+
+msgid "All compared fields match between XML and PDF."
+msgstr "Todos los campos comparados coinciden entre XML y PDF."
+
+msgid "Automatically grouped by PO reference and vendor. Launch 2-way or 3-way matching without manual document selection."
+msgstr "Agrupados automáticamente por referencia de OC y proveedor. Lanza la conciliación de 2 o 3 vías sin selección manual."
+
+msgid "Calibration reliability diagram"
+msgstr "Diagrama de confiabilidad de calibración"
+
+msgid "Compare XML vs PDF"
+msgstr "Comparar XML vs PDF"
+
+msgid "Connector permission inspection"
+msgstr "Inspección de permisos del conector"
+
+msgid "Critical"
+msgstr "Crítico"
+
+msgid "Cross-check XML against PDF representation"
+msgstr "Cruzar XML contra su representación PDF"
+
+msgid "Discrepancies found between XML and PDF:"
+msgstr "Discrepancias encontradas entre XML y PDF:"
+
+msgid "Editing any field selects it automatically. Add a note and save."
+msgstr "Al editar cualquier campo se selecciona automáticamente. Añade una nota y guarda."
+
+msgid "Empirical"
+msgstr "Empírica"
+
+msgid "Empirical calibration active"
+msgstr "Calibración empírica activa"
+
+msgid "Errors found"
+msgstr "Errores encontrados"
+
+msgid "Est."
+msgstr "Est."
+
+msgid "Estimate only (needs 5+ verified observations)"
+msgstr "Solo estimación (requiere 5 o más observaciones verificadas)"
+
+msgid "Fit"
+msgstr "Ajustar"
+
+msgid "Manual document selection (multi-PO or custom matching)"
+msgstr "Selección manual de documentos (multi-OC o conciliación personalizada)"
+
+msgid "Matched before"
+msgstr "Conciliado antes"
+
+msgid "Not performed (offline)"
+msgstr "No realizada (sin conexión SAT/PAC)"
+
+msgid "PDF zoom controls"
+msgstr "Controles de zoom del PDF"
+
+msgid "Permissions"
+msgstr "Permisos"
+
+msgid "Predicted confidence"
+msgstr "Confianza predicha"
+
+msgid "Reconcile now"
+msgstr "Conciliar ahora"
+
+msgid "Reliability curve (predicted confidence vs empirical accuracy)"
+msgstr "Curva de confiabilidad (confianza predicha vs exactitud empírica)"
+
+msgid "Select flagged fields"
+msgstr "Seleccionar campos con alerta"
+
+msgid "Suggested matches (1 click)"
+msgstr "Conciliaciones sugeridas (1 clic)"
+
+msgid "Tip: Reference environment variables such as env:ERPNEXT_API_KEY or env:ERP_TOKEN so production secrets stay outside the database."
+msgstr "Consejo: Referencia variables de entorno como env:ERPNEXT_API_KEY o env:ERP_TOKEN para mantener los secretos de producción fuera de la base de datos."
+
+msgid "Valid"
+msgstr "Válido"
+
+msgid "Workspace"
+msgstr "Espacio de trabajo"
+
+msgid "Workspace sections"
+msgstr "Secciones del espacio de trabajo"
+
+msgid "XML vs PDF comparison"
+msgstr "Comparación XML vs PDF"
+
+msgid "Zoom in"
+msgstr "Acercar"
+
+msgid "Zoom out"
+msgstr "Alejar"
+
+msgid "candidates"
+msgstr "candidatos"
+
+msgid "selected"
+msgstr "seleccionados"

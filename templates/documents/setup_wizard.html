@@ -2,6 +2,7 @@
 {% load i18n %}
 {% block title %}{% trans 'Setup wizard' %} — DocOps QA{% endblock %}
 {% block content %}
+  {% include "documents/_workspace_subnav.html" %}
   <div class="heading">
     <span class="eyebrow">{% trans 'Onboarding and administration' %}</span>
     <h1>{% trans 'Enterprise setup wizard' %}</h1>

@@ -617,6 +617,24 @@ def detail(request, pk):
                     request.POST.get("alias_field_key"),
                     request.POST.get("alias_label"),
                 )
+            elif action == "compare_pdf":
+                from .fiscal_mx import compare_cfdi_xml_and_pdf
+
+                pdf_id = (request.POST.get("compare_pdf_id") or "").strip()
+                pdf_doc = Document.objects.filter(
+                    owner=request.user, pk=pdf_id, source_format=Document.SourceFormat.PDF,
+                ).first()
+                if pdf_doc is None:
+                    raise services.WorkflowError("not_found", 404)
+                cmp = compare_cfdi_xml_and_pdf(document.values or {}, pdf_doc.values or {})
+                fv = dict(document.fiscal_validation or {})
+                fv["pdf_comparison"] = {
+                    **cmp,
+                    "pdf_document_id": str(pdf_doc.pk),
+                    "pdf_source_name": pdf_doc.source_name,
+                }
+                document.fiscal_validation = fv
+                document.save(update_fields=["fiscal_validation"])
             else:
                 raise services.WorkflowError("invalid_action")
         except services.WorkflowError as failure:
@@ -629,6 +647,7 @@ def detail(request, pk):
             return redirect("detail", pk=pk)
     run = document.runs.first()
     cal_fields = (document.confidence_summary or {}).get("per_field") or {}
+    issue_fields = {entry.get("field") for entry in (document.issues or []) if entry.get("field")}
     fields = []
     for item in field_definitions:
         cal_info = cal_fields.get(item["key"]) or {}
@@ -642,8 +661,9 @@ def detail(request, pk):
             "data_type": item.get("data_type", "text"),
             "required": item.get("required", True),
             "calibrated_pct": round(cal_score * 100) if cal_score is not None else None,
+            "calibration_basis": cal_info.get("calibration_basis", "heuristic_estimate"),
             "is_critical": bool(cal_info.get("is_critical")),
-            "needs_review": bool(cal_info.get("needs_review")),
+            "needs_review": bool(cal_info.get("needs_review")) or (item["key"] in issue_fields),
         })
     issues = [dict(entry, label=field_labels.get(entry["field"], entry.get("field") or "Document"),
                    message=entry.get("message") or ISSUE_TEXT.get(entry["code"], entry["code"]))
@@ -660,8 +680,15 @@ def detail(request, pk):
     ) if owner else []
     linked_exceptions = list(document.exceptions.all()[:10]) if owner else []
     source_xml_preview = ""
+    candidate_pdfs = []
     if document.source_format == Document.SourceFormat.XML and hasattr(document, "source"):
         source_xml_preview = bytes(document.source.content).decode("utf-8", errors="replace")[:8000]
+        if owner:
+            candidate_pdfs = list(
+                Document.objects.filter(owner=request.user, source_format=Document.SourceFormat.PDF)
+                .exclude(pk=document.pk)
+                .order_by("-created_at")[:30]
+            )
     return render(request, "documents/detail.html", {
         "document": document, "fields": fields, "issues": issues, "run": run,
         "line_items": document.line_items or [],
@@ -670,6 +697,8 @@ def detail(request, pk):
         "linked_cases": linked_cases,
         "linked_exceptions": linked_exceptions,
         "source_xml_preview": source_xml_preview,
+        "candidate_pdfs": candidate_pdfs,
+        "flagged_fields_count": sum(1 for f in fields if f["needs_review"]),
         "can_promote_alias": owner and bool(document.template_id and document.template and document.template.is_active),
         "draft_reason": draft.get("reason", ""),
         "audit": audit, "owner": owner, "pending": pending, "returned": returned,

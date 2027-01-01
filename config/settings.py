@@ -42,6 +42,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.template.context_processors.i18n",
         "django.template.context_processors.request",
+        "documents.context_processors.workspace_badges",
     ]},
 }]
 _DB_DEFAULT = dict(DEPLOYMENT["database"])

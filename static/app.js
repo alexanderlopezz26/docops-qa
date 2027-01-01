@@ -245,6 +245,86 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   }
 
+  // Discoverable PDF zoom controls (- / 100% / + / Fit)
+  var zoomLevel = 100;
+  var zoomReadout = document.querySelector("[data-zoom-readout]");
+  var zoomBtns = document.querySelectorAll("[data-zoom-action]");
+  function applyPdfZoom(nextPct) {
+    zoomLevel = Math.max(75, Math.min(200, nextPct));
+    if (zoomReadout) {
+      zoomReadout.textContent = zoomLevel + "%";
+    }
+    var imgs = document.querySelectorAll(".preview-stage img");
+    for (var zi = 0; zi < imgs.length; zi++) {
+      imgs[zi].style.width = zoomLevel + "%";
+      imgs[zi].style.maxWidth = zoomLevel > 100 ? "none" : "100%";
+    }
+  }
+  for (var zb = 0; zb < zoomBtns.length; zb++) {
+    zoomBtns[zb].addEventListener("click", function (ev) {
+      var act = ev.currentTarget.getAttribute("data-zoom-action");
+      if (act === "in") applyPdfZoom(zoomLevel + 25);
+      else if (act === "out") applyPdfZoom(zoomLevel - 25);
+      else applyPdfZoom(100);
+    });
+  }
+
+  // Reviewer workstation microinteractions: auto-select edited field, 1-click select flagged, live counter.
+  var reviewForm = document.querySelector("form.review-form");
+  var selectedCounter = document.querySelector("[data-selected-counter]");
+  function syncSelectedCounter() {
+    if (!reviewForm) return;
+    var checks = reviewForm.querySelectorAll("input[data-confirm-field]");
+    var count = 0;
+    for (var ci = 0; ci < checks.length; ci++) {
+      var row = checks[ci].closest("[data-field-row]");
+      if (checks[ci].checked) {
+        count += 1;
+        if (row) row.classList.add("is-selected");
+      } else if (row) {
+        row.classList.remove("is-selected");
+      }
+    }
+    if (selectedCounter) {
+      var suffix = selectedCounter.textContent.replace(/^\d+\s*/, "");
+      selectedCounter.textContent = count + " " + (suffix || "selected");
+    }
+  }
+  if (reviewForm) {
+    reviewForm.addEventListener("input", function (ev) {
+      var input = ev.target;
+      if (!input || !input.hasAttribute("data-original-value")) return;
+      var row = input.closest("[data-field-row]");
+      var chk = row ? row.querySelector("input[data-confirm-field]") : null;
+      var dirty = input.value !== input.getAttribute("data-original-value");
+      if (row) row.classList.toggle("is-dirty", dirty);
+      if (chk && dirty && !chk.checked) {
+        chk.checked = true;
+      }
+      syncSelectedCounter();
+    });
+    reviewForm.addEventListener("change", function (ev) {
+      if (ev.target && ev.target.matches("input[data-confirm-field]")) {
+        syncSelectedCounter();
+      }
+    });
+    var selectFlaggedBtn = document.querySelector("[data-select-flagged]");
+    if (selectFlaggedBtn) {
+      selectFlaggedBtn.addEventListener("click", function () {
+        var flaggedRows = reviewForm.querySelectorAll(".field-flagged input[data-confirm-field]");
+        for (var fi = 0; fi < flaggedRows.length; fi++) {
+          flaggedRows[fi].checked = true;
+        }
+        syncSelectedCounter();
+        var noteEl = document.getElementById("reason");
+        if (noteEl) {
+          noteEl.focus();
+        }
+      });
+    }
+    syncSelectedCounter();
+  }
+
   // Drag & drop PDF dropzone + loading state on form submit.
   var dropzones = document.querySelectorAll("[data-dropzone]");
   for (var d = 0; d < dropzones.length; d++) {

@@ -387,6 +387,11 @@ def parse_and_validate_cfdi40(xml_bytes: bytes) -> dict[str, Any]:
         "valid_structure": struct_ok,
         "valid_catalogs": catalog_ok,
         "valid_arithmetic": math_ok,
+        "validation_layers": {
+            "structure": "passed" if struct_ok else "failed",
+            "consistency_and_catalogs": "passed" if (catalog_ok and math_ok) else "failed",
+            "external_pac_sat": "not_performed",
+        },
         "errors": errors,
         "warnings": warnings,
         "metadata": {
@@ -425,17 +430,22 @@ def parse_and_validate_cfdi40(xml_bytes: bytes) -> dict[str, Any]:
 def compare_cfdi_xml_and_pdf(xml_values: dict[str, Any], pdf_values: dict[str, Any]) -> dict[str, Any]:
     """Cross-check a CFDI 4.0 XML against its visual PDF representation."""
     mismatches = []
-    for field in ("total", "subtotal", "currency", "tax_id"):
+    checked_fields = ("total", "subtotal", "tax", "currency", "tax_id", "issue_date")
+    compared = 0
+    for field in checked_fields:
         xv = str(xml_values.get(field) or "").strip().upper()
         pv = str(pdf_values.get(field) or "").strip().upper()
-        if xv and pv and xv != pv:
-            mismatches.append({
-                "field": field,
-                "xml_value": xv,
-                "pdf_value": pv,
-            })
+        if xv and pv:
+            compared += 1
+            if xv != pv:
+                mismatches.append({
+                    "field": field,
+                    "xml_value": xv,
+                    "pdf_value": pv,
+                })
     return {
-        "consistent": len(mismatches) == 0,
+        "consistent": len(mismatches) == 0 and compared > 0,
+        "compared_fields": compared,
         "mismatches": mismatches,
         "is_fiscal_certification": False,
         "disclaimer": DISCLAIMER_EN,

@@ -2,6 +2,16 @@
 
 All notable changes to **DocOps QA** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/docops-qa/releases).
 
+## Unreleased (feat/procurement-ux-calibration-v2)
+
+### Improved — Product UX, Empirical Calibration, Fiscal Cross-Check & Connector Security
+- **Honest empirical calibration (`documents/calibration.py`, `/analytics/`):** explicitly distinguishes `empirical` calibration (`>= 5` verified observations or disjoint-split `fit_empirical_calibrator()`) from `heuristic_estimate` (`Est.` in UI), adds **Brier Score**, and renders a CSP-safe native SVG **Reliability Diagram** in `/analytics/`.
+- **3-layer SAT CFDI 4.0 validation & UI XML-vs-PDF cross-check (`documents/fiscal_mx.py`, `detail.html`):** explicitly surfaces `1. XML Structure`, `2. Consistency & SAT catalogs`, and `3. External SAT/PAC check (Not performed — offline)` plus an interactive XML-vs-PDF comparison form directly on CFDI documents.
+- **Connector credential hygiene & permission inspection (`documents/integrations.py`, `docs/erp-connector-evaluation.md`):** supports `env:VAR_NAME` credential indirection outside the database/source code, adds live `inspect_permissions()` for ERPNext (`get_logged_user` + `Purchase Invoice` read), Odoo (`check_access_rights`), and REST/Webhook endpoints, and documents the ERPNext vs Odoo architectural evaluation.
+- **Information Architecture & Reviewer Workstation UX (`base.html`, `_workspace_subnav.html`, `detail.html`, `reconciliation_list.html`, `app.js`, `app.css`):** consolidated primary navigation from 11 flat links to 5 focused areas with a live active-exceptions badge (`workspace_badges`) and contextual Workspace sub-navigation; added sticky PDF/XML split-pane, discoverable PDF zoom controls (`- / 100% / + / Fit`), auto-select-on-edit and 1-click `"Select flagged fields"` microinteractions, tabular numerals, and 1-click **Suggested matches** (`suggest_reconciliation_candidates()`) in Reconciliation.
+- **Leakage-free benchmark metrics (`scripts/evaluate_enterprise_benchmark.py`):** added SHA-256 duplicate/leakage audit, disjoint calibration/test split Brier score (`0.0598`), per-vendor accuracy breakdown, validation routing TP/FP/TN/FN (`recall: 1.0`, `0` false accepts), and P50/P95 latency reporting.
+- **Cloudflare named tunnel reliability (`config/cloudflare_tunnel.py`):** added `--protocol http2` to named tunnels to avoid UDP/QUIC firewall drops on Windows networks.
+
 ## v0.9.0 — 2026-12-27
 
 ### Added — Enterprise Procurement Document Intelligence
