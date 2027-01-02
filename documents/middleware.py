@@ -93,6 +93,11 @@ class RemotePinGuard:
         if request.path.startswith(self.EXEMPT_PREFIXES):
             return self.get_response(request)
 
+        forwarded_proto = (request.META.get("HTTP_X_FORWARDED_PROTO") or "").strip().lower()
+        if not (request.is_secure() or forwarded_proto == "https"):
+            logger.warning("Blocked non-HTTPS remote request on Quick Tunnel host.")
+            return HttpResponse(_("HTTPS is required for remote access."), status=403)
+
         expected = _expected_pin_cookie(active_host, active_secret)
         provided_cookie = (request.COOKIES.get(_PIN_COOKIE_NAME) or "").strip()
         if provided_cookie and hmac.compare_digest(provided_cookie, expected):

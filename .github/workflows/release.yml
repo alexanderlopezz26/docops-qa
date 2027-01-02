@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release-windows-portable:
@@ -30,6 +32,49 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "docops-release-output"
           pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\build_portable_windows.ps1 -OutputDirectory $out
 
+      - name: Generate CycloneDX 1.5 SBOM
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = Join-Path $env:RUNNER_TEMP "docops-release-output"
+          $sbomPath = Join-Path $out "DocOps-sbom.cdx.json"
+          $tag = $env:GITHUB_REF_NAME
+          python -c "
+          import json, re, uuid
+          from datetime import datetime, timezone
+          from pathlib import Path
+          reqs = Path('requirements-portable.txt').read_text(encoding='utf-8').splitlines()
+          components = [
+              {'type': 'application', 'name': 'cpython-embed-win-amd64', 'version': '3.14.11', 'purl': 'pkg:generic/cpython-embed-win-amd64@3.14.11'},
+          ]
+          for line in reqs:
+              s = line.strip()
+              if not s or s.startswith('#'): continue
+              m = re.match(r'^([A-Za-z0-9_.-]+)(?:\[[^\]]+\])?==([^\s]+)', s)
+              if m:
+                  name, ver = m.group(1), m.group(2)
+                  components.append({'type': 'library', 'name': name, 'version': ver, 'purl': f'pkg:pypi/{name.lower()}@{ver}'})
+          sbom = {
+              'bomFormat': 'CycloneDX',
+              'specVersion': '1.5',
+              'serialNumber': f'urn:uuid:{uuid.uuid4()}',
+              'version': 1,
+              'metadata': {
+                  'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+                  'component': {'type': 'application', 'name': 'DocOps-QA', 'version': '$tag'},
+              },
+              'components': components,
+          }
+          Path(r'$sbomPath').write_text(json.dumps(sbom, indent=2) + '\n', encoding='utf-8')
+          "
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            ${{ runner.temp }}/docops-release-output/DocOps-Portable-Windows-x64.zip
+            ${{ runner.temp }}/docops-release-output/DocOps-sbom.cdx.json
+
       - name: Publish or update GitHub Release with portable assets
         shell: pwsh
         env:
@@ -40,8 +85,10 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "docops-release-output"
           $zip = Join-Path $out "DocOps-Portable-Windows-x64.zip"
           $checksum = "$zip.sha256"
+          $sbom = Join-Path $out "DocOps-sbom.cdx.json"
           if (-not (Test-Path -LiteralPath $zip)) { throw "Portable ZIP was not generated." }
           if (-not (Test-Path -LiteralPath $checksum)) { throw "SHA-256 checksum file is missing." }
+          if (-not (Test-Path -LiteralPath $sbom)) { throw "CycloneDX SBOM file is missing." }
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           $sizeMb = [math]::Round((Get-Item -LiteralPath $zip).Length / 1MB, 1)
 
@@ -50,19 +97,21 @@ jobs:
 
           ### Español
           - **Paquete portable Windows x64 (`DocOps-Portable-Windows-x64.zip`, $sizeMb MB)**: CPython 3.14.11 embebido, lanzador nativo de bandeja (`DocOps.exe`), gestión de hasta 5 perfiles PostgreSQL cifrados con DPAPI y soporte opcional de Cloudflare Tunnel + PIN de 6 dígitos.
+          - **Cadena de suministro e integridad**: incluye `DocOps-sbom.cdx.json` (CycloneDX 1.5), checksum `.sha256` y *build provenance attestation* de GitHub Actions. Nota: `DocOps.exe` no cuenta con certificado EV comercial, por lo que Windows SmartScreen puede mostrar advertencia en el primer arranque.
           - **Internacionalización completa ES / EN**: páginas `403`/`404`/`500`, recuperación localizada HTTP `503` (respetando contrato JSON estricto en API), catálogo `django.po`/`django.mo` completo y diálogos nativos localizados.
           - **SHA-256 (`DocOps-Portable-Windows-x64.zip`)**: ``$hash``
 
           ### English
           - **Self-contained Windows x64 portable package (`DocOps-Portable-Windows-x64.zip`, $sizeMb MB)**: embedded CPython 3.14.11, native system-tray launcher (`DocOps.exe`), up to 5 DPAPI-encrypted PostgreSQL profiles, and opt-in Cloudflare Tunnel + 6-digit PIN remote access.
+          - **Supply chain & integrity**: ships with `DocOps-sbom.cdx.json` (CycloneDX 1.5), `.sha256` checksum, and GitHub Actions build provenance attestation. Note: `DocOps.exe` is not signed with a commercial EV certificate, so Windows SmartScreen may prompt on first run.
           - **Full ES / EN internationalization**: localized `403`/`404`/`500` error pages, localized HTTP `503` recovery (preserving strict JSON API contract), complete `django.po`/`django.mo` catalog, and localized native launcher dialogs.
           - **SHA-256 (`DocOps-Portable-Windows-x64.zip`)**: ``$hash``
           "@
 
           gh release view $tag *> $null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload $tag $zip $checksum --clobber
+            gh release upload $tag $zip $checksum $sbom --clobber
             gh release edit $tag --notes $notes --latest
           } else {
-            gh release create $tag $zip $checksum --title "DocOps QA $tag — Portable Windows x64 & Full ES/EN Internationalization" --notes $notes --latest
+            gh release create $tag $zip $checksum $sbom --title "DocOps QA $tag — Portable Windows x64 & Full ES/EN Internationalization" --notes $notes --latest
           }

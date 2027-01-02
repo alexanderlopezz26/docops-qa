@@ -713,6 +713,10 @@ namespace DocOps.Launcher
             _serverProc = Process.Start(psi);
 
             int healthCode = WaitForHealth(_port, 35000);
+            if ((healthCode == 200 || healthCode == 503) && !string.IsNullOrEmpty(_activeRemoteHost))
+            {
+                PostRemoteControl(true, _activeRemoteHost, _activeRemotePin);
+            }
             if (healthCode == 200)
             {
                 _tray.Text = string.Format("DocOps QA — http://127.0.0.1:{0}", _port);
@@ -946,6 +950,7 @@ namespace DocOps.Launcher
                     UseShellExecute = false,
                     CreateNoWindow = true
                 };
+                verifyPsi.EnvironmentVariables.Remove("PSModulePath");
                 using (var vp = Process.Start(verifyPsi))
                 {
                     vp.WaitForExit(15000);
@@ -1144,9 +1149,10 @@ namespace DocOps.Launcher
                 return;
             }
 
-            // Quick Tunnel (1-click, random URL + random 6-digit PIN, async stderr drain, HTTP/2, readiness wait)
+            // Quick Tunnel (1-click, random URL + random 6-digit PIN, async stderr drain, HTTP/2, readiness wait, 429 fast-fail)
             string foundUrl = "";
             bool tunnelRegistered = false;
+            bool rateLimited429 = false;
             var tunnelReady = new ManualResetEventSlim(false);
             var regex = new Regex(@"https://[a-z0-9-]+\.trycloudflare\.com", RegexOptions.IgnoreCase);
 
@@ -1161,6 +1167,13 @@ namespace DocOps.Launcher
             _tunnelProc.ErrorDataReceived += delegate(object s, DataReceivedEventArgs e)
             {
                 if (e.Data == null) { return; }
+                if (e.Data.IndexOf("status 429", StringComparison.OrdinalIgnoreCase) >= 0
+                    || e.Data.IndexOf("429 Too Many Requests", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    rateLimited429 = true;
+                    tunnelReady.Set();
+                    return;
+                }
                 if (string.IsNullOrEmpty(foundUrl))
                 {
                     var m = regex.Match(e.Data);
@@ -1177,13 +1190,17 @@ namespace DocOps.Launcher
             };
             _tunnelProc.BeginErrorReadLine();
 
-            if (!tunnelReady.Wait(22000) || string.IsNullOrEmpty(foundUrl))
+            if (!tunnelReady.Wait(22000) || rateLimited429 || string.IsNullOrEmpty(foundUrl))
             {
                 StopTunnel();
                 MessageBox.Show(
-                    LauncherUiPrefs.T(
-                        "Could not establish Cloudflare Quick Tunnel. Check your Internet connection.",
-                        "No se pudo establecer Cloudflare Quick Tunnel. Verifica tu conexión a Internet."),
+                    rateLimited429
+                        ? LauncherUiPrefs.T(
+                            "Cloudflare Quick Tunnel rate-limited this IP (HTTP 429 Too Many Requests). Wait a few minutes or configure a Cloudflare Named Tunnel.",
+                            "Cloudflare Quick Tunnel limitó temporalmente esta IP (HTTP 429 Too Many Requests). Espera unos minutos o configura un Cloudflare Named Tunnel.")
+                        : LauncherUiPrefs.T(
+                            "Could not establish Cloudflare Quick Tunnel. Check your Internet connection.",
+                            "No se pudo establecer Cloudflare Quick Tunnel. Verifica tu conexión a Internet."),
                     "DocOps QA",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);

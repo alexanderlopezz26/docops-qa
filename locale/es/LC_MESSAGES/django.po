@@ -1971,3 +1971,282 @@ msgstr "candidatos"
 
 msgid "selected"
 msgstr "seleccionados"
+
+msgid "3-way (PO + Receipt + Invoice)"
+msgstr "3 vías (OC + Recepción + Factura)"
+
+msgid "API key header"
+msgstr "Encabezado API Key"
+
+msgid "Account statement"
+msgstr "Estado de cuenta"
+
+msgid "Auto-approved"
+msgstr "Aprobado automáticamente"
+
+msgid "Bearer token"
+msgstr "Token Bearer"
+
+msgid "Business policy"
+msgstr "Política de negocio"
+
+msgid "Business tolerance policy created."
+msgstr "Política de tolerancia de negocio creada."
+
+msgid "CFDI 4.0 XML"
+msgstr "CFDI 4.0 XML"
+
+msgid "CSV / Excel (.xlsx)"
+msgstr "CSV / Excel (.xlsx)"
+
+msgid "Cancelled"
+msgstr "Cancelado"
+
+msgid "Choose a PDF or XML upload."
+msgstr "Selecciona un archivo PDF o XML para cargar."
+
+msgid "Choose a file with the .pdf or .xml extension."
+msgstr "Selecciona un archivo con extensión .pdf o .xml."
+
+msgid "Choose a file within the allowed size limit (up to 8 MiB PDF / 4 MiB XML)."
+msgstr "Selecciona un archivo dentro del tamaño permitido (hasta 8 MiB PDF / 4 MiB XML)."
+
+msgid "Credit note"
+msgstr "Nota de crédito"
+
+msgid "Delivery note"
+msgstr "Nota de entrega"
+
+msgid "Discrepancy"
+msgstr "Discrepancia"
+
+msgid "Dry-run payload preview generated."
+msgstr "Vista previa de carga en modo simulación generada."
+
+msgid "Dry-run preview"
+msgstr "Vista previa simulada"
+
+msgid "Duplicate"
+msgstr "Duplicado"
+
+msgid "Duplicate detected"
+msgstr "Duplicado detectado"
+
+msgid "Duplicate sync prevented by idempotency key (already synced)."
+msgstr "Sincronización duplicada evitada por clave de idempotencia (ya sincronizado)."
+
+msgid "ERPNext"
+msgstr "ERPNext"
+
+msgid "ERPNext API key/secret"
+msgstr "Clave/secreto API de ERPNext"
+
+msgid "English"
+msgstr "English"
+
+msgid "Enter a connection name."
+msgstr "Ingresa un nombre de conexión."
+
+msgid "Enter a note between 3 and 400 characters."
+msgstr "Ingresa una nota de entre 3 y 400 caracteres."
+
+msgid "Enter a valid vendor name."
+msgstr "Ingresa un nombre de proveedor válido."
+
+msgid "Enter an active operator username eligible for review."
+msgstr "Ingresa un nombre de usuario operador activo elegible para revisión."
+
+msgid "Español"
+msgstr "Español"
+
+msgid "Extraction"
+msgstr "Extracción"
+
+msgid "Fiscal validation"
+msgstr "Validación fiscal"
+
+msgid "Goods receipt"
+msgstr "Recepción de mercancía"
+
+msgid "HMAC-SHA256 signature"
+msgstr "Firma HMAC-SHA256"
+
+msgid "HTTP Basic"
+msgstr "HTTP Basic"
+
+msgid "HTTPS is required for remote access."
+msgstr "Se requiere HTTPS para el acceso remoto."
+
+msgid "High"
+msgstr "Alta"
+
+msgid "Human review required"
+msgstr "Requiere revisión humana"
+
+msgid "In review"
+msgstr "En revisión"
+
+msgid "Incomplete"
+msgstr "Incompleto"
+
+msgid "Integration connection saved."
+msgstr "Conexión de integración guardada."
+
+msgid "Job cancelled."
+msgstr "Trabajo cancelado."
+
+msgid "Job retried."
+msgstr "Trabajo reintentado."
+
+msgid "Low"
+msgstr "Baja"
+
+msgid "Matched"
+msgstr "Conciliado"
+
+msgid "Matched (2-way)"
+msgstr "Conciliado (2 vías)"
+
+msgid "Matched (3-way)"
+msgstr "Conciliado (3 vías)"
+
+msgid "Medium"
+msgstr "Media"
+
+msgid "No auth"
+msgstr "Sin autenticación"
+
+msgid "No stale jobs found."
+msgstr "No se encontraron trabajos estancados."
+
+msgid "Odoo"
+msgstr "Odoo"
+
+msgid "Odoo JSON-RPC credentials"
+msgstr "Credenciales JSON-RPC de Odoo"
+
+msgid "Only CFDI version 4.0 is supported"
+msgstr "Solo se admite CFDI versión 4.0"
+
+msgid "Organization profile saved."
+msgstr "Perfil de organización guardado."
+
+msgid "Partial match"
+msgstr "Conciliación parcial"
+
+msgid "Pending evaluation"
+msgstr "Pendiente de evaluación"
+
+msgid "Purchase order"
+msgstr "Orden de compra"
+
+msgid "REST API"
+msgstr "API REST"
+
+msgid "Recovered stale jobs."
+msgstr "Trabajos estancados recuperados."
+
+msgid "Rejected"
+msgstr "Rechazado"
+
+msgid "Rejected by policy"
+msgstr "Rechazado por política"
+
+msgid "Resolved"
+msgstr "Resuelto"
+
+msgid "Retry failed."
+msgstr "El reintento falló."
+
+msgid "Retry succeeded."
+msgstr "Reintento exitoso."
+
+msgid "Retrying"
+msgstr "Reintentando"
+
+msgid "Reviewer role granted."
+msgstr "Rol de revisor otorgado."
+
+msgid "Reviewer role removed."
+msgstr "Rol de revisor revocado."
+
+msgid "Role management is disabled for demo or restricted accounts."
+msgstr "La gestión de roles está deshabilitada para cuentas demo o restringidas."
+
+msgid "Running"
+msgstr "En ejecución"
+
+msgid "Segregation of duties policy prevents the preparer or editor from approving this operation."
+msgstr "La política de segregación de funciones impide que quien preparó o editó apruebe esta operación."
+
+msgid "Select %(order)s for %(supplier)s from %(filename)s"
+msgstr "Seleccionar %(order)s de %(supplier)s desde %(filename)s"
+
+msgid "Select approved document for %(supplier)s from %(filename)s"
+msgstr "Seleccionar documento aprobado de %(supplier)s desde %(filename)s"
+
+msgid "Select approved document from %(filename)s"
+msgstr "Seleccionar documento aprobado desde %(filename)s"
+
+msgid "Select at least one Purchase Order or Supplier Invoice to run matching."
+msgstr "Selecciona al menos una Orden de Compra o Factura de Proveedor para ejecutar la conciliación."
+
+msgid "Select between 1 and 50 PDF or XML files for a batch upload."
+msgstr "Selecciona entre 1 y 50 archivos PDF o XML para carga por lotes."
+
+msgid "Select order %(order)s from %(filename)s"
+msgstr "Seleccionar orden %(order)s desde %(filename)s"
+
+msgid "Selected user cannot be modified."
+msgstr "El usuario seleccionado no puede modificarse."
+
+msgid "Someone updated this record concurrently. Reload and review the latest state."
+msgstr "Alguien actualizó este registro de forma concurrente. Recarga y revisa el estado más reciente."
+
+msgid "Supplier invoice"
+msgstr "Factura de proveedor"
+
+msgid "Sync failed."
+msgstr "La sincronización falló."
+
+msgid "Sync succeeded."
+msgstr "Sincronización exitosa."
+
+msgid "Synced"
+msgstr "Sincronizado"
+
+msgid "The file does not have a valid PDF or XML header."
+msgstr "El archivo no tiene un encabezado PDF o XML válido."
+
+msgid "This action is not allowed in the current status."
+msgstr "Esta acción no está permitida en el estado actual."
+
+msgid "This record or action is unavailable."
+msgstr "Este registro o acción no está disponible."
+
+msgid "Too many failed login attempts. Wait 5 minutes and try again."
+msgstr "Demasiados intentos fallidos de inicio de sesión. Espera 5 minutos e inténtalo de nuevo."
+
+msgid "Unmatched"
+msgstr "Sin conciliar"
+
+msgid "Upload or load at least one document before running a sync."
+msgstr "Sube o carga al menos un documento antes de ejecutar una sincronización."
+
+msgid "Uploaded"
+msgstr "Cargado"
+
+msgid "Vendor saved to catalog."
+msgstr "Proveedor guardado en el catálogo."
+
+msgid "Webhook (HMAC)"
+msgstr "Webhook (HMAC)"
+
+msgid "XML DOCTYPE/ENTITY declarations are rejected for security"
+msgstr "Las declaraciones XML DOCTYPE/ENTITY se rechazan por seguridad"
+
+msgid "XML file could not be parsed"
+msgstr "No se pudo analizar el archivo XML"
+
+msgid "XML root is not a SAT CFDI 4.0 Comprobante"
+msgstr "La raíz XML no es un Comprobante SAT CFDI 4.0"
