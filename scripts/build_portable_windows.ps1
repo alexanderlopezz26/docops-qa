@@ -292,6 +292,7 @@ DOCOPS QA PORTABLE - WINDOWS x64 (commit $commit) | ESPAÑOL / ENGLISH
    El icono de bandeja te permite gestionar perfiles de PostgreSQL, acceso remoto opcional por Cloudflare Tunnel, idioma y tema, diagnósticos y cierre seguro.
 3. No requiere Python, pip, Node, Git ni IDE instalados globalmente.
 4. Los datos persistentes (perfiles PostgreSQL cifrados con DPAPI, clave secreta, registros) se guardan fuera de la carpeta de la app.
+5. SmartScreen e integridad: DocOps.exe se compila desde el código rastreado en GitHub Actions sin certificado EV comercial, por lo que Windows SmartScreen puede mostrar una advertencia en el primer arranque. Verifica el archivo .sha256 y la atestación de procedencia de GitHub Releases antes de ejecutar.
 
 [ENGLISH]
 1. Extract this entire '$packageName' folder to any writable location. Do NOT run DocOps.exe directly from inside the ZIP preview.
@@ -299,6 +300,7 @@ DOCOPS QA PORTABLE - WINDOWS x64 (commit $commit) | ESPAÑOL / ENGLISH
    The system tray icon lets you manage PostgreSQL profiles, opt-in Cloudflare Tunnel remote access, language & theme, diagnostics, and clean shutdown.
 3. No global Python, pip, Node, Git, or IDE installation is required.
 4. Persistent data (DPAPI-encrypted PostgreSQL profiles, secret key, logs) is stored separately from the app folder so updates preserve your data.
+5. SmartScreen & integrity: DocOps.exe is compiled from tracked sources in GitHub Actions without a commercial EV certificate, so Windows SmartScreen may show an 'Unknown publisher' prompt on first run. Verify the .sha256 checksum and GitHub Actions build provenance attestation before running.
 "@
     [IO.File]::WriteAllText((Join-Path $packageRoot "README-PORTABLE.txt"), $readmePortable, (New-Object System.Text.UTF8Encoding($true)))
 

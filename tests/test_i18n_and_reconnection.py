@@ -147,3 +147,68 @@ def test_launcher_source_localizes_all_dialogs():
     assert 'LauncherUiPrefs.T("DocOps QA — PostgreSQL Profile (DPAPI Protected)"' in src
     assert 'LauncherUiPrefs.T("DocOps QA — Remote Access (Cloudflare Tunnel)"' in src
     assert 'LauncherUiPrefs.T("DocOps QA is ready"' in src
+    assert 'verifyPsi.EnvironmentVariables.Remove("PSModulePath")' in src
+    assert "status 429" in src
+    assert "PostRemoteControl(true, _activeRemoteHost, _activeRemotePin)" in src
+
+
+def test_python_gettext_strings_compiled_in_spanish_mo_and_zero_missing():
+    repo_root = Path(__file__).resolve().parent.parent
+    po_text = (repo_root / "locale" / "es" / "LC_MESSAGES" / "django.po").read_text(encoding="utf-8")
+    po_keys = {
+        k.replace('\\"', '"')
+        for k, v in re.findall(r'msgid "((?:[^"\\]|\\.)*)"\s*\nmsgstr "((?:[^"\\]|\\.)*)"', po_text)
+        if v.strip()
+    }
+    missing = []
+    for py in sorted((repo_root / "documents").rglob("*.py")):
+        if "migrations" in py.parts:
+            continue
+        raw = py.read_text(encoding="utf-8")
+        for m in re.finditer(r'(?<![A-Za-z0-9_])_\(\s*"([^"]+)"\s*\)', raw):
+            if m.group(1) not in po_keys:
+                missing.append((py.name, m.group(1)))
+    assert missing == []
+
+    with translation.override("es"):
+        assert translation.gettext("Purchase order") == "Orden de compra"
+        assert translation.gettext("Supplier invoice") == "Factura de proveedor"
+        assert translation.gettext("HTTPS is required for remote access.") == "Se requiere HTTPS para el acceso remoto."
+        assert translation.gettext("Vendor saved to catalog.") == "Proveedor guardado en el catálogo."
+
+
+def test_waitress_server_trusts_loopback_forwarded_https_and_pin_guard_enforces_https(settings):
+    from django.http import HttpResponse
+    from django.test import RequestFactory
+
+    from documents.middleware import RemotePinGuard, configure_remote_pin
+
+    server_src = (Path(__file__).resolve().parent.parent / "docops_server.py").read_text(encoding="utf-8")
+    assert 'trusted_proxy="127.0.0.1"' in server_src
+    assert 'trusted_proxy_headers={"x-forwarded-proto", "x-forwarded-for"}' in server_src
+
+    settings.ALLOWED_HOSTS = [*settings.ALLOWED_HOSTS, "remote-check.trycloudflare.com"]
+    configure_remote_pin(enabled=True, host="remote-check.trycloudflare.com", pin="123456")
+    try:
+        rf = RequestFactory()
+        guard = RemotePinGuard(lambda _req: HttpResponse("ok"))
+        # Plain HTTP without X-Forwarded-Proto: https must be rejected
+        insecure = guard(rf.get("/", HTTP_HOST="remote-check.trycloudflare.com"))
+        assert insecure.status_code == 403
+        # Forwarded HTTPS from local cloudflared tunnel succeeds and sets Secure cookie
+        ok = guard(
+            rf.post(
+                "/",
+                {"pin": "123456"},
+                HTTP_HOST="remote-check.trycloudflare.com",
+                HTTP_X_FORWARDED_PROTO="https",
+                secure=True,
+            )
+        )
+        assert ok.status_code == 302
+        assert ok.cookies["docops_remote_pin"]["secure"] is True
+        assert ok.cookies["docops_remote_pin"]["httponly"] is True
+        assert ok.cookies["docops_remote_pin"]["samesite"] == "Strict"
+    finally:
+        configure_remote_pin(enabled=False)
+

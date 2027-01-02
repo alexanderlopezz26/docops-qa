@@ -93,10 +93,13 @@ def clear_tunnel_config(path: Path | None = None) -> None:
 def discover_cloudflared(app_root: Path | None = None, data_dir: Path | None = None) -> str:
     root = app_root if app_root is not None else APP_ROOT
     data = data_dir if data_dir is not None else get_data_dir()
+    local_app = Path(os.environ.get("LOCALAPPDATA") or data.parent)
     candidates = [
         root.parent / "tools" / "cloudflared.exe",
         root / "tools" / "cloudflared.exe",
         data / "tools" / "cloudflared.exe",
+        local_app / "DocOps" / "tools" / "cloudflared.exe",
+        local_app / "AutoPack" / "tools" / "cloudflared.exe",
         Path(r"C:\Program Files (x86)\cloudflared\cloudflared.exe"),
         Path(r"C:\Program Files\cloudflared\cloudflared.exe"),
     ]
@@ -113,13 +116,17 @@ def verify_cloudflared_signature(exe_path: Path) -> bool:
     if not exe_path.is_file():
         return False
     try:
+        shell_exe = shutil.which("pwsh") or "powershell.exe"
+        env = os.environ.copy()
+        if Path(shell_exe).name.lower() == "powershell.exe":
+            env.pop("PSModulePath", None)
         proc = subprocess.run(
             [
-                "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                shell_exe, "-NoProfile", "-NonInteractive", "-Command",
                 f"$s = Get-AuthenticodeSignature -LiteralPath '{str(exe_path).replace(chr(39), chr(39)*2)}'; "
                 "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'Cloudflare') { exit 0 } else { exit 1 }",
             ],
-            capture_output=True, text=True, timeout=10, check=False,
+            capture_output=True, text=True, timeout=25, check=False, env=env,
         )
         return proc.returncode == 0
     except (OSError, subprocess.SubprocessError):

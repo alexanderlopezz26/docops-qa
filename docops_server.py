@@ -67,8 +67,14 @@ def _apply_runtime_environment(data_dir: Path, *, remote_host: str = "") -> dict
         profiles_path = layout["root"] / "config" / "postgres-profiles.dpapi"
         try:
             active_profile = get_active_profile(profiles_path)
-        except OSError:
+            os.environ.pop("DOCOPS_DB_PROFILE_QUARANTINED", None)
+        except OSError as exc:
             active_profile = None
+            os.environ["DOCOPS_DB_PROFILE_QUARANTINED"] = "1"
+            logging.getLogger("docops.server").warning(
+                "DPAPI PostgreSQL profile could not be decrypted and was quarantined: %s",
+                type(exc).__name__,
+            )
         if active_profile is None or active_profile.get("managed_local"):
             try:
                 managed = ensure_managed_local_postgres(layout["root"])
@@ -226,15 +232,15 @@ def wait_for_database_ready(
 
 def cmd_serve(args) -> int:
     data_dir = Path(args.data_dir).resolve() if args.data_dir else get_data_dir()
-    layout = _apply_runtime_environment(data_dir, remote_host=args.remote_host or "")
-
-    log_file = layout["logs"] / "docops-server.log"
+    early_layout = ensure_data_layout(data_dir)
+    log_file = early_layout["logs"] / "docops-server.log"
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         handlers=[logging.FileHandler(log_file, encoding="utf-8"), logging.StreamHandler(sys.stderr)],
     )
     logger = logging.getLogger("docops.server")
+    layout = _apply_runtime_environment(data_dir, remote_host=args.remote_host or "")
 
     import django
     from django.core.management import call_command
@@ -272,6 +278,9 @@ def cmd_serve(args) -> int:
         port=args.port,
         threads=args.threads,
         ident="DocOps-QA",
+        trusted_proxy="127.0.0.1",
+        trusted_proxy_count=1,
+        trusted_proxy_headers={"x-forwarded-proto", "x-forwarded-for"},
     )
     server_holder["server"] = server
 

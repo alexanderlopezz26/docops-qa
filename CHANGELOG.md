@@ -2,7 +2,19 @@
 
 All notable changes to **DocOps QA** are documented in this file. Prebuilt Windows x64 portable archives are published under [GitHub Releases](https://github.com/alexanderlopezz26/docops-qa/releases).
 
-## Unreleased (feat/procurement-ux-calibration-v2)
+## v0.9.1 — 2027-01-01
+
+### Fixed
+- **Cloudflare Tunnel HTTPS Forwarding, Session Cookie Security & PIN Persistence (`docops_server.py`, `documents/middleware.py`, `config/cloudflare_tunnel.py`, `launcher/Program.cs`, `Dockerfile`)**:
+  - Passed `trusted_proxy="127.0.0.1"`, `trusted_proxy_count=1`, and `trusted_proxy_headers={"x-forwarded-proto", "x-forwarded-for"}` to Waitress so local `cloudflared` HTTPS requests satisfy `request.is_secure()` (unblocking `CloudflareAccessGuard` and ensuring `Secure; HttpOnly; SameSite=Strict` on `docops_remote_pin`).
+  - Added explicit HTTPS enforcement to `RemotePinGuard`, re-registered active remote host & PIN automatically after server restarts in `DocOps.exe`, added Cloudflare Quick Tunnel HTTP `429` fast-fail diagnostics, and stripped `PSModulePath` / preferred `pwsh` during Windows Authenticode signature checks for `cloudflared.exe`.
+  - Added Waitress `--trusted-proxy` flags in `Dockerfile` for reverse-proxy `DOCOPS_HTTPS_ONLY=1` deployments, and initialized server file logging before environment/managed-DB setup.
+- **Complete Spanish Python Catalog (`locale/es/LC_MESSAGES/django.po`, `django.mo`)**: translated 93 missing backend `_()` strings (document types, reconciliation/exception statuses, upload/CFDI validation errors, and enterprise actions) and enforced zero missing Python `_()` strings in CI tests.
+
+### Added
+- **Supply Chain & Release Integrity (`.github/workflows/release.yml`, `scripts/build_portable_windows.ps1`, `SECURITY.md`)**: added CycloneDX 1.5 SBOM (`DocOps-sbom.cdx.json`) and GitHub Actions build provenance attestation (`actions/attest-build-provenance`), documented Windows SmartScreen & SHA-256 verification in `README-PORTABLE.txt`, and updated supported version in `SECURITY.md`.
+
+## v0.9.0 — 2027-01-02
 
 ### Improved — Product UX, Empirical Calibration, Fiscal Cross-Check & Connector Security
 - **Honest empirical calibration (`documents/calibration.py`, `/analytics/`):** explicitly distinguishes `empirical` calibration (`>= 5` verified observations or disjoint-split `fit_empirical_calibrator()`) from `heuristic_estimate` (`Est.` in UI), adds **Brier Score**, and renders a CSP-safe native SVG **Reliability Diagram** in `/analytics/`.
